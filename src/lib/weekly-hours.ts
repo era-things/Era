@@ -4,6 +4,8 @@ import { paletteFor, type PaletteId } from './measures';
 import { type HourWidget, type HourWidgetData } from './widgets';
 import { hourWidgetMinutes } from './widget-data';
 
+export const WEEKLY_HOURS_WIDGETS_KEY = 'era.weekly-hours-widgets';
+
 export function regularHourColor(palette: PaletteId) {
 	return `color-mix(in srgb, ${paletteFor(palette).medium} 62%, var(--paper))`;
 }

@@ -1,3 +1,29 @@
+<script module lang="ts">
+	let chartLibrary: Promise<typeof import('echarts/core')> | undefined;
+
+	export function loadWeeklyHoursChart() {
+		return (chartLibrary ??= Promise.all([
+			import('echarts/core'),
+			import('echarts/charts'),
+			import('echarts/components'),
+			import('echarts/renderers')
+		])
+			.then(([core, charts, components, renderers]) => {
+				core.use([
+					charts.BarChart,
+					components.GridComponent,
+					components.TooltipComponent,
+					renderers.SVGRenderer
+				]);
+				return core;
+			})
+			.catch((error) => {
+				chartLibrary = undefined;
+				throw error;
+			}));
+	}
+</script>
+
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -25,6 +51,7 @@
 	let plot: HTMLDivElement;
 	let width = $state(0);
 	let chart = $state.raw<EChartsType>();
+	let painted = $state(false);
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const hoverDuration = $derived(motion.current ? 120 : 0);
 	const inset = 9;
@@ -40,21 +67,13 @@
 			onweekhover();
 		};
 		viewport?.addEventListener('scroll', hideTooltip, { passive: true });
-		void Promise.all([
-			import('echarts/core'),
-			import('echarts/charts'),
-			import('echarts/components'),
-			import('echarts/renderers')
-		]).then(([core, charts, components, renderers]) => {
-			if (!mounted) return;
-			core.use([
-				charts.BarChart,
-				components.GridComponent,
-				components.TooltipComponent,
-				renderers.SVGRenderer
-			]);
-			chart = core.init(plot, undefined, { renderer: 'svg' });
-		});
+		void loadWeeklyHoursChart()
+			.then((core) => {
+				if (!mounted) return;
+				width = plot.clientWidth;
+				chart = core.init(plot, undefined, { renderer: 'svg' });
+			})
+			.catch((error) => console.error('Could not initialize the weekly hours chart.', error));
 		return () => {
 			mounted = false;
 			viewport?.removeEventListener('scroll', hideTooltip);
@@ -213,15 +232,25 @@
 			},
 			{ notMerge: true }
 		);
+		painted = true;
 	});
 </script>
 
-<div class="hours-scale" style:--inset={inset + 'px'} aria-hidden="true">
+<div
+	class="hours-scale"
+	style:--inset={inset + 'px'}
+	style:visibility={painted ? undefined : 'hidden'}
+	aria-hidden="true"
+>
 	{#each ticks as hours (hours)}
 		<span>{hours}h</span>
 	{/each}
 </div>
-<div class="hours-chart" style:--inset={inset + 'px'}>
+<div
+	class="hours-chart"
+	style:--inset={inset + 'px'}
+	style:visibility={painted ? undefined : 'hidden'}
+>
 	{#each hoveredWeekIndex >= 0 ? [hoveredWeekIndex] : [] as index (index)}
 		<div
 			class="hours-week-hover"
