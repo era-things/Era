@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { formatDate, relativeDay, yearOf, type CalendarDay, type DateKey } from '../calendar';
-	import { eraOverlapFill, type EraDayColor } from '../timeline-eras';
+	import { eraOverlapPaint, type EraDayColor } from '../timeline-eras';
 	let {
 		day,
 		today,
@@ -40,8 +40,8 @@
 						: 'graded'
 	);
 	const eraDetail = $derived(eraColors?.map(({ detail }) => detail).join(' · '));
-	const overlapFill = $derived(
-		overlap && eraColors ? eraOverlapFill(eraColors, future) : undefined
+	const overlapPaint = $derived(
+		overlap && eraColors ? eraOverlapPaint(eraColors, future) : undefined
 	);
 
 	function navigate(event: KeyboardEvent) {
@@ -71,13 +71,13 @@
 			'dark-year': yearOf(day.key) % 2 === 0,
 			today: day.key === today,
 			selected: day.key === selected,
-			'range-day': inRange,
-			'has-emoji': Boolean(emoji)
+			'range-day': inRange
 		}
 	]}
 	data-era-state={eraState}
 	style:--era-fill={overlap ? undefined : eraColor?.color}
-	style:--era-overlap-fill={overlapFill}
+	style:--era-overlap-fill={overlapPaint?.fill}
+	style:--era-overlap-border={overlapPaint?.border}
 	aria-label={dateLabel +
 		' · ' +
 		relativeDay(day.key, today) +
@@ -85,7 +85,6 @@
 		(eraDetail ? ' · ' + eraDetail : '')}
 	aria-pressed={day.key === selected}
 	aria-current={day.key === today ? 'date' : undefined}
-	title={dateLabel + (eraDetail ? ' · ' + eraDetail : '')}
 	tabindex={day.key === selected ? 0 : -1}
 	onclick={(event) => onSelect(day.key, event.shiftKey)}
 	onkeydown={navigate}

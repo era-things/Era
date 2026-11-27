@@ -21,9 +21,21 @@ test('the saved grid color alternates by year in Grid and Eras', async ({ page, 
 	const current = await background(currentYear);
 	expect(current).not.toBe(original);
 	expect(await background('2026-02-01')).toBe(current);
-	await expect(square(yesterday)).toHaveCSS('border-top-width', '0px');
-	await expect(square(today)).toHaveCSS('background-color', 'rgb(35, 105, 91)');
-	await expect(square(tomorrow)).toHaveCSS('border-top-width', '1px');
+	await expect(square(yesterday)).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+	await expect(square(yesterday)).toHaveCSS('box-shadow', 'none');
+	await expect(square(today)).toHaveCSS('background-color', current);
+	await expect(square(today)).toHaveCSS('border-top-width', '1px');
+	await expect(square(today)).toHaveCSS('box-shadow', 'none');
+	await expect(square(today)).toHaveCSS('outline-style', 'solid');
+	await expect(square(today)).toHaveCSS('scale', 'none');
+	await square(yesterday).scrollIntoViewIfNeeded();
+	const pastDay = (await square(yesterday).boundingBox())!;
+	await page.mouse.click(pastDay.x + pastDay.width / 2, pastDay.y + pastDay.height + 0.5);
+	await expect(square(yesterday)).toHaveAttribute('aria-pressed', 'true');
+	await expect(square(yesterday)).toHaveCSS('outline-style', 'solid');
+	await expect(square(today)).toHaveCSS('outline-style', 'none');
+	await expect(square(tomorrow)).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+	await expect(square(tomorrow)).toHaveCSS('box-shadow', 'none');
 	expect(await background(tomorrow)).not.toBe(await background(yesterday));
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
@@ -45,8 +57,13 @@ test('the saved grid color alternates by year in Grid and Eras', async ({ page, 
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
 	await expect(square(priorYear)).toHaveCSS('background-color', updated);
 	await expect(square(currentYear)).toHaveCSS('background-color', alternate);
-	await expect(square(yesterday)).toHaveCSS('border-top-width', '0px');
-	await expect(square(tomorrow)).toHaveCSS('border-top-width', '1px');
+	await expect(square(today)).toHaveCSS('background-color', alternate);
+	await expect(square(today)).toHaveCSS('border-top-width', '1px');
+	await expect(square(today)).toHaveCSS('scale', 'none');
+	await expect(square(yesterday)).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+	await expect(square(yesterday)).toHaveCSS('box-shadow', 'none');
+	await expect(square(tomorrow)).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+	await expect(square(tomorrow)).toHaveCSS('box-shadow', 'none');
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
 	await page.getByRole('button', { name: 'Reset grid color' }).click();

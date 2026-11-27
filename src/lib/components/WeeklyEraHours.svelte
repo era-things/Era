@@ -1,22 +1,37 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { fade } from 'svelte/transition';
 	import type { ComposeOption, EChartsType } from 'echarts/core';
 	import type { BarSeriesOption } from 'echarts/charts';
 	import type { GridComponentOption, TooltipComponentOption } from 'echarts/components';
-	import { addDays, asDate } from '../calendar';
+	import { addDays, asDate, weekdayOffset, type DateKey } from '../calendar';
 	import { formatDuration } from '../duration';
 	import { eraPalette } from '../eras';
 	import type { weeklyEraHours } from '../weekly-era-hours';
 
 	type ChartOption = ComposeOption<BarSeriesOption | GridComponentOption | TooltipComponentOption>;
 
-	let { data }: { data: ReturnType<typeof weeklyEraHours> } = $props();
+	let {
+		data,
+		today,
+		hoveredWeekIndex,
+		onweekhover
+	}: {
+		data: ReturnType<typeof weeklyEraHours>;
+		today: DateKey;
+		hoveredWeekIndex: number;
+		onweekhover: (week?: DateKey) => void;
+	} = $props();
 	let plot: HTMLDivElement;
 	let width = $state(0);
 	let chart = $state.raw<EChartsType>();
+	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
+	const hoverDuration = $derived(motion.current ? 120 : 0);
 	const inset = 9;
 	const interval = $derived(Math.max(1, Math.ceil(Math.max(...data.totals) / 180)));
 	const ticks = $derived([3 * interval, 2 * interval, interval, 0]);
+	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
 	const dateFormat = new Intl.DateTimeFormat('en-US', {
 		month: 'short',
 		day: 'numeric',
@@ -26,7 +41,10 @@
 	onMount(() => {
 		let mounted = true;
 		const viewport = plot.closest('.timeline-scroll');
-		const hideTooltip = () => chart?.dispatchAction({ type: 'hideTip' });
+		const hideTooltip = () => {
+			chart?.dispatchAction({ type: 'hideTip' });
+			onweekhover();
+		};
 		viewport?.addEventListener('scroll', hideTooltip, { passive: true });
 		void Promise.all([
 			import('echarts/core'),
@@ -46,9 +64,17 @@
 		return () => {
 			mounted = false;
 			viewport?.removeEventListener('scroll', hideTooltip);
+			onweekhover();
 			chart?.dispose();
 		};
 	});
+
+	function hoverChartColumn(event: PointerEvent) {
+		if (event.pointerType !== 'mouse' || !chart) return;
+		const x = event.clientX - plot.getBoundingClientRect().left;
+		const index = chart.convertFromPixel({ xAxisIndex: 0 }, x);
+		onweekhover(data.weeks[index]);
+	}
 
 	function weekTooltip(index: number) {
 		const { weeks, series, totals } = data;
@@ -59,6 +85,12 @@
 		const heading = document.createElement('strong');
 		heading.textContent = dateFormat.formatRange(asDate(monday), asDate(addDays(monday, 6)));
 		tooltip.append(heading);
+		if (monday === currentMonday) {
+			const status = document.createElement('div');
+			status.style.color = 'var(--muted)';
+			status.textContent = 'Week in progress';
+			tooltip.append(status);
+		}
 		for (const { era, minutes } of series) {
 			if (!minutes[index]) continue;
 			const item = document.createElement('div');
@@ -79,8 +111,32 @@
 		if (!chart || !width) return;
 		const style = getComputedStyle(plot);
 		const cellWidth = parseFloat(style.getPropertyValue('--cell'));
+		const ink = style.getPropertyValue('--ink').trim();
 		// The calendar has gaps between columns, while the chart needs full-width week bands.
 		const halfGap = parseFloat(style.getPropertyValue('--gap')) / 2;
+		const currentWeek = data.weeks.indexOf(currentMonday);
+		const currentWeekStripes = {
+			color: 'rgba(255, 255, 255, 0.32)',
+			dashArrayX: [1, 0],
+			dashArrayY: [3, 4],
+			rotation: -Math.PI / 4
+		};
+		const series: BarSeriesOption[] = data.series.map(({ era, minutes }) => ({
+			id: era.id,
+			name: era.name,
+			type: 'bar',
+			stack: 'hours',
+			barWidth: cellWidth,
+			emphasis: { disabled: true },
+			itemStyle: { color: eraPalette(era).medium },
+			data: minutes.map((value, index) => {
+				if (!value) return null;
+				const hours = value / 60;
+				return index === currentWeek
+					? { value: hours, itemStyle: { decal: currentWeekStripes } }
+					: hours;
+			})
+		}));
 		chart.resize({ width, silent: true });
 		chart.setOption<ChartOption>(
 			{
@@ -99,7 +155,7 @@
 					axisLabel: { show: false },
 					axisTick: { show: false },
 					axisLine: { show: false },
-					axisPointer: { type: 'shadow' }
+					axisPointer: { type: 'none', triggerEmphasis: false }
 				},
 				yAxis: {
 					type: 'value',
@@ -111,10 +167,15 @@
 				},
 				tooltip: {
 					trigger: 'axis',
+					hideDelay: 0,
+					// ECharts uses half this duration for its tooltip opacity transition.
+					transitionDuration: (2 * hoverDuration) / 1000,
+					className: 'weekly-hours-tooltip',
+					extraCssText: 'opacity:1;',
 					appendTo: document.body,
 					backgroundColor: style.getPropertyValue('--paper').trim(),
 					borderColor: style.getPropertyValue('--line').trim(),
-					textStyle: { color: style.getPropertyValue('--ink').trim(), fontSize: 12 },
+					textStyle: { color: ink, fontSize: 12 },
 					position: ([x, y], _params, _element, _rect, { contentSize: [w, h] }) => {
 						const { left, top } = plot.getBoundingClientRect();
 						return [
@@ -125,15 +186,7 @@
 					formatter: (params) =>
 						Array.isArray(params) && params.length ? weekTooltip(params[0].dataIndex) : ''
 				},
-				series: data.series.map(({ era, minutes }) => ({
-					id: era.id,
-					name: era.name,
-					type: 'bar',
-					stack: 'hours',
-					barWidth: cellWidth,
-					itemStyle: { color: eraPalette(era).medium },
-					data: minutes.map((value) => (value ? value / 60 : null))
-				}))
+				series
 			},
 			{ notMerge: true }
 		);
@@ -145,17 +198,29 @@
 		<span>{hours}h</span>
 	{/each}
 </div>
-<div
-	class="hours-plot"
-	role="img"
-	aria-label="Weekly hours by era"
-	bind:this={plot}
-	bind:clientWidth={width}
-></div>
+<div class="hours-chart" style:--inset={inset + 'px'}>
+	{#each hoveredWeekIndex >= 0 ? [hoveredWeekIndex] : [] as index (index)}
+		<div
+			class="hours-week-hover"
+			style:--week-index={index}
+			aria-hidden="true"
+			transition:fade={{ duration: hoverDuration }}
+		></div>
+	{/each}
+	<div
+		class="hours-plot"
+		role="img"
+		aria-label="Weekly hours by era"
+		bind:this={plot}
+		bind:clientWidth={width}
+		onpointermove={hoverChartColumn}
+		onpointerleave={() => onweekhover()}
+	></div>
+</div>
 
 <style>
 	.hours-scale,
-	.hours-plot {
+	.hours-chart {
 		grid-row: 3;
 		margin-top: 6px;
 	}
@@ -174,9 +239,32 @@
 		font-variant-numeric: tabular-nums;
 		color: var(--muted);
 	}
-	.hours-plot {
+	.hours-chart {
 		grid-column: 2;
 		min-width: 0;
+		position: relative;
+	}
+	.hours-plot {
+		position: relative;
 		height: 200px;
+	}
+	.hours-week-hover {
+		position: absolute;
+		inset-inline-start: 0;
+		inset-block: var(--inset);
+		width: var(--cell);
+		translate: calc(var(--week-index) * (var(--cell) + var(--gap)));
+		background: color-mix(in srgb, var(--ink) 10%, transparent);
+		pointer-events: none;
+	}
+	:global(.weekly-hours-tooltip) {
+		opacity: 0;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		:global(.weekly-hours-tooltip) {
+			transition:
+				opacity 120ms ease-out,
+				visibility 120ms ease-out;
+		}
 	}
 </style>

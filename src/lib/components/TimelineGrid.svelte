@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		addDays,
 		asDate,
 		daysBetween,
 		daysInRange,
@@ -21,6 +22,7 @@
 		dayLimit,
 		today,
 		selected,
+		hoveredDay,
 		mode,
 		cellSize,
 		emojis,
@@ -28,6 +30,7 @@
 		eraDays,
 		markRange,
 		onSelect,
+		onhoverday,
 		onNavigate
 	}: {
 		firstYear: number;
@@ -35,6 +38,7 @@
 		dayLimit?: number;
 		today: DateKey;
 		selected: DateKey;
+		hoveredDay?: DateKey;
 		mode: ViewMode;
 		cellSize: number;
 		emojis: DayEmojis;
@@ -42,10 +46,12 @@
 		eraDays: EraDays;
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
+		onhoverday: (key?: DateKey) => void;
 		onNavigate: (key: DateKey, offset: number) => void;
 	} = $props();
 	let verticalGrid = $state<HTMLDivElement>();
 	let verticalColumns = $state(28);
+	let chartWeek = $state<DateKey>();
 	const range = $derived(daysInRange(firstYear, lastYear));
 	const days = $derived.by(() => {
 		if (dayLimit === undefined || dayLimit >= range.length) return range;
@@ -100,6 +106,64 @@
 			? weeklyEraHours(eras, eraDays, days[0].key, days[days.length - 1].key)
 			: undefined
 	);
+	const hoveredWeek = $derived(
+		chartWeek ?? (hoveredDay && addDays(hoveredDay, -weekdayOffset(hoveredDay)))
+	);
+	const hoveredWeekIndex = $derived(hoveredWeek ? (hours?.weeks.indexOf(hoveredWeek) ?? -1) : -1);
+
+	function dayButton(target: EventTarget | null) {
+		return target instanceof Element ? target.closest<HTMLButtonElement>('.day') : null;
+	}
+
+	function nearestGapDay(event: MouseEvent) {
+		const grid = event.currentTarget as HTMLDivElement;
+		const { left, top } = grid.getBoundingClientRect();
+		const pitch = cellSize + parseFloat(getComputedStyle(grid).columnGap);
+		const x = (event.clientX - left - cellSize / 2) / pitch;
+		const y = (event.clientY - top - cellSize / 2) / pitch;
+		const horizontal = mode === 'horizontal';
+		const [major, minor] = horizontal ? [x, y] : [y, x];
+		const stride = horizontal ? 7 : verticalColumns;
+		const first = horizontal ? padding : 0;
+		const last = first + days.length - 1;
+		const group = Math.floor(major);
+		let nearest: DateKey | undefined;
+		let nearestDistance = Infinity;
+		// Include neighbors so partial weeks or rows can resolve to a real day.
+		for (
+			let candidate = Math.max(0, group - 1);
+			candidate <= Math.min(Math.floor(last / stride), group + 2);
+			candidate++
+		) {
+			const base = candidate * stride;
+			const offset = Math.min(
+				stride - 1,
+				last - base,
+				Math.max(0, first - base, Math.round(minor))
+			);
+			const distance = (major - candidate) ** 2 + (minor - offset) ** 2;
+			if (distance < nearestDistance) {
+				nearestDistance = distance;
+				nearest = days[base + offset - first].key;
+			}
+		}
+		return nearest;
+	}
+
+	function selectGap(event: MouseEvent) {
+		if (dayButton(event.target)) return;
+		const day = nearestGapDay(event);
+		if (!day) return;
+		(event.currentTarget as HTMLDivElement)
+			.querySelector<HTMLButtonElement>('#day-' + day)
+			?.focus({ preventScroll: true });
+		onSelect(day, event.shiftKey);
+	}
+
+	function hoverGrid(event: PointerEvent) {
+		if (event.pointerType !== 'mouse') return;
+		onhoverday(dayButton(event.target)?.id.slice(4) ?? nearestGapDay(event));
+	}
 
 	$effect(() => {
 		cellSize;
@@ -133,11 +197,15 @@
 		<div class="weekday-labels" aria-hidden="true">
 			{#each weekdays as weekday}<span>{weekday}</span>{/each}
 		</div>
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Day buttons already handle keyboard selection.) -->
 		<div
 			class="horizontal-days"
 			role="group"
 			aria-label="Days aligned by weekday"
 			style:grid-template-columns={'repeat(' + weekCount + ', var(--cell))'}
+			onclick={selectGap}
+			onpointermove={hoverGrid}
+			onpointerleave={() => onhoverday()}
 		>
 			{#each Array(padding) as _, index (index)}<span aria-hidden="true"></span>{/each}
 			{#each days as day (day.key)}
@@ -156,8 +224,15 @@
 			{/each}
 		</div>
 		{#if hours}
-			<WeeklyEraHours data={hours} />
+			<WeeklyEraHours
+				data={hours}
+				{today}
+				{hoveredWeekIndex}
+				onweekhover={(week) => (chartWeek = week)}
+			/>
 		{/if}
+		<span class="timeline-edge timeline-edge-start" aria-hidden="true"></span>
+		<span class="timeline-edge timeline-edge-end" aria-hidden="true"></span>
 	</div>
 {:else}
 	<div class="vertical-timeline">
@@ -173,11 +248,13 @@
 				</h2>
 			{/each}
 		</div>
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Day buttons already handle keyboard selection.) -->
 		<div
 			class="vertical-days"
 			bind:this={verticalGrid}
 			role="group"
 			aria-label="Days in date order"
+			onclick={selectGap}
 		>
 			{#each days as day (day.key)}
 				<DaySquare

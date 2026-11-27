@@ -38,7 +38,7 @@ export function timelineEraColors(eras: Era[], days: EraDays) {
 	return colors;
 }
 
-export function eraOverlapFill(colors: EraDayColor[], future: boolean): string {
+export function eraOverlapPaint(colors: EraDayColor[], future: boolean) {
 	// A ray sweeping equal lengths along the square's perimeter covers equal areas.
 	// Start at the top-right corner so two eras divide the square diagonally.
 	const boundary = (index: number) => {
@@ -46,9 +46,18 @@ export function eraOverlapFill(colors: EraDayColor[], future: boolean): string {
 		const edge = Math.floor(position);
 		return 90 * edge + 45 + (Math.atan(2 * (position - edge) - 1) * 180) / Math.PI;
 	};
-	const stops = colors.map(({ color }, index) => {
+	const fillStops: string[] = [];
+	const borderStops: string[] = [];
+	for (const [index, { color }] of colors.entries()) {
+		const angles = `${boundary(index)}deg ${boundary(index + 1)}deg`;
 		const shade = future ? `color-mix(in srgb, ${color} 22%, var(--paper))` : color;
-		return `${shade} ${boundary(index)}deg ${boundary(index + 1)}deg`;
-	});
-	return `conic-gradient(from 45deg, ${stops.join(', ')})`;
+		fillStops.push(`${shade} ${angles}`);
+		borderStops.push(
+			`color-mix(in srgb, var(--ink) var(--day-border-strength), ${color}) ${angles}`
+		);
+	}
+	return {
+		fill: `conic-gradient(from 45deg, ${fillStops.join(', ')})`,
+		border: `conic-gradient(from 45deg, ${borderStops.join(', ')})`
+	};
 }

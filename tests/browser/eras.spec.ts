@@ -9,8 +9,10 @@ const extendedTimelineTest = test.extend({ timelineDays: 300 });
 extendedTimelineTest(
 	'weekly era hours stack under their Monday column and follow era filters',
 	async ({ page, request }) => {
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		const { date: today } = await (await request.get('/api/today')).json();
-		const monday = addDays(today, -weekdayOffset(today) - 7);
+		const currentMonday = addDays(today, -weekdayOffset(today));
+		const monday = addDays(currentMonday, -7);
 		const tuesday = addDays(monday, 1);
 		const wednesday = addDays(monday, 2);
 		const previousSunday = addDays(monday, -1);
@@ -49,39 +51,95 @@ extendedTimelineTest(
 					steps: { values: { number: 5000, hours: 90 } }
 				},
 				[tuesday]: { project: { values: { hours: 60 } }, training: { values: { hours: 60 } } },
-				[wednesday]: { project: { marked: true } }
+				[wednesday]: { project: { marked: true } },
+				[currentMonday]: { project: { values: { hours: 60 } }, training: { values: { hours: 90 } } }
 			}
 		});
 		await page.goto('/eras');
 		const chart = page.getByRole('img', { name: 'Weekly hours by era' });
 		const project = chart.locator('[fill="#91b5d9"]');
 		const training = chart.locator('[fill="#9abb8b"]');
-		await expect(project).toHaveCount(2);
-		await expect(training).toHaveCount(1);
+		await expect(project).toHaveCount(3);
+		await expect(training).toHaveCount(2);
+		const currentStripes = chart.locator('[fill^="url("]');
+		await expect(currentStripes).toHaveCount(2);
+		await expect(chart.locator('[stroke-dasharray]')).toHaveCount(0);
+		expect(await currentStripes.first().boundingBox()).toEqual(await project.last().boundingBox());
+		expect(await currentStripes.last().boundingBox()).toEqual(await training.last().boundingBox());
 		await expect(chart.locator('[fill="#d69aa8"]')).toHaveCount(0);
 		await expect(page.locator('#day-' + wednesday)).toHaveCSS('--era-fill', '#91b5d9');
-		await training.scrollIntoViewIfNeeded();
+		await training.first().scrollIntoViewIfNeeded();
 
 		const day = (await page.locator('#day-' + monday).boundingBox())!;
-		const projectBar = (await project.last().boundingBox())!;
-		const trainingBar = (await training.boundingBox())!;
+		const projectBar = (await project.nth(1).boundingBox())!;
+		const trainingBar = (await training.first().boundingBox())!;
 		expect(trainingBar.x + trainingBar.width / 2).toBeCloseTo(day.x + day.width / 2, 0);
 		expect(trainingBar.width).toBeCloseTo(day.width, 0);
 		expect(projectBar.y).toBeCloseTo(trainingBar.y + trainingBar.height, 0);
-		await training.hover();
+		const barHighlight = page.locator('.hours-week-hover:not([inert])');
+		const chartContainer = page.locator('.hours-chart');
+		await chartContainer.evaluate((element) => {
+			for (const event of ['introstart', 'outrostart']) {
+				element.addEventListener(event, () => element.setAttribute('data-' + event, 'true'), true);
+			}
+		});
+		const earlyTile = page.locator('#day-' + wednesday);
+		const lateTile = page.locator('#day-' + addDays(wednesday, 7));
+		await expect(earlyTile).toHaveCSS('transition-property', 'box-shadow');
+		await expect(earlyTile).toHaveCSS('transition-duration', '0.12s');
+		const early = (await earlyTile.boundingBox())!;
+		const late = (await lateTile.boundingBox())!;
+		const gap = late.x - (early.x + early.width);
+		expect(gap).toBeGreaterThan(0);
+		const gapY = early.y + early.height / 2;
+		const earlySide = early.x + early.width + gap / 4;
+		const lateSide = late.x - gap / 4;
+		await page.mouse.move(earlySide, gapY);
+		await expect(barHighlight).toBeVisible();
+		await expect(chartContainer).toHaveAttribute('data-introstart', 'true');
+		await expect(page.getByRole('group', { name: 'Day preview' }).locator('time')).toHaveAttribute(
+			'datetime',
+			wednesday
+		);
+		const tileHoverHighlight = (await barHighlight.boundingBox())!;
+		expect(tileHoverHighlight.x).toBeCloseTo(projectBar.x, 0);
+		await page.mouse.click(earlySide, gapY);
+		await expect(earlyTile).toHaveAttribute('aria-pressed', 'true');
+		await page.mouse.click(lateSide, gapY);
+		await expect(lateTile).toHaveAttribute('aria-pressed', 'true');
+		await training.first().hover();
+		await expect(barHighlight).toBeVisible();
+		expect(await barHighlight.boundingBox()).toEqual(tileHoverHighlight);
+		await expect(page.locator('.calendar-week-hover')).toHaveCount(0);
 		await expect(page.getByText('Project · 3h 00m')).toBeVisible();
 		await expect(page.getByText('Total · 4h 00m')).toBeVisible();
+		await page.mouse.move(trainingBar.x + trainingBar.width / 2, tileHoverHighlight.y + 8);
+		await expect(barHighlight).toBeVisible();
+		expect(await barHighlight.boundingBox()).toEqual(tileHoverHighlight);
+		const progress = page.getByText('Week in progress', { exact: true });
+		await expect(progress).toBeHidden();
+		await currentStripes.last().hover();
+		const currentDay = (await page.locator('#day-' + currentMonday).boundingBox())!;
+		expect((await barHighlight.boundingBox())!.x).toBeCloseTo(currentDay.x, 0);
+		await expect(progress).toBeVisible();
+		await page.getByRole('button', { name: 'Zoom in', exact: true }).hover();
+		await expect(chartContainer).toHaveAttribute('data-outrostart', 'true');
+		await expect(barHighlight).toBeHidden();
+		await expect(page.locator('.hours-week-hover')).toHaveCount(0);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await expect(earlyTile).toHaveCSS('transition-duration', '0s');
 		const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
 		await selector.getByRole('button', { name: 'All', exact: true }).click();
 		await selector.getByRole('button', { name: 'Project', exact: true }).click();
 		await expect(project).toHaveCount(0);
-		await expect(training).toHaveCount(1);
+		await expect(training).toHaveCount(2);
+		await expect(currentStripes).toHaveCount(1);
 		await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
-		await training.scrollIntoViewIfNeeded();
+		await training.first().scrollIntoViewIfNeeded();
 		await expect
 			.poll(async () => {
 				const week = (await page.locator('#day-' + monday).boundingBox())!;
-				const bar = (await training.boundingBox())!;
+				const bar = (await training.first().boundingBox())!;
 				return Math.max(
 					Math.abs(bar.x + bar.width / 2 - week.x - week.width / 2),
 					Math.abs(bar.width - week.width)
@@ -367,6 +425,7 @@ extendedTimelineTest(
 		const older = addDays(newest, -95);
 		const unrelated = addDays(newest, 1);
 		const future = addDays(today, 1);
+		const futureMarked = addDays(today, 2);
 		await seedData(request, {
 			...emptyCalendar(),
 			timelineColor: '#406c99',
@@ -416,7 +475,8 @@ extendedTimelineTest(
 					winter: { marked: true },
 					study: { values: { boolean: true } }
 				},
-				[addDays(older, 1)]: { study: { values: { boolean: false } } }
+				[addDays(older, 1)]: { study: { values: { boolean: false } } },
+				[futureMarked]: { summer: { marked: true } }
 			}
 		});
 		await page.goto('/eras');
@@ -516,12 +576,48 @@ extendedTimelineTest(
 		await expect(year).toHaveCSS('font-size', '9px');
 		await expect(month).toHaveCSS('font-size', '8px');
 		await expect(year).toHaveCSS('opacity', '0.63');
+		await expect(timeline.locator('.horizontal-years')).toHaveCSS(
+			'background-image',
+			/^repeating-linear-gradient/
+		);
+		await expect(timeline.locator('.horizontal-years')).toHaveCSS('background-size', '100% 5px');
 		await expect(timeline.locator('.horizontal-month-marker time[datetime$="-01"]')).toHaveCount(0);
 		const monthDate = (await month.getAttribute('datetime')) + '-01';
 		const firstDay = (await square(monthDate).boundingBox())!;
 		expect(
 			Math.abs(monthBounds.x + monthBounds.width / 2 - firstDay.x - firstDay.width / 2)
 		).toBeLessThan(1);
+		const headerEdges = await timeline.evaluate((element) => {
+			const ruler = element.querySelector('.horizontal-years')!.getBoundingClientRect();
+			const calendar = element.querySelector('.horizontal-days')!.getBoundingClientRect();
+			return [ruler.left - calendar.left, ruler.right - calendar.right];
+		});
+		expect(headerEdges).toEqual([0, 0]);
+		const edgesWhileScrolling = await month.evaluate((label) => {
+			const scroller = label.closest('#timeline-panel')!;
+			const start = scroller.scrollLeft;
+			const { left, right } = scroller.getBoundingClientRect();
+			const target = label.getBoundingClientRect();
+			scroller.scrollLeft += target.left + target.width / 2 - left - 18;
+			const { x, y, width, height } = label.getBoundingClientRect();
+			const covered = document
+				.elementFromPoint(x + width / 2, y + height / 2)
+				?.matches('.weekday-labels');
+			const bounds = (selector: string) =>
+				scroller.querySelector(selector)!.getBoundingClientRect();
+			const startFade = bounds('.timeline-edge-start');
+			const endFade = bounds('.timeline-edge-end');
+			const gaps = [
+				startFade.left - bounds('.weekday-labels').right,
+				endFade.right - right,
+				startFade.top - bounds('.horizontal-years').top,
+				endFade.bottom - bounds('.hours-plot').bottom
+			];
+			scroller.scrollLeft = start;
+			return { covered, gaps };
+		});
+		expect(edgesWhileScrolling.covered).toBe(true);
+		expect(edgesWhileScrolling.gaps).toEqual([0, 0, 0, 0]);
 		await page.setViewportSize({ width: 390, height: 800 });
 		const mobileGrid = (await timeline.boundingBox())!;
 		expect((await sidebar.boundingBox())!.y).toBeGreaterThanOrEqual(
@@ -538,9 +634,19 @@ extendedTimelineTest(
 		);
 		await expect(square(newest)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
 		await expect(square(gap)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
+		await expect(square(gap)).toHaveCSS('box-shadow', /inset/);
+		await expect(square(futureMarked)).toHaveCSS(
+			'box-shadow',
+			/0\.12.*0\.5px 0\.5px 1px 0px inset/
+		);
 		const halves = 'conic-gradient(from 45deg, #b49bd1 0deg 180deg, #84bdb6 180deg 360deg)';
 		await expect(square(marked)).toHaveCSS('--era-overlap-fill', halves);
-		await expect(square(marked)).toHaveCSS('background-image', /^conic-gradient/);
+		await expect(square(marked)).toHaveCSS(
+			'--era-overlap-border',
+			/conic-gradient\(from 45deg, color-mix\(in srgb, #28352f 22%, #b49bd1\) 0deg 180deg, color-mix\(in srgb, #28352f 22%, #84bdb6\) 180deg 360deg\)/
+		);
+		await expect(square(marked)).toHaveCSS('background-image', /^conic-gradient.*conic-gradient/);
+		await expect(square(marked)).toHaveCSS('background-clip', 'padding-box, border-box');
 		await expect(square(marked)).toHaveAccessibleName(/Pet Project · Winter Arc$/);
 		await expect(square(older)).toHaveCSS(
 			'--era-overlap-fill',
@@ -638,13 +744,17 @@ extendedTimelineTest(
 		expect(await stopWatching.evaluate((stop) => stop())).toBe(false);
 		await stopWatching.dispose();
 		await expect(square(gap)).not.toHaveAttribute('data-era-state');
+		await expect(square(gap)).toHaveCSS('box-shadow', 'none');
+		await expect(square(futureMarked)).toHaveCSS('box-shadow', 'none');
 		await expect(square(unrelated)).toHaveCSS('background-color', unrelatedColor);
 		await expect(square(older)).toHaveAccessibleName(/Pet Project \(1h 35m\)$/);
 		await winter.press('Escape');
 		await expect(filters).toBeHidden();
 		await expect(trigger).toBeFocused();
 		await square(marked).hover();
-		await expect(page.getByRole('group', { name: 'Day preview' })).toContainText('Winter Arc');
+		await expect(dayPreview.locator('time')).toHaveAttribute('datetime', marked);
+		await expect(dayPreview).not.toContainText(/Pet Project|Winter Arc/);
+		await expect(square(marked)).not.toHaveAttribute('title', /./);
 		await square(marked).click();
 		await expect(stackTab).toHaveAttribute('aria-selected', 'true');
 		await expect(selectedDay).toHaveAttribute('datetime', marked);

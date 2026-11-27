@@ -14,14 +14,7 @@
 	import EraStack from '../../lib/components/EraStack.svelte';
 	import EraSelector from '../../lib/components/EraSelector.svelte';
 	import WidgetIcon from '../../lib/components/WidgetIcon.svelte';
-	import {
-		datesToMark,
-		eraPalette,
-		eraValueLabel,
-		setEraMarks,
-		setEraValue,
-		type Era
-	} from '../../lib/eras';
+	import { datesToMark, setEraMarks, setEraValue, type Era } from '../../lib/eras';
 	import { setWidgetSettings } from '../../lib/widgets';
 	import LayoutManager from '../../lib/components/LayoutManager.svelte';
 	import RemindersManager from '../../lib/components/RemindersManager.svelte';
@@ -104,6 +97,8 @@
 	const visibleEraIds = $derived(new Set(visibleEras?.map(({ id }) => id)));
 	const markableEras = $derived(calendarData.eras.filter((era) => !era.archived));
 	let rangePicking = $state(false);
+	let hoveredDay = $state<DateKey>();
+	let focusedDay = $state<DateKey>();
 	let rangeAnchor = $state<DateKey>();
 	let rangeEnd = $state<DateKey>();
 	let rangeEraId = $state('');
@@ -117,8 +112,6 @@
 				? [rangeAnchor, rangeAnchor]
 				: undefined
 	);
-	let hoveredDay = $state<DateKey>();
-	let focusedDay = $state<DateKey>();
 	let eraTimelineWidth = $state(0);
 	let sidebarWidth = $state<number>();
 	let sidebar = $state<HTMLElement>();
@@ -162,11 +155,6 @@
 		if (!recentMark) return;
 		const { id, dates, marked } = recentMark;
 		if (changeEraMarks(id, marked ? [] : dates, marked ? dates : [])) recentMark = undefined;
-	}
-
-	function previewTarget(target: EventTarget | null) {
-		const key = target instanceof Element ? target.closest('.day')?.id.slice(4) : undefined;
-		return isDateKey(key) ? key : undefined;
 	}
 
 	function resizeSidebar(width: number) {
@@ -254,12 +242,11 @@
 		day: 'numeric',
 		timeZone: 'UTC'
 	});
-	const previewEras = $derived(
-		calendarData.eras.flatMap((era) => {
-			const entry = calendarData.eraDays[previewDay]?.[era.id];
-			return entry ? [{ era, value: eraValueLabel(era.linkedValue, entry) }] : [];
-		})
-	);
+
+	function gridDayTarget(target: EventTarget | null) {
+		const key = target instanceof Element ? target.closest('.day')?.id.slice(4) : undefined;
+		return isDateKey(key) ? key : undefined;
+	}
 
 	let views: Partial<Record<ViewMode, SavedView>> = {};
 	let positioning = 0;
@@ -654,15 +641,10 @@
 		aria-label="Timeline grid"
 		bind:this={viewport}
 		onscroll={scheduleSave}
-		onpointerover={(event) => {
-			if (mode === 'horizontal' && event.pointerType === 'mouse')
-				hoveredDay = previewTarget(event.target);
-		}}
-		onpointerleave={() => (hoveredDay = undefined)}
 		onfocusin={(event) => {
-			if (mode === 'horizontal') focusedDay = previewTarget(event.target);
+			if (mode === 'horizontal') focusedDay = gridDayTarget(event.target);
 		}}
-		onfocusout={(event) => (focusedDay = previewTarget(event.relatedTarget))}
+		onfocusout={(event) => (focusedDay = gridDayTarget(event.relatedTarget))}
 	>
 		<TimelineGrid
 			{firstYear}
@@ -670,6 +652,7 @@
 			dayLimit={data.timelineDayLimit}
 			{today}
 			{selected}
+			{hoveredDay}
 			{mode}
 			{cellSize}
 			emojis={displayedEmojis}
@@ -677,6 +660,7 @@
 			eraDays={calendarData.eraDays}
 			{markRange}
 			onSelect={pickGridDay}
+			onhoverday={(day) => (hoveredDay = day)}
 			onNavigate={navigateDay}
 		/>
 	</div>
@@ -863,11 +847,6 @@
 									>{displayedEmojis[previewDay] ?? ''}
 									{previewDateFormat.format(asDate(previewDay))}</time
 								>
-								{#each previewEras as { era, value } (era.id)}
-									<span class="preview-era" style:--preview-era={eraPalette(era).faint}>
-										{era.name}{value ? ' · ' + value : ''}
-									</span>
-								{/each}
 							</div>
 						</div>
 						{#if rangePicking || recentMark}
