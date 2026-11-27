@@ -2,7 +2,14 @@
 	import { onMount, tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { NUTRIENTS, validFoodQuantity, type FoodItem, type Nutrients } from '../nutrition';
+	import {
+		NUTRIENTS,
+		validFoodQuantity,
+		type FoodItem,
+		type FoodItemChange,
+		type FoodItemPatch,
+		type Nutrients
+	} from '../nutrition';
 	import { pop } from '../widget-motion';
 	let {
 		item,
@@ -12,7 +19,7 @@
 		expanded = $bindable(null)
 	}: {
 		item: FoodItem;
-		onchange: (item: FoodItem | null) => boolean;
+		onchange: (change: FoodItemChange) => boolean;
 		autofocus?: boolean;
 		readonly?: boolean;
 		expanded?: string | null;
@@ -26,19 +33,19 @@
 	onMount(() => {
 		if (autofocus) nameInput.focus();
 	});
+	function patch(fields: FoodItemPatch) {
+		return onchange({ op: 'patch', id: item.id, fields });
+	}
 	function commitName(input: HTMLInputElement) {
 		const name = input.value.trim();
-		if (input.validity.valid && name !== item.name && onchange({ ...item, name })) return;
+		if (input.validity.valid && name !== item.name && patch({ name })) return;
 		input.value = item.name;
 	}
 	function commitNutrient(field: keyof Nutrients, input: HTMLInputElement) {
 		const previous = item[field];
 		const value = input.valueAsNumber;
 		const saved =
-			!readonly &&
-			input.validity.valid &&
-			value !== previous &&
-			onchange({ ...item, [field]: value });
+			!readonly && input.validity.valid && value !== previous && patch({ [field]: value });
 		input.value = String(Math.round(saved ? value : previous));
 	}
 	function keydown(event: KeyboardEvent, value: string | number) {
@@ -50,11 +57,11 @@
 	}
 	function adjust(delta: -1 | 1) {
 		if (delta === -1 && decrementRemovesItem) {
-			if (onchange(null)) expanded = null;
+			if (onchange({ op: 'delete', id: item.id })) expanded = null;
 			return;
 		}
 		const quantity = Number((item.quantity + delta).toFixed(2));
-		if (validFoodQuantity(quantity)) onchange({ ...item, quantity });
+		if (validFoodQuantity(quantity)) patch({ quantity });
 	}
 	async function editQuantity() {
 		expanded = null;
@@ -66,7 +73,7 @@
 	function commitQuantity(input: HTMLInputElement) {
 		const value = Number(input.value.replace(',', '.'));
 		if (!readonly && input.validity.valid && validFoodQuantity(value) && value !== item.quantity)
-			onchange({ ...item, quantity: value });
+			patch({ quantity: value });
 		editingQuantity = false;
 	}
 	async function quantityKeydown(event: KeyboardEvent) {

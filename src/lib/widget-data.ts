@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import type { CalendarData } from './data-export';
 import { isDateKey, type DateKey } from './calendar';
+import type { FoodItemChange } from './nutrition';
 import { omitDayEntry } from './records';
 import { dateKeySchema, plainRecordSchema } from './validation';
 import {
@@ -126,6 +127,31 @@ export function setWidgetValue<T extends WidgetData, K extends WidgetId>(
 	const daily =
 		'key' in storage ? { ...(data[storage.section][day] as object), [storage.key]: value } : value;
 	return { ...data, [storage.section]: { ...data[storage.section], [day]: daily } };
+}
+
+export function applyNutritionChanges(
+	data: CalendarData,
+	day: DateKey,
+	changes: readonly FoodItemChange[]
+): CalendarData | undefined {
+	const current = data.nutrition[day];
+	const items = new Map(current?.map((item) => [item.id, item]));
+	for (const change of changes) {
+		switch (change.op) {
+			case 'put':
+				items.set(change.item.id, change.item);
+				break;
+			case 'patch': {
+				const item = items.get(change.id);
+				if (!item) return undefined;
+				items.set(change.id, { ...item, ...change.fields });
+				break;
+			}
+			case 'delete':
+				items.delete(change.id);
+		}
+	}
+	return current || items.size ? setWidgetValue(data, day, 'nutrition', [...items.values()]) : data;
 }
 
 export const attachWidget = <T extends WidgetData>(data: T, day: DateKey, id: WidgetId) =>

@@ -129,6 +129,7 @@
 	<BuiltInWidget
 		widget={dayWidget(data, day, id)}
 		{getNutritionHistory}
+		onnutritionchange={(change) => app.editNutrition(day, [change])}
 		readonly={data.automated[day]?.[id] !== undefined}
 		onchange={(value) => app.setWidgetValue(day, id, value)}
 	/>

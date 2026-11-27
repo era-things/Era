@@ -5,6 +5,7 @@ import {
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
 	mutateEmoji,
+	mutateNutrition,
 	mutateSaveMeasure,
 	mutateSaveReminder,
 	mutateWidgetSettings,
@@ -88,8 +89,11 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			(d) => mutateWidgetValue(d, day, 'phone', 90),
 			(d) => mutateWidgetValue(d, day, 'note', 'A note\nwith two lines'),
 			(d) =>
-				mutateWidgetValue(d, day, 'nutrition', [
-					{ id: 'oats', name: 'Oats', quantity: 2, kcal: 300, protein: 10, fat: 5, carbs: 50 }
+				mutateNutrition(d, day, [
+					{
+						op: 'put',
+						item: { id: 'oats', name: 'Oats', quantity: 2, kcal: 300, protein: 10, fat: 5, carbs: 50 }
+					}
 				]),
 			(d) => mutateWidgetValue(d, day, 'weight', null),
 			(d) => mutateWidgetValue(d, day, 'sleep', { start: 1380, end: 390, duration: 450 }),

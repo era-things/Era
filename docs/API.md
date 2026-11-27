@@ -115,6 +115,7 @@ endpoint to read the effective list when an automated value is present.
 | Method | Path relative to `/days/:date/widgets/nutrition` | Result |
 | ------ | ------------------------------------------------ | ------ |
 | GET    | `/items`                                        | `{"items":[...]}` in entry order, or an empty list |
+| PATCH  | `/items`                                        | Apply a batch of item changes and return the saved list as `{"items":[...]}` |
 | GET    | `/items/:itemId`                                | One food item, or 404 |
 | PUT    | `/items/:itemId`                                | Create or replace one item using all six editable fields |
 | PATCH  | `/items/:itemId`                                | Update only the supplied fields of an existing item, or 404 |
@@ -123,6 +124,21 @@ endpoint to read the effective list when an automated value is present.
 Choose an item ID unique within the day. Retrying a PUT to the same ID updates
 the same entry. An optional body `id` on PUT must match the URL. PUT and PATCH
 return the saved item. Deleting the last item leaves the day’s food log attached.
+
+A collection PATCH takes `{"changes":[...]}`. Each batch needs at least one
+change and can reference each item ID once. `put` includes a complete item with
+its ID. `patch` includes an ID and the fields to change. `delete` includes an ID
+and succeeds if the item is already absent. An invalid change or a patch to a
+missing item rejects the entire batch.
+
+```json
+{
+  "changes": [
+    { "op": "patch", "id": "lunch", "fields": { "quantity": 0.75 } },
+    { "op": "delete", "id": "snack" }
+  ]
+}
+```
 
 ```sh
 curl -X PUT http://127.0.0.1:5173/api/days/2026-11-17/widgets/nutrition/items/lunch \

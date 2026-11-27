@@ -1,4 +1,5 @@
-import type { DateKey } from './calendar';
+import * as v from 'valibot';
+import { isDateKey, type DateKey } from './calendar';
 import type { CalendarData } from './data-export';
 import { widgetBody } from './api-values';
 import { normalizeEmoji, setDayEmoji } from './day-emojis';
@@ -11,10 +12,10 @@ import {
 	type EraValues
 } from './eras';
 import { removeMeasure, setDayMeasure, type Measure, type MeasureValue } from './measures';
-import { FOOD_ITEM_FIELDS, type FoodItem } from './nutrition';
+import { nutritionBatchSchema, type FoodItemChange } from './nutrition';
 import { upsertById } from './records';
 import { setReminderCompleted, type Reminder } from './reminders';
-import { attachWidget, manualWidgetValue, setWidgetValue } from './widget-data';
+import { applyNutritionChanges, attachWidget, manualWidgetValue, setWidgetValue } from './widget-data';
 import {
 	setWidgetSettings,
 	widgetFor,
@@ -43,27 +44,6 @@ function changedFields<K extends string>(
 		.filter((field) => before[field] !== after[field])
 		.map((field) => [field, after[field] === undefined ? missing : after[field]]);
 	return entries.length ? Object.fromEntries(entries) : undefined;
-}
-
-function nutritionRequests(day: DateKey, before: FoodItem[], after: FoodItem[]): ApiRequest[] {
-	const url = `/api/days/${day}/widgets/nutrition`;
-	if (!before.length && !after.length) return [{ url, method: 'PUT', body: { items: [] } }];
-	const requests: ApiRequest[] = [];
-	const previous = new Map(before.map((item) => [item.id, item]));
-	const nextIds = new Set(after.map((item) => item.id));
-	for (const item of after) {
-		const old = previous.get(item.id);
-		const itemUrl = `${url}/items/${item.id}`;
-		if (!old) requests.push({ url: itemUrl, method: 'PUT', body: item });
-		else {
-			const body = changedFields(FOOD_ITEM_FIELDS, old, item);
-			if (body) requests.push({ url: itemUrl, method: 'PATCH', body });
-		}
-	}
-	for (const item of before) {
-		if (!nextIds.has(item.id)) requests.push({ url: `${url}/items/${item.id}`, method: 'DELETE' });
-	}
-	return requests;
 }
 
 export function mutateTimelineColor(data: CalendarData, timelineColor: string): MutationResult {
@@ -157,17 +137,26 @@ export function mutateWidgetValue<K extends WidgetId>(
 ): MutationResult {
 	const next = setWidgetValue(data, day, id, value);
 	if (next === data) return { data, requests: [] };
-	if (id === 'nutrition') {
-		return {
-			data: next,
-			requests: nutritionRequests(day, data.nutrition[day] ?? [], value as FoodItem[])
-		};
-	}
 	const old = manualWidgetValue(data, day, id);
 	if (equal(old, value)) return { data, requests: [] };
 	return {
 		data: next,
 		requests: [{ url: `/api/days/${day}/widgets/${id}`, method: 'PUT', body: widgetBody(id, value) }]
+	};
+}
+
+export function mutateNutrition(
+	data: CalendarData,
+	day: DateKey,
+	changes: readonly FoodItemChange[]
+): MutationResult | undefined {
+	const body = { changes };
+	if (!isDateKey(day) || !v.is(nutritionBatchSchema, body)) return undefined;
+	const next = applyNutritionChanges(data, day, changes);
+	if (!next) return undefined;
+	return {
+		data: next,
+		requests: [{ url: `/api/days/${day}/widgets/nutrition/items`, method: 'PATCH', body }]
 	};
 }
 

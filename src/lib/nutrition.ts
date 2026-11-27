@@ -25,11 +25,28 @@ const foodItemFields = {
 	fat: nonNegNumSchema,
 	carbs: nonNegNumSchema
 };
-export const FOOD_ITEM_FIELDS = Object.keys(foodItemFields) as (keyof typeof foodItemFields)[];
-
 export const foodItemSchema = v.strictObject({
 	id: resourceIdSchema,
 	...foodItemFields
+});
+
+const foodItemPatchSchema = v.partial(v.strictObject(foodItemFields));
+const foodItemChangeSchema = v.variant('op', [
+	v.strictObject({ op: v.literal('put'), item: foodItemSchema }),
+	v.strictObject({ op: v.literal('patch'), id: resourceIdSchema, fields: foodItemPatchSchema }),
+	v.strictObject({ op: v.literal('delete'), id: resourceIdSchema })
+]);
+export const nutritionBatchSchema = v.strictObject({
+	changes: v.pipe(
+		v.array(foodItemChangeSchema),
+		v.minLength(1, 'Supply at least one food item change.'),
+		v.check(
+			(changes) =>
+				new Set(changes.map((change) => (change.op === 'put' ? change.item.id : change.id)))
+					.size === changes.length,
+			'Each food item can appear only once in a batch.'
+		)
+	)
 });
 
 export const foodItemsSchema = v.pipe(
@@ -44,6 +61,8 @@ export const nutritionDaysSchema = dayRecordSchema(foodItemsSchema);
 
 export type Nutrients = { kcal: number; protein: number; fat: number; carbs: number };
 export type FoodItem = v.InferOutput<typeof foodItemSchema>;
+export type FoodItemPatch = v.InferOutput<typeof foodItemPatchSchema>;
+export type FoodItemChange = v.InferOutput<typeof foodItemChangeSchema>;
 export type NutritionDays = Record<DateKey, FoodItem[]>;
 
 export const validFoodQuantity = (value: unknown): value is number => v.is(foodQuantitySchema, value);

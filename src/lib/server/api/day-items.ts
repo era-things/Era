@@ -14,6 +14,7 @@ import {
 
 type DayItems<Item extends object> = {
 	collectionPath: RegExp;
+	collectionMethods?: Pick<ApiRoute['methods'], 'PATCH'>;
 	itemPath: RegExp;
 	idField: keyof Item & string;
 	parseId: (value: unknown, field?: string) => string;
@@ -95,7 +96,7 @@ export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiR
 	}
 
 	return [
-		{ pattern: config.collectionPath, methods: { GET: listItems } },
+		{ pattern: config.collectionPath, methods: { GET: listItems, ...config.collectionMethods } },
 		{
 			pattern: config.itemPath,
 			methods: { GET: getItem, PUT: writeItem, PATCH: writeItem, DELETE: deleteItem }

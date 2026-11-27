@@ -1,4 +1,5 @@
 import { test, expect } from 'bun:test';
+import { mutateNutrition } from '../src/lib/calendar-mutations';
 import { handleApi } from '../src/lib/server/api';
 import { emptyCalendar } from '../src/lib/calendar-records';
 import { apiTestClient } from './api-client-helper';
@@ -177,6 +178,59 @@ test('nutrition item writes preserve neighboring entries and concurrent changes'
 			attached: true,
 			value: { items: [] }
 		});
+	} finally {
+		store.db.close();
+	}
+});
+
+test('a nutrition batch commits once, merges independent edits, and leaves no partial writes', async () => {
+	const { store, call } = apiTestClient();
+	const day = '2026-11-17';
+	const items = `days/${day}/widgets/nutrition/items`;
+	const lunch = { name: 'Lunch', quantity: 1, kcal: 500, protein: 25, fat: 10, carbs: 60 };
+	try {
+		await call(`${items}/lunch`, 'PUT', lunch);
+		await call(`${items}/snack`, 'PUT', { ...lunch, name: 'Snack' });
+		const edit = mutateNutrition(store.read(), day, [
+			{ op: 'patch', id: 'lunch', fields: { quantity: 2 } },
+			{ op: 'delete', id: 'snack' }
+		])!;
+		expect(edit.data.nutrition[day]).toEqual([{ ...lunch, id: 'lunch', quantity: 2 }]);
+		expect(edit.requests).toHaveLength(1);
+		const [{ url, method, body }] = edit.requests;
+		expect(url).toBe(`/api/${items}`);
+
+		await call(`${items}/lunch`, 'PATCH', { fat: 14 });
+		const dinner = { ...lunch, id: 'dinner', name: 'Dinner' };
+		await call(`${items}/dinner`, 'PUT', dinner);
+		const before = store.read();
+		let commits = 0;
+		store.subscribe(() => commits++);
+
+		const missing = await call(items, 'PATCH', {
+			changes: [
+				{ op: 'delete', id: 'snack' },
+				{ op: 'patch', id: 'missing', fields: { kcal: 1 } }
+			]
+		});
+		expect(missing.status).toBe(404);
+		expect(await missing.json()).toMatchObject({ error: { code: 'food_item_not_found' } });
+		for (const changes of [
+			[{ op: 'delete', id: 'snack' }, { op: 'patch', id: 'lunch', fields: { quantity: -1 } }],
+			[{ op: 'delete', id: 'snack' }, { op: 'delete', id: 'snack' }]
+		])
+			expect((await call(items, 'PATCH', { changes })).status).toBe(400);
+		expect(store.read()).toEqual(before);
+		expect(commits).toBe(0);
+
+		const expected = { items: [{ ...lunch, id: 'lunch', quantity: 2, fat: 14 }, dinner] };
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const saved = await call(items, method, body);
+			expect(saved.status).toBe(200);
+			expect(await saved.json()).toEqual(expected);
+		}
+		expect(await (await call(items)).json()).toEqual(expected);
+		expect(commits).toBe(1);
 	} finally {
 		store.db.close();
 	}

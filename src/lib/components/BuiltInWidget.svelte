@@ -8,7 +8,7 @@
 		type WidgetId
 	} from '../widgets';
 	import type { Snippet } from 'svelte';
-	import type { FoodItem } from '../nutrition';
+	import type { FoodItem, FoodItemChange } from '../nutrition';
 	import NutritionPanel from './NutritionPanel.svelte';
 	import MarkdownNote from './MarkdownNote.svelte';
 	import CounterWidget from './CounterWidget.svelte';
@@ -17,11 +17,13 @@
 	let {
 		widget,
 		getNutritionHistory,
+		onnutritionchange = () => false,
 		readonly = false,
 		onchange = () => {}
 	}: {
 		widget: WidgetInstance;
 		getNutritionHistory?: () => FoodItem[];
+		onnutritionchange?: (change: FoodItemChange) => boolean;
 		readonly?: boolean;
 		onchange?: (value: WidgetValues[WidgetId]) => boolean | void;
 	} = $props();
@@ -43,7 +45,7 @@
 		items={item.value}
 		{getNutritionHistory}
 		{readonly}
-		onchange={(items) => onchange(items) !== false}
+		onchange={onnutritionchange}
 	/>
 {/snippet}
 {#snippet note(item: WidgetInstanceOfKind<'note'>)}

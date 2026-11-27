@@ -2,7 +2,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Plus from '@lucide/svelte/icons/plus';
-	import { NUTRIENTS, nutritionTotals, type FoodItem } from '../nutrition';
+	import { NUTRIENTS, nutritionTotals, type FoodItem, type FoodItemChange } from '../nutrition';
 	import { createResourceId } from '../resource-id';
 	import { pop, reflow, unfold } from '../widget-motion';
 	import NutritionHistory from './NutritionHistory.svelte';
@@ -16,7 +16,7 @@
 		items: FoodItem[];
 		getNutritionHistory?: () => FoodItem[];
 		readonly?: boolean;
-		onchange: (items: FoodItem[]) => boolean;
+		onchange: (change: FoodItemChange) => boolean;
 	} = $props();
 	let expanded = $state<string | null>(null);
 	let focusId = $state<string | null>(null);
@@ -35,19 +35,12 @@
 			id: createResourceId(),
 			quantity: 1
 		};
-		if (onchange([...items, item])) {
+		if (onchange({ op: 'put', item })) {
 			focusId = source ? null : item.id;
 			expanded = null;
 			return true;
 		}
 		return false;
-	}
-	function update(id: string, next: FoodItem | null) {
-		return onchange(
-			next
-				? items.map((item) => (item.id === id ? next : item))
-				: items.filter((item) => item.id !== id)
-		);
 	}
 </script>
 
@@ -118,7 +111,7 @@
 									{readonly}
 									bind:expanded
 									autofocus={focusId === item.id}
-									onchange={(next) => update(item.id, next)}
+									{onchange}
 								/>
 							{/each}
 						</tbody>

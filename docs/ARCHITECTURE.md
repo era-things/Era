@@ -39,6 +39,10 @@ unsaved edits before unload. `calendar-mutations.ts` pairs optimistic updates
 with resource requests. `app-state.svelte.ts` binds those changes to the sync
 controller for Svelte components.
 
+Nutrition rows emit typed item changes. The optimistic update and the nutrition
+collection PATCH apply those changes with `applyNutritionChanges`. The server
+applies the whole batch to the latest list inside `store.update`.
+
 ## View routes
 
 `app-views.ts` defines tab URLs and calendar modes. `src/params.ts` restricts the
