@@ -1,21 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { Reminder } from '../reminders';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
+	import { createReminder, reminderOccursOn } from '../reminders';
 	import { pop, reflow } from '../widget-motion';
-	let {
-		reminders,
-		selected,
-		onmanage,
-		oncomplete,
-		onadd
-	}: {
-		reminders: Reminder[];
-		selected: DateKey;
-		onmanage: () => void;
-		oncomplete: (id: string, completed: boolean) => void;
-		onadd: (text: string) => boolean;
-	} = $props();
+
+	let { selected }: { selected: DateKey } = $props();
+	const app = getAppState();
+	const reminders = $derived(app.data.reminders.filter((r) => reminderOccursOn(r, selected)));
 	let adding = $state(false);
 	let text = $state('');
 	let input = $state<HTMLInputElement>();
@@ -30,7 +23,7 @@
 	}
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (text.trim() && onadd(text.trim())) {
+		if (text.trim() && app.saveReminder(createReminder(text.trim(), selected))) {
 			close();
 		}
 	}
@@ -44,18 +37,9 @@
 				type="button"
 				aria-label="Manage reminders"
 				title="Manage reminders"
-				onclick={onmanage}
+				onclick={() => app.showView('reminders')}
 			>
-				<svg
-					aria-hidden="true"
-					viewBox="0 0 16 16"
-					width="14"
-					height="14"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-					stroke-linecap="round"><path d="M5 4h8M5 8h8M5 12h8M2 4h.01M2 8h.01M2 12h.01" /></svg
-				>
+				<SlidersHorizontal size={14} strokeWidth={1.6} aria-hidden="true" />
 			</button>
 			<button
 				type="button"
@@ -91,7 +75,7 @@
 						class="completion-button"
 						type="button"
 						aria-label={(completed ? 'Reopen ' : 'Mark done: ') + reminder.text}
-						onclick={() => oncomplete(reminder.id, !completed)}
+						onclick={() => app.completeReminder(selected, reminder.id, !completed)}
 						>{completed ? 'Undo' : 'Done'}</button
 					>
 				</li>

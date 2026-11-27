@@ -1,35 +1,46 @@
 <script lang="ts">
+	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
+	import { getAppState } from '../app-state.svelte';
 	import { asDate, formatDate, monthDayFormat, type DateKey } from '../calendar';
 	import type { DayEmojis } from '../day-emojis';
-	import { datesToMark, type Era, type EraDays } from '../eras';
-	import EraSelector from './EraSelector.svelte';
-	import WidgetIcon from './WidgetIcon.svelte';
+	import { activeSortedEras, datesToMark, eraPalette, type Era } from '../eras';
+	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
-		eras,
 		visibleEras,
 		visibleEraIds,
-		eraDays,
 		previewDay,
 		displayedEmojis,
-		markRange = $bindable<readonly [DateKey, DateKey] | undefined>(undefined),
-		onChangeEraMarks,
 		onResetVisibility,
 		onToggleVisibility,
 		onIsolateEra
 	}: {
-		eras: Era[];
 		visibleEras: Era[];
 		visibleEraIds: ReadonlySet<string>;
-		eraDays: EraDays;
 		previewDay: DateKey;
 		displayedEmojis: DayEmojis;
-		markRange?: readonly [DateKey, DateKey];
-		onChangeEraMarks: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		onResetVisibility: () => void;
 		onToggleVisibility: (id: string) => void;
 		onIsolateEra: (id: string) => void;
 	} = $props();
+
+	const app = getAppState();
+	const eras = $derived(app.data.eras);
+	const eraDays = $derived(app.data.eraDays);
+
+	const selectedEra = $derived(
+		visibleEraIds.size === 1 ? eras.find(({ id }) => visibleEraIds.has(id)) : undefined
+	);
+	const filterLabel = $derived(
+		visibleEraIds.size === eras.length ? 'All' : (selectedEra?.name ?? 'Custom')
+	);
+	const eraOption = (era: Era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright });
+	const filterGroups = $derived([
+		{ options: activeSortedEras(eras).map(eraOption) },
+		...(eras.some(({ archived }) => archived)
+			? [{ label: 'Archived', options: eras.filter(({ archived }) => archived).map(eraOption) }]
+			: [])
+	]);
 
 	let rangePicking = $state(false);
 	let rangeAnchor = $state<DateKey>();
@@ -38,7 +49,7 @@
 	let recentMark = $state<{ id: string; dates: DateKey[]; marked: boolean }>();
 
 	const markableEras = $derived(eras.filter((era) => !era.archived));
-	const computedRange = $derived<readonly [DateKey, DateKey] | undefined>(
+	const markRange = $derived<readonly [DateKey, DateKey] | undefined>(
 		rangeAnchor && rangeEnd
 			? rangeAnchor <= rangeEnd
 				? [rangeAnchor, rangeEnd]
@@ -48,9 +59,9 @@
 				: undefined
 	);
 
-	$effect(() => {
-		markRange = computedRange;
-	});
+	export function getMarkRange() {
+		return markRange;
+	}
 
 	export function cancel() {
 		rangePicking = false;
@@ -72,12 +83,12 @@
 	}
 
 	function apply(marked: boolean) {
-		if (!computedRange || !rangeEnd || !markableEras.some(({ id }) => id === rangeEraId)) return;
-		const dates = datesToMark(...computedRange)!.filter(
+		if (!markRange || !rangeEnd || !markableEras.some(({ id }) => id === rangeEraId)) return;
+		const dates = datesToMark(...markRange)!.filter(
 			(day) => Boolean(eraDays[day]?.[rangeEraId]?.marked) !== marked
 		);
 		if (dates.length) {
-			if (!onChangeEraMarks(rangeEraId, marked ? dates : [], marked ? [] : dates)) return;
+			if (!app.changeEraMarks(rangeEraId, marked ? dates : [], marked ? [] : dates)) return;
 			recentMark = { id: rangeEraId, dates, marked };
 		}
 		cancel();
@@ -86,7 +97,7 @@
 	function undo() {
 		if (!recentMark) return;
 		const { id, dates, marked } = recentMark;
-		if (onChangeEraMarks(id, marked ? [] : dates, marked ? dates : [])) recentMark = undefined;
+		if (app.changeEraMarks(id, marked ? [] : dates, marked ? dates : [])) recentMark = undefined;
 	}
 </script>
 
@@ -106,19 +117,15 @@
 			onclick={() => (rangePicking ? cancel() : start())}
 			title="Mark range (or Shift-click two days)"
 		>
-			<WidgetIcon
-				icon={{
-					paths: [
-						{ d: 'M4 5h16v15H4ZM8 3v4m8-4v4M4 9h16' },
-						{ d: 'M8 14h8m-8-2v4m8-4v4' }
-					]
-				}}
-			/>
+			<CalendarPlus size={16} strokeWidth={1.5} aria-hidden="true" />
 		</button>
 	{/if}
 	<div class="era-filter-row">
-		<EraSelector
-			{eras}
+		<VisibilityDropdown
+			label={filterLabel}
+			accessibleLabel="Eras"
+			panelLabel="Visible eras"
+			groups={filterGroups}
 			visibleIds={visibleEraIds}
 			onreset={onResetVisibility}
 			ontoggle={onToggleVisibility}
@@ -137,8 +144,8 @@
 		{#if rangePicking}
 			<div class="era-range-tools" role="group" aria-label="Mark grid date range">
 				<span role="status"
-					>{rangeEnd && computedRange
-						? formatDate(computedRange[0]) + ' – ' + formatDate(computedRange[1])
+					>{rangeEnd && markRange
+						? formatDate(markRange[0]) + ' – ' + formatDate(markRange[1])
 						: rangeAnchor
 							? 'Choose the other end'
 							: 'Choose two days'}</span

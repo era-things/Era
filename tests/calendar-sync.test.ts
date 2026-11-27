@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { mutateWidgetValue } from '../src/lib/calendar-mutations';
 import { createCalendarSync } from '../src/lib/calendar-sync';
 import { emptyCalendar } from '../src/lib/calendar-records';
 
@@ -26,8 +27,8 @@ test('edits are optimistic and sent in order; export waits for all writes', asyn
 			return url === '/api/data' ? Response.json(latest) : ok();
 		}
 	);
-	sync.save('notes', { [day]: 'First' });
-	sync.save('notes', latest.notes);
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'First'));
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Second'));
 	expect(sync.state.data).toEqual(latest);
 	expect(calls).toHaveLength(1);
 	expect(sync.hasPendingEdits).toBe(true);
@@ -60,7 +61,7 @@ test('network and server failures retain edits for retry and prevent an incomple
 			return ok();
 		}
 	);
-	sync.save('notes', { [day]: 'Keep this edit' });
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Keep this edit'));
 	await sync.flush();
 	expect(sync.state.retryable).toBe(true);
 	expect(sync.state.error).toBe('Changes are waiting to be saved.');
@@ -88,7 +89,7 @@ test('rejected edits refresh authoritative state and do not block later writes',
 				: ok();
 		}
 	);
-	sync.save('notes', { [day]: 'Rejected' });
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Rejected'));
 	await sync.flush();
 	expect(sync.state.data).toEqual(server);
 	expect(sync.state.error).toBe('Widget archived');
@@ -97,7 +98,7 @@ test('rejected edits refresh authoritative state and do not block later writes',
 	sync.dismiss();
 	expect(sync.state.error).toBe('');
 	reject = false;
-	sync.save('notes', { [day]: 'Accepted' });
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Accepted'));
 	await sync.flush();
 	expect(sync.state.data.notes[day]).toBe('Accepted');
 	expect(sync.hasPendingEdits).toBe(false);
@@ -120,8 +121,8 @@ test('a stale refresh cannot overwrite an edit even after that edit has saved', 
 		}
 	);
 	const refreshing = sync.refresh();
-	sync.save('notes', { [day]: 'Newer edit' });
-	const notified = sync.refresh(); // a notification while saving defers its refresh
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Newer edit'));
+	const notified = sync.refresh();
 	expect(reads).toBe(1);
 	await notified;
 	await sync.flush();
@@ -154,9 +155,9 @@ test('an edit arriving during rejection recovery is drained before export', asyn
 			return writes === 1 ? new Response(null, { status: 400 }) : ok();
 		}
 	);
-	sync.save('notes', { [day]: 'Rejected' });
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Rejected'));
 	await recovering.promise;
-	sync.save('notes', latest.notes);
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Later edit'));
 	const exporting = sync.readExport();
 	stale.resolve(Response.json(initial));
 	expect(await exporting).toEqual(latest);

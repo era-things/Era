@@ -1,8 +1,17 @@
 import { test, expect } from 'bun:test';
 import { emptyCalendar } from '../src/lib/calendar-records';
-import { apiRequests } from '../src/lib/api-client';
-import { setWidgetSettings } from '../src/lib/widgets';
-import { setWidgetValue } from '../src/lib/widget-data';
+import {
+	mutateDayMeasure,
+	mutateDeleteMeasure,
+	mutateDeleteReminder,
+	mutateEmoji,
+	mutateSaveMeasure,
+	mutateSaveReminder,
+	mutateWidgetSettings,
+	mutateWidgetValue,
+	type ApiRequest,
+	type MutationResult
+} from '../src/lib/calendar-mutations';
 import { createReminder } from '../src/lib/reminders';
 import { currentEraDay } from '../src/lib/server/era-day';
 import { apiTestClient } from './api-client-helper';
@@ -30,6 +39,15 @@ test('create and update custom measures, use daily values, and delete without or
 		expect((await call('measures', 'POST', { ...payload, id: 'other' })).status).toBe(409);
 		await call('days/2026-11-17/measures/water', 'PUT', { value: 4 });
 		expect((await (await call('days/2026-11-17/measures/water')).json()).value).toBe(4);
+		for (const [body, code, field] of [
+			[{}, 'required_field', 'value'],
+			[{ typo: 4 }, 'unknown_field', 'typo'],
+			[[], 'invalid_value', 'body']
+		] as const) {
+			const response = await call('days/2026-11-17/measures/water', 'PUT', body);
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({ error: { code, field } });
+		}
 		expect((await call('days/2026-11-17/measures/water', 'PUT', { value: -1 })).status).toBe(400);
 		await call('measures/water', 'PATCH', { name: 'Glasses of water', palette: 'teal' });
 		expect((await call('measures/water', 'PATCH', { type: 'boolean' })).status).toBe(400);
@@ -48,33 +66,59 @@ test('create and update custom measures, use daily values, and delete without or
 test('UI semantic requests reproduce all app data and can be retried safely', async () => {
 	const { store, call } = apiTestClient();
 	try {
-		const initial = emptyCalendar();
-		let next = setWidgetValue(initial, '2026-11-17', 'phone', 90);
-		next = setWidgetValue(next, '2026-11-17', 'note', 'A note\nwith two lines');
-		next = setWidgetValue(next, '2026-11-17', 'nutrition', [
-			{ id: 'oats', name: 'Oats', quantity: 2, kcal: 300, protein: 10, fat: 5, carbs: 50 }
-		]);
-		next = setWidgetValue(next, '2026-11-17', 'weight', null);
-		next = setWidgetValue(next, '2026-11-17', 'sleep', { start: 1380, end: 390, duration: 450 });
-		next.layout = setWidgetSettings(next.layout, 'steps', {
-			skin: 'pedometer',
-			visibility: 'pinned'
-		});
-		next.emojis = { '2026-11-17': '⭐' };
-		next.measures = {
-			definitions: [{ id: 'read', name: 'Read', type: 'boolean', palette: 'green' }],
-			days: { '2026-11-17': { read: false } }
+		const day = '2026-11-17';
+		const reminder = createReminder('Walk', day);
+		const measure = { id: 'read', name: 'Read', type: 'boolean' as const, palette: 'green' as const };
+		const applyMutations = (
+			start: ReturnType<typeof emptyCalendar>,
+			steps: ((d: ReturnType<typeof emptyCalendar>) => MutationResult | undefined)[]
+		) => {
+			let data = start;
+			const requests: ApiRequest[] = [];
+			for (const step of steps) {
+				const result = step(data);
+				if (!result) continue;
+				data = result.data;
+				requests.push(...result.requests);
+			}
+			return { data, requests };
 		};
-		next.reminders = [createReminder('Walk', '2026-11-17')];
+
+		const forward = applyMutations(emptyCalendar(), [
+			(d) => mutateWidgetValue(d, day, 'phone', 90),
+			(d) => mutateWidgetValue(d, day, 'note', 'A note\nwith two lines'),
+			(d) =>
+				mutateWidgetValue(d, day, 'nutrition', [
+					{ id: 'oats', name: 'Oats', quantity: 2, kcal: 300, protein: 10, fat: 5, carbs: 50 }
+				]),
+			(d) => mutateWidgetValue(d, day, 'weight', null),
+			(d) => mutateWidgetValue(d, day, 'sleep', { start: 1380, end: 390, duration: 450 }),
+			(d) => mutateWidgetSettings(d, 'steps', { skin: 'pedometer', visibility: 'pinned' }),
+			(d) => mutateEmoji(d, day, '⭐'),
+			(d) => mutateSaveMeasure(d, measure),
+			(d) => mutateDayMeasure(d, day, 'read', false),
+			(d) => mutateSaveReminder(d, reminder)
+		]);
+
 		for (let pass = 0; pass < 2; pass++)
-			for (const edit of apiRequests(initial, next)) {
+			for (const edit of forward.requests) {
 				const response = await call(edit.url.slice('/api/'.length), edit.method, edit.body);
 				expect(response.ok, `${edit.url}: ${await response.text()}`).toBe(true);
 			}
-		expect(store.read()).toEqual(next);
-		for (const edit of apiRequests(next, initial))
-			expect((await call(edit.url.slice(5), edit.method, edit.body)).ok).toBe(true);
-		expect(store.read()).toEqual(initial);
+		expect(store.read()).toEqual(forward.data);
+
+		const backward = applyMutations(forward.data, [
+			(d) => mutateEmoji(d, day, ''),
+			(d) => mutateDeleteMeasure(d, measure.id),
+			(d) => mutateDeleteReminder(d, reminder.id),
+			(d) => mutateWidgetSettings(d, 'steps', { skin: 'simple', visibility: 'available' })
+		]);
+		for (const id of ['phone', 'note', 'nutrition', 'weight', 'sleep'] as const) {
+			backward.requests.push({ url: `/api/days/${day}/widgets/${id}`, method: 'DELETE' });
+		}
+		for (const edit of backward.requests)
+			expect((await call(edit.url.slice('/api/'.length), edit.method, edit.body)).ok).toBe(true);
+		expect(store.read()).toEqual(emptyCalendar());
 	} finally {
 		store.db.close();
 	}

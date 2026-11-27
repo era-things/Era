@@ -1,76 +1,64 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import { eraPalette, type Era, type EraDay } from '../eras';
-	import { dismissible } from '../ui-actions';
+	import { Popover } from 'bits-ui';
+	import { getAppState } from '../app-state.svelte';
+	import type { DateKey } from '../calendar';
+	import { eraPalette } from '../eras';
 
-	let {
-		eras,
-		entries,
-		onmark
-	}: {
-		eras: Era[];
-		entries: Record<string, EraDay>;
-		onmark: (id: string, marked: boolean) => boolean;
-	} = $props();
+	let { day }: { day: DateKey } = $props();
+
+	const app = getAppState();
+	const eras = $derived(app.data.eras);
+	const entries = $derived(app.data.eraDays[day] ?? {});
 	let choosing = $state(false);
-	let addButton: HTMLButtonElement | undefined = $state();
 	const choices = $derived(eras.filter((era) => !era.archived && !entries[era.id]?.marked));
 	const linked = $derived(eras.filter(({ id }) => entries[id]));
 
-	async function mark(id: string) {
-		if (!onmark(id, true)) return;
-		choosing = false;
-		await tick();
-		addButton?.focus();
+	function mark(id: string, marked: boolean) {
+		return app.changeEraMarks(id, marked ? [day] : [], marked ? [] : [day]);
 	}
 </script>
 
 {#if linked.length || eras.some(({ archived }) => !archived)}
-	<div
-		class="day-eras"
-		role="group"
-		aria-label="Day eras"
-		use:dismissible={{
-			open: choosing && choices.length > 0,
-			ondismiss: (reason) => {
-				choosing = false;
-				if (reason === 'escape') addButton?.focus();
-			}
-		}}
-	>
-		<div class="tags">
-			{#each linked as era (era.id)}
-				<span class="tag" style:--era-fill={eraPalette(era).faint}>
-					<a href={'/eras?era=' + era.id} title={era.name}>{era.name}</a>
-					{#if entries[era.id]?.marked}
-						<button
-							type="button"
-							aria-label={'Unmark ' + era.name}
-							onclick={() => onmark(era.id, false)}>×</button
-						>
-					{/if}
-				</span>
-			{/each}
-			<button
-				type="button"
-				class="add-era"
-				aria-expanded={choosing && choices.length > 0}
-				hidden={!choices.length}
-				bind:this={addButton}
-				onclick={() => (choosing = !choosing)}>+ Era</button
+	<div class="day-eras" role="group" aria-label="Day eras">
+		<Popover.Root open={choosing && choices.length > 0} onOpenChange={(next) => (choosing = next)}>
+			<div class="tags">
+				{#each linked as era (era.id)}
+					<span class="tag" style:--era-fill={eraPalette(era).faint}>
+						<a href={'/eras?era=' + era.id} title={era.name}>{era.name}</a>
+						{#if entries[era.id]?.marked}
+							<button
+								type="button"
+								aria-label={'Unmark ' + era.name}
+								onclick={() => mark(era.id, false)}>×</button
+							>
+						{/if}
+					</span>
+				{/each}
+				<Popover.Trigger class="add-era" hidden={!choices.length}>+ Era</Popover.Trigger>
+			</div>
+			<Popover.Content
+				class="choices"
+				role="group"
+				aria-label="Choose era"
+				side="bottom"
+				sideOffset={4}
+				align="start"
+				trapFocus={false}
 			>
-		</div>
-		{#if choosing && choices.length}
-			<div class="choices">
 				{#each choices as era (era.id)}
-					<button type="button" onclick={() => mark(era.id)}>
+					<button
+						type="button"
+						onclick={() => {
+							if (mark(era.id, true)) choosing = false;
+						}}
+					>
 						<span class="era-swatch" style:background={eraPalette(era).bright} aria-hidden="true"
 						></span>
 						{era.name}
 					</button>
 				{/each}
-			</div>
-		{/if}
+			</Popover.Content>
+		</Popover.Root>
 	</div>
 {/if}
 
@@ -106,6 +94,7 @@
 	a:focus-visible {
 		outline: 2px solid var(--accent);
 	}
+	.day-eras :global(button),
 	button {
 		border: 0;
 		border-radius: 3px;
@@ -113,23 +102,27 @@
 		background: transparent;
 		color: var(--muted);
 	}
+	.day-eras :global(button:hover),
 	button:hover {
 		background: var(--hover-soft);
 	}
 	.tag button {
 		flex-shrink: 0;
 	}
-	.add-era {
+	.day-eras :global(.add-era) {
 		border: 1px solid var(--line);
 	}
-	.choices {
+	.day-eras :global(.choices) {
+		z-index: 20;
 		display: grid;
-		margin-top: 4px;
+		min-width: 160px;
 		padding: 4px;
 		border: 1px solid var(--line);
 		border-radius: 4px;
+		background: var(--paper);
+		box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
 	}
-	.choices button {
+	.day-eras :global(.choices button) {
 		display: flex;
 		align-items: center;
 		gap: 6px;

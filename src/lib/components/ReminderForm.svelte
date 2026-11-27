@@ -98,6 +98,7 @@
 </script>
 
 <form
+	class="grid gap-3 p-3"
 	onsubmit={save}
 	aria-label={reminder
 		? 'Edit reminder: ' + reminder.text
@@ -105,33 +106,33 @@
 			? 'New one-off reminder'
 			: 'New periodic reminder'}
 >
-	<div class="main-fields" class:one-off={kind === 'once'}>
-		<label
-			>Text<textarea bind:this={textInput} bind:value={draft.text} rows="1" maxlength="500" required
+	<div class={['grid gap-2.5', kind === 'once' ? 'grid-cols-[minmax(0,1fr)_148px]' : 'grid-cols-2']}>
+		<label class={['era-form-label', kind === 'periodic' && 'col-span-full']}
+			>Text<textarea class="era-field h-8 resize-y" bind:this={textInput} bind:value={draft.text} rows="1" maxlength="500" required
 			></textarea></label
 		>
-		{#if kind === 'periodic'}<label
-				>Period<select bind:value={draft.period}
+		{#if kind === 'periodic'}<label class="era-form-label"
+				>Period<select class="era-field" bind:value={draft.period}
 					>{#each PERIODIC_PERIODS as p}<option value={p.value}>{p.label}</option>{/each}</select
 				></label
 			>{/if}
 		<DatePicker label="Starting date" bind:value={draft.start} {today} />
 	</div>
-	<div class="form-options">
-		<div class="override-settings">
-			<label class="override-option"
-				><input type="checkbox" bind:checked={draft.overrideEmoji} /><span
+	<div class="flex flex-wrap items-center gap-2.5">
+		<div class="flex flex-wrap items-center gap-2 text-[12px]">
+			<label class="flex cursor-pointer items-center gap-2"
+				><input class="size-4 accent-accent" type="checkbox" bind:checked={draft.overrideEmoji} /><span
 					>Override emoji with ❗</span
 				></label
 			>
 			{#if draft.overrideEmoji}
-				<div class="lead-settings">
-					<select aria-label="Show override" class="lead-mode" bind:value={draft.leadMode}
+				<div class="flex items-center gap-2">
+					<select aria-label="Show override" class="era-field w-28" bind:value={draft.leadMode}
 						><option value="days">Days before</option><option value="always">Always</option></select
 					>
 					{#if draft.leadMode === 'days'}<input
 							aria-label="Days before"
-							class="lead-days"
+							class="era-field w-16"
 							type="number"
 							min="0"
 							step="1"
@@ -142,7 +143,7 @@
 				</div>
 			{/if}
 		</div>
-		<div class="form-actions">
+		<div class="ml-auto flex flex-wrap gap-2">
 			<button type="submit" class="era-btn era-btn-primary" disabled={!dirty}
 				>{reminder ? 'Save changes' : 'Create reminder'}</button
 			>
@@ -159,88 +160,3 @@
 	</div>
 	{#if error}<p role="alert" class="era-error">{error}</p>{/if}
 </form>
-
-<style>
-	form {
-		display: grid;
-		gap: 12px;
-		padding: 12px;
-	}
-	label {
-		display: grid;
-		gap: 4px;
-		font-size: 12px;
-		min-width: 0;
-	}
-	input,
-	select,
-	textarea {
-		width: 100%;
-		min-width: 0;
-		font: inherit;
-		color: inherit;
-		border: 1px solid #bdc8bc;
-		border-radius: 3px;
-		padding: 5px 8px;
-		min-height: 32px;
-		background: var(--paper);
-	}
-	textarea {
-		resize: vertical;
-		height: 32px;
-	}
-	.main-fields {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 10px;
-	}
-	.main-fields.one-off {
-		grid-template-columns: minmax(0, 1fr) 148px;
-	}
-	.form-options {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 10px;
-	}
-	.override-settings {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px;
-		font-size: 12px;
-	}
-	.override-option {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		cursor: pointer;
-	}
-	.override-option input {
-		min-height: 0;
-		width: 16px;
-		height: 16px;
-		margin: 0;
-		accent-color: var(--accent);
-	}
-	.lead-settings {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.lead-mode {
-		width: 112px;
-	}
-	.lead-days {
-		width: 64px;
-	}
-	.form-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-left: auto;
-	}
-	.main-fields:not(.one-off) > label:first-child {
-		grid-column: 1/-1;
-	}
-</style>

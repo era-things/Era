@@ -1,19 +1,13 @@
 <script lang="ts">
+	import { getAppState } from '../app-state.svelte';
 	import { paletteFor, type Measure, type PaletteId } from '../measures';
 	import { createResourceId } from '../resource-id';
 	import { pop, reflow } from '../widget-motion';
 	import DeleteConfirm from './DeleteConfirm.svelte';
 	import PalettePicker from './PalettePicker.svelte';
 
-	let {
-		measures,
-		onsave,
-		ondelete
-	}: {
-		measures: Measure[];
-		onsave: (measure: Measure) => boolean;
-		ondelete: (id: string) => boolean;
-	} = $props();
+	const app = getAppState();
+	const measures = $derived(app.data.measures.definitions);
 
 	let editing = $state<string | null>(null);
 	let creating = $state(false);
@@ -50,19 +44,21 @@
 			error = 'A measure with this name already exists.';
 			return;
 		}
-		if (onsave({ id: editing ?? createResourceId(), name: trimmed, type, palette }))
+		if (app.saveMeasure({ id: editing ?? createResourceId(), name: trimmed, type, palette }))
 			creating = false;
 	}
 </script>
 
-<div class="manager-heading">
-	<h2>Custom measures</h2>
+<div class="mx-auto mb-5 flex max-w-[680px] items-center justify-between gap-4">
+	<h2 class="m-0 text-[17px] font-semibold">Custom measures</h2>
 	<button type="button" class="era-btn" onclick={() => edit()}>+ New measure</button>
 </div>
 {#if creating}
-	<form onsubmit={save} class="measure-form">
-		<label>Name<input class="era-field" bind:this={nameInput} bind:value={name} maxlength="80" required /></label>
-		<label
+	<form onsubmit={save} class="mx-auto mb-5 grid max-w-[680px] gap-4 border border-[var(--line)] p-[18px]">
+		<label class="grid gap-1.5 text-[12px]"
+			>Name<input class="era-field" bind:this={nameInput} bind:value={name} maxlength="80" required /></label
+		>
+		<label class="grid gap-1.5 text-[12px]"
 			>Type<select
 				class="era-field"
 				bind:value={type}
@@ -76,27 +72,26 @@
 		>
 		<PalettePicker legend="Color palette" name="palette" variant="strip" bind:value={palette} />
 		{#if error}<p role="alert" class="era-error">{error}</p>{/if}
-		<div class="form-actions">
-			<button class="era-btn era-btn-primary" type="submit">{editing ? 'Save changes' : 'Create measure'}</button
-			><button type="button" class="era-btn" onclick={() => (creating = false)}>Cancel</button>
+		<div class="flex gap-2">
+			<button class="era-btn era-btn-primary" type="submit">{editing ? 'Save changes' : 'Create measure'}</button>
+			<button type="button" class="era-btn" onclick={() => (creating = false)}>Cancel</button>
 		</div>
 	</form>
 {/if}
-<div class="measure-list" use:reflow>
+<div class="mx-auto max-w-[680px]" use:reflow>
 	{#each measures as measure (measure.id)}
 		{@const p = paletteFor(measure.palette)}
-		<div class="measure-row" transition:pop>
+		<div class="flex items-center gap-3 border-b border-[var(--line)] py-3.5 max-[560px]:gap-2" transition:pop>
 			<span
-				class="palette-strip"
+				class="palette-strip max-[560px]:w-8"
 				aria-label={p.name + ' palette'}
 				style:--faint={p.faint}
 				style:--medium={p.medium}
 				style:--bright={p.bright}
 			></span>
-			<div class="measure-info">
-				<strong>{measure.name}</strong><span
-					>{measure.type === 'uint' ? 'Number' : 'Boolean'}</span
-				>
+			<div class="grid min-w-0 flex-1 gap-[3px] [overflow-wrap:anywhere]">
+				<strong class="text-[14px] font-semibold">{measure.name}</strong>
+				<span class="text-[12px] text-[var(--muted)]">{measure.type === 'uint' ? 'Number' : 'Boolean'}</span>
 			</div>
 			<button type="button" class="era-btn" aria-label={'Edit ' + measure.name} onclick={() => edit(measure)}
 				>Edit</button
@@ -113,7 +108,7 @@
 				message={`Delete ${measure.name} and all its day values?`}
 				confirmLabel="Delete measure"
 				onconfirm={() => {
-					if (ondelete(measure.id)) {
+					if (app.deleteMeasure(measure.id)) {
 						deleting = null;
 						if (editing === measure.id) creating = false;
 					}
@@ -122,81 +117,5 @@
 			/>
 		{/if}
 	{/each}
-	{#if !measures.length && !creating}<p class="empty">No measures yet.</p>{/if}
+	{#if !measures.length && !creating}<p class="text-[12px] text-[var(--muted)]">No measures yet.</p>{/if}
 </div>
-
-<style>
-	.manager-heading,
-	.measure-list,
-	.measure-form {
-		max-width: 680px;
-		margin-inline: auto;
-	}
-	.manager-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		margin-bottom: 20px;
-	}
-	h2 {
-		margin: 0;
-		font-size: 17px;
-		font-weight: 600;
-	}
-	.measure-form {
-		border: 1px solid var(--line);
-		padding: 18px;
-		margin-bottom: 20px;
-		display: grid;
-		gap: 16px;
-	}
-	.measure-form > label {
-		display: grid;
-		gap: 6px;
-		font-size: 12px;
-	}
-	.form-actions {
-		display: flex;
-		gap: 8px;
-	}
-	.palette-strip {
-		display: block;
-		width: 54px;
-		height: 20px;
-		flex-shrink: 0;
-		border-radius: 3px;
-		background: linear-gradient(to right, var(--faint), var(--medium), var(--bright));
-	}
-	.measure-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 14px 0;
-		border-bottom: 1px solid var(--line);
-	}
-	.measure-info {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		gap: 3px;
-		overflow-wrap: anywhere;
-	}
-	strong {
-		font-weight: 600;
-		font-size: 14px;
-	}
-	.measure-info > span,
-	.empty {
-		color: var(--muted);
-		font-size: 12px;
-	}
-	@media (max-width: 560px) {
-		.measure-row {
-			gap: 8px;
-		}
-		.measure-row > .palette-strip {
-			width: 32px;
-		}
-	}
-</style>

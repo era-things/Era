@@ -1,14 +1,13 @@
 <script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { validTime } from '../duration';
 	import { screenAppShares, type ScreenApp } from '../screen-apps';
-	import Chevron from './Chevron.svelte';
 	import DurationInputs from './DurationInputs.svelte';
 	import ScreenTimeBreakdown from './ScreenTimeBreakdown.svelte';
+	import WidgetDrawerRow from './WidgetDrawerRow.svelte';
 	import WidgetIcon from './WidgetIcon.svelte';
 	import { widgetFor, type TimeId } from '../widgets';
-	import { WIDGET_ICONS } from '../widget-icons';
 	import { eraPalette, type Era } from '../eras';
-	import { pop } from '../widget-motion';
 
 	let {
 		id,
@@ -43,8 +42,8 @@
 	const hasBreakdown = $derived(!era && apps.length > 1);
 </script>
 
-{#snippet row(editable: boolean)}
-	<WidgetIcon icon={definition?.icon ?? WIDGET_ICONS.clock} />
+{#snippet bar(editable: boolean)}
+	<WidgetIcon icon={definition?.icon ?? 'clock'} />
 	<DurationInputs
 		labelPrefix={name}
 		{value}
@@ -70,7 +69,7 @@
 		</span>
 	{/if}
 	{#if hasBreakdown}
-		<span class="drawer-chevron"><Chevron direction="down" size={12} /></span>
+		<span class="drawer-chevron"><ChevronDown size={12} aria-hidden="true" /></span>
 	{/if}
 {/snippet}
 
@@ -87,45 +86,32 @@
 	style:--duration-accent="var(--time-accent)"
 	style:--duration-invalid="#db6868"
 >
-	{#if hasBreakdown}
-		<details class="widget-drawer" out:pop>
-			<summary class="time-widget">{@render row(false)}</summary>
+	<WidgetDrawerRow expandable={hasBreakdown} rowClass="time-widget">
+		{#snippet row()}
+			{@render bar(!hasBreakdown)}
+		{/snippet}
+		{#snippet drawer()}
 			<ScreenTimeBreakdown {apps} />
-		</details>
-	{:else}
-		<div class="time-widget">{@render row(true)}</div>
-	{/if}
+		{/snippet}
+	</WidgetDrawerRow>
 </section>
 
 <style>
 	section {
 		display: grid;
 	}
-	section > :is(details, .time-widget) {
-		grid-area: 1 / 1;
-	}
-	.time-widget {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		min-width: 0;
-		height: 26px;
-		padding: 2px 7px;
-		border: 1px solid transparent;
-		border-radius: 4px;
-		font-variant-numeric: tabular-nums;
+	section :global(.time-widget) {
 		color: var(--time-ink);
 		background: var(--time-surface);
 	}
-	.time-widget > :global(svg) {
+	section :global(.time-widget > svg) {
 		flex: 0 0 16px;
 		color: var(--time-accent);
 	}
-	.time-widget:focus-within {
+	section :global(.time-widget:focus-within) {
 		border-color: var(--time-accent);
 	}
-	summary:hover {
+	section :global(summary.time-widget:hover) {
 		background: color-mix(in srgb, var(--time-surface) 88%, var(--time-accent));
 	}
 	.app-summary {
@@ -163,12 +149,5 @@
 	.remove-time:hover {
 		background: var(--line);
 		color: var(--ink);
-	}
-	.drawer-chevron {
-		display: inline-flex;
-		flex: 0 0 12px;
-	}
-	details[open] .drawer-chevron {
-		transform: rotate(180deg);
 	}
 </style>

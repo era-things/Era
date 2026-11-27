@@ -16,12 +16,12 @@
 	import TimeWidget from './TimeWidget.svelte';
 	let {
 		widget,
-		history = [],
+		getNutritionHistory,
 		readonly = false,
 		onchange = () => {}
 	}: {
 		widget: WidgetInstance;
-		history?: FoodItem[];
+		getNutritionHistory?: () => FoodItem[];
 		readonly?: boolean;
 		onchange?: (value: WidgetValues[WidgetId]) => boolean | void;
 	} = $props();
@@ -41,7 +41,7 @@
 {#snippet nutrition(item: WidgetInstanceOfKind<'nutrition'>)}
 	<NutritionPanel
 		items={item.value}
-		{history}
+		{getNutritionHistory}
 		{readonly}
 		onchange={(items) => onchange(items) !== false}
 	/>

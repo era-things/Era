@@ -1,6 +1,6 @@
 <script lang="ts">
+	import { Popover } from 'bits-ui';
 	import type { ChooserOption } from '../era-day-entries';
-	import { dismissible } from '../ui-actions';
 
 	let {
 		choices,
@@ -11,25 +11,30 @@
 	} = $props();
 
 	let choosing = $state(false);
-	let addButton: HTMLButtonElement | undefined = $state();
+	let picked = false;
 </script>
 
-<div
-	class="chooser"
-	use:dismissible={{
-		open: choosing,
-		ondismiss: (reason) => {
-			choosing = false;
-			if (reason === 'escape') addButton?.focus();
-		}
-	}}
->
-	{#if choosing}
-		<div class="widget-chooser">
+<div class="chooser">
+	<Popover.Root bind:open={choosing}>
+		<Popover.Trigger class="add-button" aria-label="Add widget">+</Popover.Trigger>
+		<Popover.Content
+			class="widget-chooser"
+			side="top"
+			sideOffset={6}
+			align="start"
+			trapFocus={false}
+			onCloseAutoFocus={(event) => {
+				if (picked) {
+					picked = false;
+					event.preventDefault();
+				}
+			}}
+		>
 			{#each choices as choice (choice.id)}
 				<button
 					type="button"
 					onclick={() => {
+						picked = true;
 						choice.add();
 						choosing = false;
 					}}
@@ -39,17 +44,17 @@
 				</button>
 			{/each}
 			{#if !choices.length}<p>All widgets added.</p>{/if}
-			<button type="button" class="manage-button" onclick={onmanage}>Layout settings</button>
-		</div>
-	{/if}
-	<button
-		class="add-button"
-		type="button"
-		aria-label="Add widget"
-		aria-expanded={choosing}
-		bind:this={addButton}
-		onclick={() => (choosing = !choosing)}>+</button
-	>
+			<button
+				type="button"
+				class="manage-button"
+				onclick={() => {
+					picked = true;
+					choosing = false;
+					onmanage();
+				}}>Layout settings</button
+			>
+		</Popover.Content>
+	</Popover.Root>
 </div>
 
 <style>
@@ -57,15 +62,17 @@
 		display: grid;
 		gap: 10px;
 	}
+	.chooser :global(button),
 	button {
 		border: 0;
 		background: transparent;
 		border-radius: 3px;
 	}
+	.chooser :global(button:hover),
 	button:hover {
 		background: var(--hover-soft);
 	}
-	.add-button {
+	.chooser :global(.add-button) {
 		width: 100%;
 		height: 28px;
 		border-radius: 3px 3px 10px 10px;
@@ -74,12 +81,17 @@
 		color: color-mix(in srgb, var(--muted) 55%, transparent);
 		background: var(--surface-subtle);
 	}
-	.widget-chooser {
+	.chooser :global(.widget-chooser) {
+		z-index: 20;
+		width: var(--bits-popover-anchor-width);
+		min-width: 180px;
 		border: 1px solid var(--line);
 		border-radius: 4px;
+		background: var(--paper);
 		padding: 4px;
+		box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
 	}
-	.widget-chooser button {
+	.chooser :global(.widget-chooser button) {
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -89,12 +101,12 @@
 		font-size: 12px;
 		overflow-wrap: anywhere;
 	}
-	.widget-chooser p {
+	.chooser :global(.widget-chooser p) {
 		margin: 8px;
 		font-size: 12px;
 		color: var(--muted);
 	}
-	.manage-button {
+	.chooser :global(.manage-button) {
 		border-top: 1px solid var(--line);
 		color: var(--accent);
 		margin-top: 4px;

@@ -66,6 +66,42 @@ test('the first visible grid frame is positioned at today, including slow hydrat
 	);
 });
 
+test('switching from Grid to Eras keeps the timeline visible and starts at today', async ({
+	page
+}) => {
+	await page.goto('/');
+	await ready(page);
+	await page.evaluate(() => {
+		const originalDay = document.querySelector('.vertical-days .day.today');
+		const main = document.querySelector('main')!;
+		let showedBlank = false;
+		requestAnimationFrame(function sample() {
+			const panel = document.getElementById('timeline-panel');
+			if (!panel || getComputedStyle(panel).visibility !== 'visible') showedBlank = true;
+			if (
+				panel?.classList.contains('horizontal') &&
+				getComputedStyle(panel).visibility === 'visible'
+			) {
+				const bounds = panel.getBoundingClientRect();
+				const day = panel.querySelector('.day.today');
+				const today = day?.getBoundingClientRect();
+				main.dataset.eraTransition = String(
+					!showedBlank &&
+						day === originalDay &&
+						!!today &&
+						today.left >= bounds.left &&
+						today.right <= bounds.right
+				);
+				return;
+			}
+			requestAnimationFrame(sample);
+		});
+	});
+	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	await expect(page).toHaveURL('/eras');
+	await expect(page.getByRole('main')).toHaveAttribute('data-era-transition', 'true');
+});
+
 test('grid and weekdays retain their positions across tabs and reloads', async ({ page }) => {
 	await page.goto('/');
 	await ready(page);

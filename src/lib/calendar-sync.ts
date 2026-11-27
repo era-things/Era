@@ -1,4 +1,4 @@
-import { apiRequests, type ApiRequest } from './api-client';
+import type { ApiRequest, MutationResult } from './calendar-mutations';
 import type { BackupPreview, CalendarData } from './data-export';
 
 export type SyncState = {
@@ -91,13 +91,14 @@ export function createCalendarSync(
 		}));
 	}
 
-	function saveData(data: CalendarData): boolean {
+	function mutate(transform: (data: CalendarData) => MutationResult | undefined): boolean {
 		if (importing) return false;
-		const edits = apiRequests(state.data, data);
-		if (edits.length) {
+		const result = transform(state.data);
+		if (!result) return false;
+		if (result.requests.length) {
 			generation++;
-			queue.push(...edits);
-			publish({ data });
+			queue.push(...result.requests);
+			publish({ data: result.data });
 			void flush();
 		}
 		return true;
@@ -178,10 +179,7 @@ export function createCalendarSync(
 		get hasPendingEdits() {
 			return queue.length > 0;
 		},
-		saveData,
-		save<K extends keyof CalendarData>(key: K, value: CalendarData[K]) {
-			return saveData({ ...state.data, [key]: value });
-		},
+		mutate,
 		flush,
 		refresh,
 		readExport,

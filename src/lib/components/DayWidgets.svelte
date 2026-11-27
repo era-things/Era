@@ -1,13 +1,13 @@
 <script lang="ts">
+	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
-	import type { CalendarData } from '../data-export';
 	import { buildEraDayEntries } from '../era-day-entries';
-	import { type Era, type EraDay, type EraValueKind, type EraValues } from '../eras';
-	import { paletteFor, setDayMeasure, type MeasureValue } from '../measures';
-	import { nutritionTotals, previousNutritionItems } from '../nutrition';
+	import { type EraValueKind, type EraValues } from '../eras';
+	import { paletteFor, type MeasureValue } from '../measures';
+	import { previousNutritionItems, nutritionTotals } from '../nutrition';
 	import { highlightRemote, pop, reflow } from '../widget-motion';
-	import { WIDGETS, type WidgetData, type WidgetId } from '../widgets';
-	import { attachWidget, canAttachWidget, dayWidget, isVisible, setWidgetValue } from '../widget-data';
+	import { WIDGETS, type WidgetId } from '../widgets';
+	import { canAttachWidget, dayWidget, isVisible } from '../widget-data';
 	import BuiltInWidget from './BuiltInWidget.svelte';
 	import DayMeasures, { type DayMeasure } from './DayMeasures.svelte';
 	import GitHubActivityWidget from './GitHubActivityWidget.svelte';
@@ -15,28 +15,19 @@
 	import WidgetChooser from './WidgetChooser.svelte';
 
 	let {
-		data,
 		day,
-		remoteRevision,
-		onchange,
-		onmanage,
-		eras,
-		eraEntries,
-		onEraValue
+		remoteRevision = 0
 	}: {
-		data: WidgetData & Pick<CalendarData, 'githubActivity'>;
 		day: DateKey;
-		remoteRevision: number;
-		onchange: (data: WidgetData) => boolean;
-		onmanage: () => void;
-		eras: Era[];
-		eraEntries: Record<string, EraDay>;
-		onEraValue: <K extends EraValueKind>(
-			id: string,
-			kind: K,
-			value: EraValues[K] | null
-		) => boolean;
+		remoteRevision?: number;
 	} = $props();
+
+	const app = getAppState();
+	const data = $derived(app.data);
+	const eras = $derived(data.eras);
+	const eraEntries = $derived(data.eraDays[day] ?? {});
+	const onEraValue = <K extends EraValueKind>(id: string, kind: K, value: EraValues[K] | null) =>
+		app.setEraValue(day, id, kind, value);
 
 	let draftTimers = $state<string[]>([]);
 	let draftNumbers = $state<string[]>([]);
@@ -86,13 +77,16 @@
 		}
 	}
 
-	const history = $derived.by(() => {
-		const nutrition = { ...data.nutrition };
-		for (const [date, values] of Object.entries(data.automated)) {
-			if (values.nutrition !== undefined) nutrition[date] = values.nutrition;
+	const manualNutrition = $derived(data.nutrition);
+	const automated = $derived(data.automated);
+	const nutritionHistory = $derived.by(() => {
+		const days = { ...manualNutrition };
+		for (const [date, values] of Object.entries(automated)) {
+			if (values.nutrition !== undefined) days[date] = values.nutrition;
 		}
-		return previousNutritionItems(nutrition, day);
+		return previousNutritionItems(days, day);
 	});
+	const getNutritionHistory = () => nutritionHistory;
 
 	const measureValues = $derived(data.measures.days[day] ?? {});
 	const attached = $derived<DayMeasure[]>(
@@ -108,7 +102,7 @@
 	);
 
 	function changeMeasure(id: string, value?: MeasureValue) {
-		onchange({ ...data, measures: setDayMeasure(data.measures, day, id, value) });
+		app.setDayMeasure(day, id, value);
 	}
 
 	const choices = $derived([
@@ -116,7 +110,7 @@
 			id: 'widget-' + id,
 			name,
 			color: '',
-			add: () => onchange(attachWidget(data, day, id))
+			add: () => app.attachWidget(day, id)
 		})),
 		...eraDay.timerChoices,
 		...eraDay.measureChoices,
@@ -134,9 +128,9 @@
 {#snippet widget(id: WidgetId)}
 	<BuiltInWidget
 		widget={dayWidget(data, day, id)}
-		{history}
+		{getNutritionHistory}
 		readonly={data.automated[day]?.[id] !== undefined}
-		onchange={(value) => onchange(setWidgetValue(data, day, id, value))}
+		onchange={(value) => app.setWidgetValue(day, id, value)}
 	/>
 {/snippet}
 
@@ -196,7 +190,7 @@
 	{#each footerWidgets as definition (definition.id)}
 		<div transition:pop>{@render widget(definition.id)}</div>
 	{/each}
-	<WidgetChooser {choices} {onmanage} />
+	<WidgetChooser {choices} onmanage={() => app.showView('layout')} />
 </section>
 
 <style>

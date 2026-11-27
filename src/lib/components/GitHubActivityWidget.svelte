@@ -1,6 +1,7 @@
 <script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import type { GitHubActivity, GitHubRepository } from '../github-activity';
-	import Chevron from './Chevron.svelte';
+	import WidgetDrawerRow from './WidgetDrawerRow.svelte';
 	import { pop, reflow } from '../widget-motion';
 
 	let { activity }: { activity: GitHubActivity } = $props();
@@ -39,7 +40,9 @@
 			<span class="project-name" title={top.name.trim()}>{topName}</span>
 			{#if repositories.length > 1}<span>+{repositories.length - 1}</span>{/if}
 		</span>
-		<span class="chevron"><Chevron direction="down" size={12} /></span>
+		<span class="drawer-chevron text-[var(--activity-muted)]"
+			><ChevronDown size={12} aria-hidden="true" /></span
+		>
 	{:else}
 		{@render lines(activity.additions, activity.deletions)}
 	{/if}
@@ -54,9 +57,11 @@
 {/snippet}
 
 <section class="github-activity" aria-label="GitHub activity">
-	{#if top}
-		<details class="widget-drawer" out:pop>
-			<summary class="activity-row">{@render collapsed()}</summary>
+	<WidgetDrawerRow expandable={Boolean(top)} rowClass="activity-row">
+		{#snippet row()}
+			{@render collapsed()}
+		{/snippet}
+		{#snippet drawer()}
 			<ul class="repository-list" aria-label="Updated repositories" role="list" use:reflow>
 				{#each repositories as repo (repo.name)}
 					<li transition:pop>
@@ -70,10 +75,8 @@
 					</li>
 				{/each}
 			</ul>
-		</details>
-	{:else}
-		<div class="activity-row">{@render collapsed()}</div>
-	{/if}
+		{/snippet}
+	</WidgetDrawerRow>
 </section>
 
 <style>
@@ -84,25 +87,17 @@
 		--activity-muted: #c2cfd8;
 		font-variant-numeric: tabular-nums;
 	}
-	.github-activity > :is(details, .activity-row) {
-		grid-area: 1 / 1;
-	}
-	.activity-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 26px;
-		padding: 0 7px;
-		border-radius: 4px;
+	.github-activity :global(.activity-row) {
+		border: 0;
 		background: var(--activity-surface);
 		color: var(--activity-text);
 		font-size: 12px;
 		white-space: nowrap;
 	}
-	summary:hover {
+	.github-activity :global(summary.activity-row:hover) {
 		background: #3e4b56;
 	}
-	summary:focus-visible {
+	.github-activity :global(summary.activity-row:focus-visible) {
 		outline: 1px solid var(--activity-muted);
 		outline-offset: -1px;
 	}
@@ -117,16 +112,8 @@
 	.project-preview {
 		color: var(--activity-muted);
 	}
-	.brand,
-	.chevron {
+	.brand {
 		flex: none;
-	}
-	.chevron {
-		display: inline-flex;
-		color: var(--activity-muted);
-	}
-	details[open] .chevron {
-		transform: rotate(180deg);
 	}
 	.commit-total,
 	.project-preview,
@@ -139,16 +126,16 @@
 		text-overflow: ellipsis;
 	}
 	.project-preview,
-	.activity-row .line-totals {
+	:global(.activity-row) .line-totals {
 		margin-inline-start: auto;
 	}
 	.project-name {
 		color: var(--activity-text);
 	}
-	.activity-row .added {
+	:global(.activity-row) .added {
 		color: #a7d2ad;
 	}
-	.activity-row .deleted {
+	:global(.activity-row) .deleted {
 		color: #eab0b1;
 	}
 	.repository-list {

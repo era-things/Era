@@ -1,41 +1,34 @@
 <script lang="ts">
+	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
-	import type { Reminder } from '../reminders';
 	import { reflow } from '../widget-motion';
 	import ReminderEditor from './ReminderEditor.svelte';
 	import ReminderForm from './ReminderForm.svelte';
-	let {
-		reminders,
-		selected,
-		today,
-		onsave,
-		ondelete
-	}: {
-		reminders: Reminder[];
-		selected: DateKey;
-		today: DateKey;
-		onsave: (reminder: Reminder) => boolean;
-		ondelete: (id: string) => boolean;
-	} = $props();
+	import type { Reminder } from '../reminders';
+
+	let { selected }: { selected: DateKey } = $props();
+	const app = getAppState();
+	const reminders = $derived(app.data.reminders);
+	const today = $derived(app.today);
 	const groups = [
 		{ value: 'once', label: 'One-off' },
 		{ value: 'periodic', label: 'Periodic' }
 	] as const;
 	let creating = $state({ once: false, periodic: false });
 	function create(reminder: Reminder, group: 'once' | 'periodic'): boolean {
-		if (!onsave(reminder)) return false;
+		if (!app.saveReminder(reminder)) return false;
 		creating[group] = false;
 		return true;
 	}
 </script>
 
-<div class="reminders-manager" id="reminders-panel" role="tabpanel" aria-labelledby="tab-reminders">
-	<div class="manager-content">
-		<div class="period-groups">
+<div class="flex-1 overflow-auto p-6 max-[560px]:p-4" id="reminders-panel" role="tabpanel" aria-labelledby="tab-reminders">
+	<div class="mx-auto max-w-[984px] max-[720px]:max-w-[480px]">
+		<div class="grid grid-cols-[repeat(2,minmax(0,480px))] items-start gap-6 max-[720px]:grid-cols-[minmax(0,480px)]">
 			{#each groups as group (group.value)}
-				<section class="period-group" aria-label={group.label + ' reminders'} use:reflow>
-					<div class="group-heading">
-						<h2>{group.label}</h2>
+				<section class="min-w-0" aria-label={group.label + ' reminders'} use:reflow>
+					<div class="mb-2.5 flex items-center justify-between gap-3">
+						<h2 class="m-0 text-[13px] font-semibold text-[var(--muted)]">{group.label}</h2>
 						<button
 							type="button"
 							class="era-btn"
@@ -44,7 +37,8 @@
 							onclick={() => (creating[group.value] = true)}>+ New</button
 						>
 					</div>
-					{#if creating[group.value]}<div class="new-reminder">
+					{#if creating[group.value]}
+						<div class="mb-3 border border-[var(--line)]">
 							<ReminderForm
 								kind={group.value}
 								{selected}
@@ -52,63 +46,19 @@
 								onsave={(reminder) => create(reminder, group.value)}
 								oncancel={() => (creating[group.value] = false)}
 							/>
-						</div>{/if}
+						</div>
+					{/if}
 					{#each reminders.filter( (r) => (group.value === 'once' ? r.period === 'once' : r.period !== 'once') ) as reminder (reminder.id)}
-						<ReminderEditor {reminder} {selected} {today} {onsave} {ondelete} />
+						<ReminderEditor
+							{reminder}
+							{selected}
+							{today}
+							onsave={app.saveReminder}
+							ondelete={app.deleteReminder}
+						/>
 					{/each}
 				</section>
 			{/each}
 		</div>
 	</div>
 </div>
-
-<style>
-	.reminders-manager {
-		flex: 1;
-		overflow: auto;
-		padding: 24px;
-	}
-	.manager-content {
-		max-width: 984px;
-		margin-inline: auto;
-	}
-	.period-groups {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 480px));
-		gap: 24px;
-		align-items: start;
-	}
-	.period-group {
-		min-width: 0;
-	}
-	h2 {
-		margin: 0;
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--muted);
-	}
-	.group-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 10px;
-	}
-	.new-reminder {
-		border: 1px solid var(--line);
-		margin-bottom: 12px;
-	}
-	@media (max-width: 720px) {
-		.manager-content {
-			max-width: 480px;
-		}
-		.period-groups {
-			grid-template-columns: minmax(0, 480px);
-		}
-	}
-	@media (max-width: 560px) {
-		.reminders-manager {
-			padding: 16px;
-		}
-	}
-</style>

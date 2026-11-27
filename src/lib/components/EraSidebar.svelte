@@ -9,10 +9,7 @@
 
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
-	import type { DateKey } from '../calendar';
-	import type { DayEmojis } from '../day-emojis';
-	import type { DayNotes } from '../day-notes';
-	import type { Era, EraDays } from '../eras';
+	import { Tabs } from 'bits-ui';
 	import { readStorage, writeStorage } from '../storage';
 	import EraStack from './EraStack.svelte';
 
@@ -23,13 +20,6 @@
 		sidebarWidth = $bindable<number | undefined>(undefined),
 		timelineWidth,
 		unavailable,
-		eras,
-		eraDays,
-		emojis,
-		notes,
-		today,
-		onSaveEra,
-		onChangeEraMarks,
 		onShowEra,
 		dayEditor
 	}: {
@@ -37,19 +27,12 @@
 		sidebarWidth?: number;
 		timelineWidth: number;
 		unavailable: boolean;
-		eras: Era[];
-		eraDays: EraDays;
-		emojis: DayEmojis;
-		notes: DayNotes;
-		today: DateKey;
-		onSaveEra: (era: Era) => boolean;
-		onChangeEraMarks: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		onShowEra: (id: string) => void;
 		dayEditor: Snippet;
 	} = $props();
 
 	let sidebar = $state<HTMLElement>();
-	let eraDayPanel = $state<HTMLDivElement>();
+	let eraDayPanel = $state<HTMLElement | null>(null);
 	let measuredSidebarWidth = $state(0);
 
 	const sidebarMax = $derived(
@@ -109,26 +92,6 @@
 		await tick();
 		document.getElementById('sidebar-tab-day')?.focus({ preventScroll: true });
 	}
-
-	async function navigateSidebar(event: KeyboardEvent) {
-		switch (event.key) {
-			case 'ArrowLeft':
-			case 'ArrowRight':
-				sidebarTab = sidebarTab === 'day' ? 'eras' : 'day';
-				break;
-			case 'Home':
-				sidebarTab = 'day';
-				break;
-			case 'End':
-				sidebarTab = 'eras';
-				break;
-			default:
-				return;
-		}
-		event.preventDefault();
-		await tick();
-		document.getElementById('sidebar-tab-' + sidebarTab)?.focus();
-	}
 </script>
 
 <aside
@@ -152,53 +115,37 @@
 		onlostpointercapture={saveSidebarWidth}
 		onkeydown={resizeSidebarWithKey}
 	></div>
-	<div class="era-sidebar-tabs" role="tablist" aria-label="Timeline sidebar views">
-		{#each SIDEBAR_TABS as { id, label, accessibleLabel } (id)}
-			<button
-				type="button"
-				role="tab"
-				id={'sidebar-tab-' + id}
-				aria-label={accessibleLabel}
-				aria-controls={'sidebar-panel-' + id}
-				aria-selected={sidebarTab === id}
-				tabindex={sidebarTab === id ? 0 : -1}
-				onkeydown={navigateSidebar}
-				onclick={() => (sidebarTab = id)}>{label}</button
-			>
-		{/each}
-		{#if sidebarTab === 'eras'}
-			<button class="open-era-day" type="button" onclick={openSelectedDay}>Open day</button>
-		{/if}
-	</div>
-	<div
-		class="era-sidebar-panel"
-		id="sidebar-panel-day"
-		role="tabpanel"
-		aria-labelledby="sidebar-tab-day"
-		bind:this={eraDayPanel}
-		hidden={sidebarTab !== 'day'}
-	>
-		{@render dayEditor()}
-	</div>
-	<div
-		class="era-sidebar-panel"
-		id="sidebar-panel-eras"
-		role="tabpanel"
-		aria-labelledby="sidebar-tab-eras"
-		hidden={sidebarTab !== 'eras'}
-	>
-		<EraStack
-			{eraDays}
-			{eras}
-			{emojis}
-			{notes}
-			{unavailable}
-			{today}
-			onsave={onSaveEra}
-			onmark={onChangeEraMarks}
-			onshow={onShowEra}
-		/>
-	</div>
+	<Tabs.Root class="contents" bind:value={sidebarTab} loop={true} activationMode="automatic">
+		<div class="era-sidebar-tabs">
+			<Tabs.List class="contents" aria-label="Timeline sidebar views">
+				{#each SIDEBAR_TABS as { id, label, accessibleLabel } (id)}
+					<Tabs.Trigger
+						class="era-tab"
+						value={id}
+						id={'sidebar-tab-' + id}
+						aria-label={accessibleLabel}>{label}</Tabs.Trigger
+					>
+				{/each}
+			</Tabs.List>
+			{#if sidebarTab === 'eras'}
+				<button class="era-btn-sm open-era-day" type="button" onclick={openSelectedDay}
+					>Open day</button
+				>
+			{/if}
+		</div>
+		<Tabs.Content
+			value="day"
+			id="sidebar-panel-day"
+			class="era-sidebar-panel"
+			tabindex={-1}
+			bind:ref={eraDayPanel}
+		>
+			{@render dayEditor()}
+		</Tabs.Content>
+		<Tabs.Content value="eras" id="sidebar-panel-eras" class="era-sidebar-panel" tabindex={-1}>
+			<EraStack {unavailable} onshow={onShowEra} />
+		</Tabs.Content>
+	</Tabs.Root>
 </aside>
 
 <style>
@@ -230,39 +177,20 @@
 		border-bottom: 1px solid var(--line);
 		background: var(--paper);
 	}
-	.era-sidebar-tabs button {
+	.era-sidebar-tabs :global(.era-tab) {
 		min-height: 34px;
 		padding-inline: 8px;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		background: transparent;
-		font-size: 12px;
-	}
-	.era-sidebar-tabs button:hover {
-		background: var(--hover);
-	}
-	.era-sidebar-tabs button[aria-selected='true'] {
-		border-bottom-color: var(--accent);
-		color: var(--accent);
 	}
 	.era-sidebar-tabs .open-era-day {
 		align-self: center;
 		margin-inline-start: auto;
-		min-height: 28px;
-		padding: 2px 7px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
-		color: var(--ink);
-		font: inherit;
-		font-size: 12px;
 	}
-	.era-sidebar-panel {
+	:global(.era-sidebar-panel) {
 		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
 	}
-	.era-sidebar-panel > :global(.day-panel) {
+	:global(.era-sidebar-panel) > :global(.day-panel) {
 		border-inline-start: 0;
 		overflow: visible;
 	}
@@ -272,7 +200,7 @@
 			border-inline-start: 0;
 			border-top: 1px solid var(--line);
 		}
-		.era-sidebar-panel {
+		:global(.era-sidebar-panel) {
 			overflow-y: visible;
 		}
 		.era-sidebar-resize {

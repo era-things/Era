@@ -1,22 +1,13 @@
 <script lang="ts">
-	import type { DateKey } from '../calendar';
-	import { serializeDataExport, type BackupPreview, type CalendarData } from '../data-export';
+	import Download from '@lucide/svelte/icons/download';
+	import Upload from '@lucide/svelte/icons/upload';
+	import { getAppState } from '../app-state.svelte';
+	import { serializeDataExport, type BackupPreview } from '../data-export';
 	import { DEFAULT_TIMELINE_COLOR } from '../timeline-color';
-	let {
-		today,
-		timelineColor,
-		onTimelineColor,
-		readExport,
-		previewImport,
-		importBackup
-	}: {
-		today: DateKey;
-		timelineColor: string;
-		onTimelineColor: (color: string) => void;
-		readExport: () => Promise<CalendarData>;
-		previewImport: (body: string) => Promise<BackupPreview>;
-		importBackup: (body: string, preview: BackupPreview) => Promise<BackupPreview | undefined>;
-	} = $props();
+
+	const app = getAppState();
+	const today = $derived(app.today);
+	const timelineColor = $derived(app.data.timelineColor);
 	let fileInput: HTMLInputElement;
 	let importing = $state(false);
 	let pending = $state<{ body: string; preview: BackupPreview }>();
@@ -24,7 +15,7 @@
 	let status = $state('');
 	async function exportData() {
 		try {
-			const blob = new Blob([serializeDataExport(await readExport())], {
+			const blob = new Blob([serializeDataExport(await app.readExport())], {
 				type: 'application/json'
 			});
 			const url = URL.createObjectURL(blob);
@@ -65,7 +56,7 @@
 		pending = undefined;
 		await runImport('Checking backup…', async () => {
 			const body = await file.text();
-			pending = { body, preview: await previewImport(body) };
+			pending = { body, preview: await app.previewImport(body) };
 			return '';
 		});
 	}
@@ -74,7 +65,7 @@
 		if (!pending || importing) return;
 		const { body, preview } = pending;
 		await runImport('Importing…', async () => {
-			const updatedPreview = await importBackup(body, preview);
+			const updatedPreview = await app.importBackup(body, preview);
 			if (updatedPreview) {
 				pending = { body, preview: updatedPreview };
 				return 'Era data changed. Review the updated import summary.';
@@ -87,14 +78,29 @@
 	const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
 </script>
 
-<div class="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby="tab-settings">
-	<div class="backup-actions">
-		<button type="button" class="era-btn" disabled={importing} onclick={exportData}>
-			{@render transferIcon('M12 3v12m-4-4 4 4 4-4')}
+<div
+	class="flex-1 overflow-auto px-[var(--app-gutter)] py-3"
+	id="settings-panel"
+	role="tabpanel"
+	aria-labelledby="tab-settings"
+>
+	<div class="flex flex-wrap items-center gap-2">
+		<button
+			type="button"
+			class="era-btn inline-flex items-center gap-1.5"
+			disabled={importing}
+			onclick={exportData}
+		>
+			<Download size={16} strokeWidth={1.7} aria-hidden="true" />
 			Export data
 		</button>
-		<button type="button" class="era-btn" disabled={importing} onclick={() => fileInput.click()}>
-			{@render transferIcon('M12 15V3M8 7l4-4 4 4')}
+		<button
+			type="button"
+			class="era-btn inline-flex items-center gap-1.5"
+			disabled={importing}
+			onclick={() => fileInput.click()}
+		>
+			<Upload size={16} strokeWidth={1.7} aria-hidden="true" />
 			Import data
 		</button>
 		<input
@@ -105,19 +111,21 @@
 			onchange={chooseBackup}
 		/>
 	</div>
-	{#if status}<p class="feedback" role="status">{status}</p>{/if}
-	{#if error}<p class="feedback error" role="alert">{error}</p>{/if}
+	{#if status}<p class="mt-3 text-[13px] text-[var(--muted)]" role="status">{status}</p>{/if}
+	{#if error}<p class="mt-3 text-[13px] text-[var(--danger)]" role="alert">{error}</p>{/if}
 	{#if pending}
-		<div class="confirmation" role="group" aria-label="Import summary">
-			<p>
-				Import data for <strong>{days(pending.preview.days)}</strong>. Existing values will be
+		<div class="mt-3 grid gap-2 border-l-2 border-[var(--accent)] pl-3" role="group" aria-label="Import summary">
+			<p class="m-0 text-[13px] text-[var(--muted)]">
+				Import data for <strong class="text-[var(--ink)]">{days(pending.preview.days)}</strong>. Existing values will be
 				overwritten on
-				<strong>{days(pending.preview.overwrittenDays)}</strong>.
+				<strong class="text-[var(--ink)]">{days(pending.preview.overwrittenDays)}</strong>.
 			</p>
 			{#if pending.preview.overwritesOtherData}
-				<p>This also updates existing settings, measure definitions, reminders, or eras.</p>
+				<p class="m-0 text-[13px] text-[var(--muted)]">
+					This also updates existing settings, measure definitions, reminders, or eras.
+				</p>
 			{/if}
-			<div class="backup-actions">
+			<div class="flex flex-wrap items-center gap-2">
 				<button type="button" class="era-btn" disabled={importing} onclick={confirmImport}
 					>Confirm import</button
 				>
@@ -133,113 +141,28 @@
 			</div>
 		</div>
 	{/if}
-	<div class="timeline-setting">
-		<label>
+	<div class="mt-4 flex flex-wrap items-center gap-2">
+		<label class="inline-flex items-center gap-1 text-[12px]">
 			Grid color
 			<input
 				type="color"
+				class="h-7 w-9 cursor-pointer rounded border border-[var(--line)] bg-transparent p-0.5"
 				value={timelineColor}
 				disabled={importing}
-				onchange={(event) => onTimelineColor(event.currentTarget.value)}
+				onchange={(event) => app.setTimelineColor(event.currentTarget.value)}
 			/>
 		</label>
-		<span class="year-swatches" aria-hidden="true"><span></span><span></span></span>
+		<span class="inline-flex items-center gap-1 text-[12px]" aria-hidden="true">
+			<span class="h-[18px] w-[18px] rounded-[1px] bg-[var(--year-light)]"></span>
+			<span class="h-[18px] w-[18px] rounded-[1px] bg-[var(--year-dark)]"></span>
+		</span>
 		{#if timelineColor !== DEFAULT_TIMELINE_COLOR}
 			<button
 				type="button"
 				class="era-btn"
 				disabled={importing}
-				onclick={() => onTimelineColor(DEFAULT_TIMELINE_COLOR)}>Reset grid color</button
+				onclick={() => app.setTimelineColor(DEFAULT_TIMELINE_COLOR)}>Reset grid color</button
 			>
 		{/if}
 	</div>
 </div>
-
-{#snippet transferIcon(arrow: string)}
-	<svg
-		aria-hidden="true"
-		width="16"
-		height="16"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="1.7"
-		stroke-linecap="round"
-		stroke-linejoin="round"
-	>
-		<path d={arrow} />
-		<path d="M4 15v5h16v-5" />
-	</svg>
-{/snippet}
-
-<style>
-	.settings-panel {
-		flex: 1;
-		overflow: auto;
-		padding: 12px var(--app-gutter);
-	}
-	.backup-actions {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.timeline-setting {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-top: 16px;
-	}
-	.timeline-setting label,
-	.year-swatches {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		font-size: 12px;
-	}
-	input[type='color'] {
-		width: 36px;
-		height: 28px;
-		padding: 2px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: transparent;
-		cursor: pointer;
-	}
-	.year-swatches span {
-		width: 18px;
-		height: 18px;
-		border-radius: 1px;
-		background: var(--year-light);
-	}
-	.year-swatches span:last-child {
-		background: var(--year-dark);
-	}
-	p {
-		margin: 0;
-		font-size: 13px;
-		color: var(--muted);
-	}
-	.backup-actions button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.feedback {
-		margin-top: 12px;
-	}
-	.confirmation {
-		display: grid;
-		gap: 8px;
-		margin-top: 12px;
-		padding-left: 12px;
-		border-left: 2px solid var(--accent);
-	}
-	.confirmation strong {
-		color: var(--ink);
-	}
-	.error {
-		color: var(--danger);
-	}
-</style>

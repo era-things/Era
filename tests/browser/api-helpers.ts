@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { apiRequests } from '../../src/lib/api-client';
 import type { DateKey } from '../../src/lib/calendar';
 import type { CalendarData } from '../../src/lib/data-export';
+import { WIDGETS } from '../../src/lib/widgets';
 
 export async function fetchToday(request: APIRequestContext): Promise<DateKey> {
 	const response = await request.get('/api/today');
@@ -14,18 +14,52 @@ export async function gotoReady(page: Page, url: string) {
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 }
 
+async function send(
+	request: APIRequestContext,
+	url: string,
+	method: 'PUT' | 'DELETE' | 'POST',
+	body?: unknown
+) {
+	const response = await request.fetch(url, {
+		method,
+		...(body === undefined ? {} : { data: body })
+	});
+	expect(response.ok(), `${method} ${url}: ${await response.text()}`).toBe(true);
+}
+
 export async function writeData(
 	request: APIRequestContext,
 	before: CalendarData,
 	after: CalendarData
 ) {
-	for (const edit of apiRequests(before, after)) {
-		const response = await request.fetch(edit.url, {
-			method: edit.method,
-			...(edit.body === undefined ? {} : { data: edit.body })
-		});
-		expect(response.ok(), `${edit.method} ${edit.url}: ${await response.text()}`).toBe(true);
+	if (JSON.stringify(before) === JSON.stringify(after)) return;
+
+	for (const era of before.eras) await send(request, `/api/eras/${era.id}`, 'DELETE');
+	for (const measure of before.measures.definitions)
+		await send(request, `/api/measures/${measure.id}`, 'DELETE');
+	for (const reminder of before.reminders)
+		await send(request, `/api/reminders/${reminder.id}`, 'DELETE');
+	for (const day of Object.keys(before.emojis))
+		await send(request, `/api/days/${day}/emoji`, 'PUT', { emoji: null });
+
+	const widgetDays = new Set<string>([
+		...Object.keys(before.automated),
+		...Object.keys(before.notes),
+		...Object.keys(before.nutrition),
+		...Object.keys(before.time),
+		...Object.keys(before.counters),
+		...Object.keys(before.sleep)
+	]);
+	for (const day of widgetDays) {
+		for (const { id } of WIDGETS)
+			await send(request, `/api/days/${day}/widgets/${id}`, 'DELETE');
 	}
+
+	await send(request, '/api/data/import', 'POST', {
+		app: 'Era',
+		exportedAt: new Date().toISOString(),
+		...after
+	});
 }
 
 export async function seedData(request: APIRequestContext, data: CalendarData) {

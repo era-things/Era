@@ -1,9 +1,10 @@
 <script lang="ts">
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { DateKey } from '../calendar';
 	import type { DayEmojis } from '../day-emojis';
 	import type { DayNotes } from '../day-notes';
 	import { datesToMark, eraPalette, type Era, type EraDay } from '../eras';
-	import Chevron from './Chevron.svelte';
 	import DatePicker from './DatePicker.svelte';
 	import EraEditor from './EraEditor.svelte';
 	import EraHistoryList from './EraHistoryList.svelte';
@@ -113,7 +114,7 @@
 					aria-expanded={historyOpen && history.length > 0}
 					onclick={() => (historyOpen = !historyOpen)}
 				>
-					<Chevron direction={historyOpen ? 'down' : 'right'} size={14} />
+					{#if historyOpen}<ChevronDown size={14} aria-hidden="true" />{:else}<ChevronRight size={14} aria-hidden="true" />{/if}
 					Days <span>{history.length}</span>
 				</button>
 			</div>

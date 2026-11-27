@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { slide } from 'svelte/transition';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { NUTRIENTS, validFoodQuantity, type FoodItem, type Nutrients } from '../nutrition';
-	import { dismissible } from '../ui-actions';
 	import { pop } from '../widget-motion';
 	let {
 		item,
@@ -75,18 +75,38 @@
 		await tick();
 		quantityToggle?.focus();
 	}
+
+	let quantityCell = $state<HTMLTableCellElement>();
+	$effect(() => {
+		if (expanded !== item.id) return;
+		const onPointerDown = (event: PointerEvent) => {
+			if (event.target instanceof Node && !quantityCell?.contains(event.target)) expanded = null;
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				expanded = null;
+				quantityToggle?.focus();
+			}
+		};
+		window.addEventListener('pointerdown', onPointerDown, true);
+		window.addEventListener('keydown', onKeyDown, true);
+		return () => {
+			window.removeEventListener('pointerdown', onPointerDown, true);
+			window.removeEventListener('keydown', onKeyDown, true);
+		};
+	});
 </script>
 
 <tr aria-label={label} transition:pop>
 	<td
 		class="quantity-cell"
-		use:dismissible={{
-			open: expanded === item.id,
-			blur: true,
-			ondismiss: (reason) => {
+		bind:this={quantityCell}
+		onfocusout={(event) => {
+			if (
+				expanded === item.id &&
+				!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+			)
 				expanded = null;
-				if (reason === 'escape') quantityToggle?.focus();
-			}
 		}}
 	>
 		{#if readonly}
@@ -133,18 +153,7 @@
 					aria-label={(decrementRemovesItem ? 'Remove ' : 'Decrease quantity of ') + label}
 					onclick={() => adjust(-1)}
 				>
-					{#if decrementRemovesItem}<svg
-							width="12"
-							height="12"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.7"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-							><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg
-						>{:else}−{/if}
+					{#if decrementRemovesItem}<Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />{:else}−{/if}
 				</button>
 				<button
 					type="button"

@@ -7,9 +7,8 @@ import { foodItemsSchema, NUTRIENTS, type FoodItem } from './nutrition';
 import { screenAppsSchema, type ScreenApp } from './screen-apps';
 import { emptySleep, sleepSchema, type Sleep } from './sleep';
 import { nonNegIntSchema, nonNegNumSchema } from './validation';
-import { WIDGET_ICONS, type WidgetIcon } from './widget-icons';
 
-type WidgetIconId = 'phone' | 'gym' | 'reading' | 'movie' | 'steam' | 'weight' | 'steps';
+export type WidgetIconId = 'phone' | 'gym' | 'reading' | 'movie' | 'steam' | 'weight' | 'steps';
 
 type WidgetKindValues = {
 	sleep: Sleep;
@@ -48,7 +47,7 @@ type WidgetContract = {
 		visibility: WidgetVisibility;
 		skin: string;
 		skins: readonly { id: string; name: string }[];
-		icon?: WidgetIcon;
+		icon?: WidgetIconId;
 		unit?: string;
 		integer?: boolean;
 		initial: Readonly<WidgetKindValues[K]>;
@@ -107,7 +106,7 @@ const timeWidget = <K extends Extract<WidgetIconId, 'phone' | 'gym' | 'reading' 
 	schema: timeValueSchema,
 	inputMessage: 'Use whole minutes from 0 through 1440, or null.',
 	hasData: hasPositiveValue,
-	icon: WIDGET_ICONS[id],
+	icon: id,
 	fields: [{ name: 'durationMinutes', type: 'integer', nullable: true, min: 0, max: 1440 }] as const,
 	compact: false,
 	visibility: 'available' as const,
@@ -145,7 +144,7 @@ export const WIDGETS = [
 		...counterBehavior(false),
 		hasData: (value) => value !== null,
 		storage: { section: 'counters', key: 'weight' },
-		icon: WIDGET_ICONS.weight,
+		icon: 'weight',
 		compact: true,
 		visibility: 'available',
 		skin: 'scale',
@@ -166,7 +165,7 @@ export const WIDGETS = [
 		...counterBehavior(true),
 		hasData: hasPositiveValue,
 		storage: { section: 'counters', key: 'steps' },
-		icon: WIDGET_ICONS.steps,
+		icon: 'steps',
 		compact: true,
 		visibility: 'available',
 		skin: 'simple',

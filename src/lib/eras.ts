@@ -71,7 +71,6 @@ export const eraDaysSchema = plainRecordSchema(
 
 export const eraPalette = (era: Pick<Era, 'palette'>) => paletteFor(era.palette ?? 'green');
 
-export const ERA_VALUE_KINDS = Object.keys(eraValuesSchema.entries) as EraValueKind[];
 export function isEraValueKind(kind: unknown): kind is EraValueKind {
 	return typeof kind === 'string' && Object.hasOwn(eraValuesSchema.entries, kind);
 }

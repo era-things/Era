@@ -1,54 +1,40 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
 	import type { DayEmojis } from '../day-emojis';
-	import type { DayNotes } from '../day-notes';
-	import type { Era, EraDays } from '../eras';
+	import type { Era } from '../eras';
 	import { readStorage, writeStorage } from '../storage';
-	import { regularHourColor } from '../weekly-hours';
+	import { regularHourColor, WEEKLY_HOURS_WIDGETS_KEY } from '../weekly-hours';
 	import { HOUR_WIDGETS, type HourWidget } from '../widgets';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
-	const hourWidgetsKey = 'era.weekly-hours-widgets';
-
 	let {
-		eras,
-		eraDays,
-		emojis,
+		horizontal,
 		displayedEmojis,
-		notes,
-		today,
 		previewDay,
 		eraId,
 		routeEra,
 		eraVisibility = $bindable<Set<string> | undefined>(undefined),
 		sidebarTab = $bindable<SidebarTab>('day'),
 		onSelectDay,
-		onSaveEra,
-		onChangeEraMarks,
 		timeline,
 		dayEditor
 	}: {
-		eras: Era[];
-		eraDays: EraDays;
-		emojis: DayEmojis;
+		horizontal: boolean;
 		displayedEmojis: DayEmojis;
-		notes: DayNotes;
-		today: DateKey;
 		previewDay: DateKey;
 		eraId: string | null;
 		routeEra: Era | undefined;
 		eraVisibility?: Set<string>;
 		sidebarTab?: SidebarTab;
 		onSelectDay: (day: DateKey, openDay?: boolean) => void;
-		onSaveEra: (era: Era) => boolean;
-		onChangeEraMarks: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		timeline: Snippet<
 			[
-				eras: Era[],
+				eras: Era[] | undefined,
 				hourWidgets: HourWidget[],
 				markRange: readonly [DateKey, DateKey] | undefined,
 				onSelect: (day: DateKey, extend?: boolean) => void
@@ -57,19 +43,18 @@
 		dayEditor: Snippet;
 	} = $props();
 
+	const app = getAppState();
+	const eras = $derived(app.data.eras);
+
 	let eraTimelineWidth = $state(0);
 	let sidebarWidth = $state<number>();
 	let sidebar = $state<EraSidebar>();
 	let rangeTools = $state<EraRangeTools>();
-	let markRange = $state<readonly [DateKey, DateKey]>();
 	let visibleHourWidgetIds = $state(new Set<string>());
 
+	const markRange = $derived(horizontal ? rangeTools?.getMarkRange() : undefined);
 	const visibleEras = $derived(
-		eraVisibility
-			? eras.filter(({ id }) => eraVisibility?.has(id))
-			: routeEra
-				? [routeEra]
-				: eras
+		eraVisibility ? eras.filter(({ id }) => eraVisibility?.has(id)) : routeEra ? [routeEra] : eras
 	);
 	const visibleEraIds = $derived(new Set(visibleEras.map(({ id }) => id)));
 	const hourWidgets = $derived(HOUR_WIDGETS.filter(({ id }) => visibleHourWidgetIds.has(id)));
@@ -84,7 +69,7 @@
 	];
 
 	onMount(() => {
-		const storedHours = readStorage(hourWidgetsKey)?.split(',') ?? [];
+		const storedHours = readStorage(WEEKLY_HOURS_WIDGETS_KEY)?.split(',') ?? [];
 		visibleHourWidgetIds = new Set(
 			HOUR_WIDGETS.filter(({ id }) => storedHours.includes(id)).map(({ id }) => id)
 		);
@@ -104,7 +89,7 @@
 
 	function setVisibleHourWidgets(ids: Iterable<string>) {
 		visibleHourWidgetIds = new Set(ids);
-		writeStorage(hourWidgetsKey, [...visibleHourWidgetIds].join(','));
+		writeStorage(WEEKLY_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
 	}
 
 	function toggleHourWidget(id: string) {
@@ -115,7 +100,8 @@
 	}
 
 	function pickGridDay(day: DateKey, extend = false) {
-		if (!rangeTools?.pickDay(day, extend)) onSelectDay(day);
+		if (horizontal && rangeTools?.pickDay(day, extend)) return;
+		onSelectDay(day);
 	}
 
 	function toggleEraVisibility(id: string) {
@@ -137,54 +123,51 @@
 
 <div
 	style:--era-sidebar-width={sidebarWidth !== undefined ? sidebarWidth + 'px' : undefined}
-	class="view-workspace with-era-workspace"
+	class={['view-workspace', horizontal ? 'with-era-workspace' : 'with-day-panel']}
 >
 	<div class="era-timeline" bind:clientWidth={eraTimelineWidth}>
-		<EraRangeTools
-			bind:this={rangeTools}
-			bind:markRange
-			{eras}
-			{visibleEras}
-			{visibleEraIds}
-			{eraDays}
-			{previewDay}
-			{displayedEmojis}
-			{onChangeEraMarks}
-			onResetVisibility={resetEraVisibility}
-			onToggleVisibility={toggleEraVisibility}
-			onIsolateEra={isolateEra}
-		/>
-		{@render timeline(visibleEras, hourWidgets, markRange, pickGridDay)}
-		<div class="era-hours-toolbar">
-			<VisibilityDropdown
-				label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
-				accessibleLabel="Chart time sources"
-				panelLabel="Visible time sources"
-				groups={hourWidgetGroups}
-				visibleIds={visibleHourWidgetIds}
-				up
-				onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}
-				onclear={() => setVisibleHourWidgets([])}
-				ontoggle={toggleHourWidget}
+		{#if horizontal}
+			<EraRangeTools
+				bind:this={rangeTools}
+				{visibleEras}
+				{visibleEraIds}
+				{previewDay}
+				{displayedEmojis}
+				onResetVisibility={resetEraVisibility}
+				onToggleVisibility={toggleEraVisibility}
+				onIsolateEra={isolateEra}
 			/>
-		</div>
+		{/if}
+		{@render timeline(horizontal ? visibleEras : undefined, hourWidgets, markRange, pickGridDay)}
+		{#if horizontal}
+			<div class="era-hours-toolbar">
+				<VisibilityDropdown
+					label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
+					accessibleLabel="Chart time sources"
+					panelLabel="Visible time sources"
+					groups={hourWidgetGroups}
+					visibleIds={visibleHourWidgetIds}
+					up
+					onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}
+					onclear={() => setVisibleHourWidgets([])}
+					ontoggle={toggleHourWidget}
+				/>
+			</div>
+		{/if}
 	</div>
-	<EraSidebar
-		bind:this={sidebar}
-		bind:sidebarTab
-		bind:sidebarWidth
-		timelineWidth={eraTimelineWidth}
-		unavailable={eraId !== null && !routeEra}
-		{eras}
-		{eraDays}
-		{emojis}
-		{notes}
-		{today}
-		{onSaveEra}
-		{onChangeEraMarks}
-		onShowEra={isolateEra}
-		{dayEditor}
-	/>
+	{#if horizontal}
+		<EraSidebar
+			bind:this={sidebar}
+			bind:sidebarTab
+			bind:sidebarWidth
+			timelineWidth={eraTimelineWidth}
+			unavailable={eraId !== null && !routeEra}
+			onShowEra={isolateEra}
+			{dayEditor}
+		/>
+	{:else}
+		{@render dayEditor()}
+	{/if}
 </div>
 
 <style>
@@ -198,7 +181,10 @@
 		grid-template-rows: minmax(0, 1fr);
 		overflow-y: auto;
 	}
-	.era-timeline {
+	.with-day-panel .era-timeline {
+		display: contents;
+	}
+	.with-era-workspace .era-timeline {
 		display: grid;
 		align-self: start;
 		grid-template-columns: minmax(0, 1fr);

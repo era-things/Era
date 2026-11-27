@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import {
 		type Widget,
 		type WidgetSettings,
 		type WidgetInstance,
 		type WidgetSkin
 	} from '../widgets';
+	import { reducedMotion } from '../widget-motion';
 	import BuiltInWidget from './BuiltInWidget.svelte';
-	import Chevron from './Chevron.svelte';
 	let {
 		definition,
 		settings,
@@ -33,100 +35,42 @@
 	function slide(node: Element, shift: number) {
 		return fly(node, {
 			x: `${shift * 100}%`,
-			duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240,
+			duration: reducedMotion() ? 0 : 240,
 			opacity: 1
 		});
 	}
 </script>
 
 <div
-	class="appearance-selector"
-	class:has-skins={hasSkins}
-	class:time-preview={definition.placement === 'time'}
+	class={[
+		'grid w-full',
+		hasSkins ? 'grid-rows-[minmax(var(--preview-height),auto)_32px]' : 'grid-rows-[minmax(var(--preview-height),auto)]'
+	]}
+	style:--preview-height={definition.placement === 'time' ? '26px' : '52px'}
 	role="group"
 	aria-label={definition.name + ' appearance'}
 >
-	<div class="measure-preview" role="img" aria-label={definition.name + ' appearance preview'}>
-		<div class="preview-stage" inert>
+	<div class="w-full min-w-0" role="img" aria-label={definition.name + ' appearance preview'}>
+		<div class="preview-stage relative grid min-h-(--preview-height) items-center overflow-hidden" inert>
 			{#if definition.compact}
-				{#key settings.skin}<div class="preview-slide" in:slide={direction} out:slide={-direction}>
-						<div class="counter-sample"><BuiltInWidget widget={sample} /></div>
+				{#key settings.skin}<div class="preview-slide absolute inset-0 grid place-items-center" in:slide={direction} out:slide={-direction}>
+						<div class="w-[min(148px,100%)]"><BuiltInWidget widget={sample} /></div>
 					</div>{/key}
 			{:else}<BuiltInWidget widget={sample} />{/if}
 		</div>
 	</div>
-	{#if hasSkins}<div class="skin-navigation">
+	{#if hasSkins}<div class="flex items-center justify-center gap-2">
 			{#each [-1, 1] as step}
-				{#if step === 1}<span class="skin-caption" aria-live="polite"
+				{#if step === 1}<span class="min-w-14 text-center text-[12px] text-muted" aria-live="polite"
 						>{definition.skins.find(({ id }) => id === settings.skin)?.name}</span
 					>{/if}
 				<button
-					class="skin-arrow"
+					class="grid size-8 place-items-center rounded border-0 bg-transparent p-0 text-muted hover:bg-hover"
 					type="button"
 					aria-label={`${step < 0 ? 'Previous' : 'Next'} ${definition.name} appearance`}
-					onclick={() => cycle(step)}><Chevron direction={step < 0 ? 'left' : 'right'} /></button
+					onclick={() => cycle(step)}
+					>{#if step < 0}<ChevronLeft size={16} aria-hidden="true" />{:else}<ChevronRight size={16} aria-hidden="true" />{/if}</button
 				>
 			{/each}
 		</div>{/if}
 </div>
-
-<style>
-	.appearance-selector {
-		--preview-height: 52px;
-		display: grid;
-		grid-template-rows: minmax(var(--preview-height), auto);
-		width: 100%;
-	}
-	.has-skins {
-		grid-template-rows: minmax(var(--preview-height), auto) 32px;
-	}
-	.time-preview {
-		--preview-height: 26px;
-	}
-	.measure-preview {
-		min-width: 0;
-		width: 100%;
-	}
-	.preview-stage {
-		position: relative;
-		display: grid;
-		align-items: center;
-		min-height: var(--preview-height);
-		overflow: hidden;
-	}
-	.preview-slide {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-	}
-	.counter-sample {
-		width: min(148px, 100%);
-	}
-	.skin-navigation {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-	}
-	.skin-arrow {
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		padding: 0;
-		border: 0;
-		border-radius: 4px;
-		background: transparent;
-		color: var(--muted);
-	}
-	.skin-arrow:hover {
-		background: var(--hover);
-	}
-	.skin-caption {
-		min-width: 56px;
-		text-align: center;
-		color: var(--muted);
-		font-size: 12px;
-	}
-</style>

@@ -5,6 +5,49 @@ import { test, expect } from './fixtures';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 
+test('weekly bars are present in the first Eras frame when the chart loads slowly', async ({
+	page,
+	request
+}) => {
+	const today = await fetchToday(request);
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{
+				id: 'project',
+				name: 'Project',
+				description: '',
+				archived: false,
+				linkedValue: 'hours',
+				palette: 'blue'
+			}
+		],
+		eraDays: { [today]: { project: { values: { hours: 60 } } } }
+	});
+	await page.route(/echarts[_/-]core/, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await route.continue();
+	});
+	await page.addInitScript(() => {
+		requestAnimationFrame(function sample() {
+			const panel = document.querySelector('#timeline-panel.horizontal');
+			if (panel && getComputedStyle(panel).visibility === 'visible') {
+				const bar = panel.querySelector('.hours-plot svg [fill="#91b5d9"]');
+				document.querySelector('main')!.dataset.firstFrameHasBars = String(
+					!!bar && getComputedStyle(bar).visibility === 'visible'
+				);
+				return;
+			}
+			requestAnimationFrame(sample);
+		});
+	});
+	await gotoReady(page, '/');
+	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	await expect(page.getByRole('main')).toHaveAttribute('data-first-frame-has-bars', 'true');
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('data-first-frame-has-bars', 'true');
+});
+
 extendedTimelineTest(
 	'weekly era hours stack under their Monday column and follow era filters',
 	async ({ page, request }) => {

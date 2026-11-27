@@ -1,15 +1,10 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import {
-		addDays,
-		asDate,
-		formatDate,
-		isDateKey,
-		monthYearFormat,
-		relativeDay,
-		type DateKey
-	} from '../calendar';
-	import { calendarGridOffset, monthCells, shiftCalendarMonth } from '../date-picker';
+	import { Calendar, Popover } from 'bits-ui';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { CalendarDate, parseDate, type DateValue } from '@internationalized/date';
+	import { formatDate, isDateKey, relativeDay, type DateKey } from '../calendar';
 
 	let {
 		value = $bindable(),
@@ -18,68 +13,35 @@
 	}: { value: string; today: DateKey; label: string } = $props();
 
 	const id = $props.id();
-	let month = $state('');
-	let focused = $state('');
-	let left = $state(0);
-	let top = $state(0);
-	let popup: HTMLDivElement;
+	const minDate = new CalendarDate(1, 1, 1);
+	const maxDate = new CalendarDate(9999, 12, 31);
+	let open = $state(false);
+	let placeholder = $state<DateValue>(parseDate('2026-01-01'));
 	let input = $state<HTMLInputElement>();
-	let trigger: HTMLButtonElement;
+	let popup = $state<HTMLDivElement | null>(null);
 
-	const first = $derived((month || today.slice(0, 7)) + '-01');
+	function toDateValue(key: string): DateValue | undefined {
+		if (!isDateKey(key)) return undefined;
+		try {
+			return parseDate(key);
+		} catch {
+			return undefined;
+		}
+	}
+
+	const selectedDate = $derived(toDateValue(value));
+
 	$effect(() => {
 		input?.setCustomValidity(!value || isDateKey(value) ? '' : 'Enter a valid date (YYYY-MM-DD).');
 	});
-	const cells = $derived(monthCells(first));
-
-	function prepare() {
-		focused = isDateKey(value) ? value : today;
-		month = focused.slice(0, 7);
-		const rect = trigger.getBoundingClientRect();
-		left = Math.max(8, Math.min(rect.right - 280, window.innerWidth - 288));
-		top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 326));
-	}
-
-	async function focusDate(date: DateKey) {
-		focused = date;
-		month = date.slice(0, 7);
-		await tick();
-		document.getElementById(id + '-' + date)?.focus();
-	}
-
-	function choose(date: DateKey) {
-		value = date;
-		popup.hidePopover();
-		trigger.focus({ preventScroll: true });
-	}
-
-	function shiftMonth(amount: number) {
-		const shifted = shiftCalendarMonth(first, amount, focused);
-		if (!shifted) return;
-		month = shifted.month;
-		focused = shifted.focused;
-	}
-
-	function navigate(event: KeyboardEvent, date: DateKey) {
-		const offset = calendarGridOffset(event.key, date);
-		if (offset !== undefined) {
-			event.preventDefault();
-			const next = addDays(date, offset);
-			if (isDateKey(next)) void focusDate(next);
-		} else if (event.key === 'PageUp' || event.key === 'PageDown') {
-			event.preventDefault();
-			shiftMonth(event.key === 'PageUp' ? -1 : 1);
-			void focusDate(focused);
-		}
-	}
 </script>
 
-<div class="date-field">
+<div class="era-form-label">
 	<label for={id + '-input'}>{label}</label>
-	<div class="date-input">
+	<div class="relative">
 		<input
 			bind:this={input}
-			class="era-field"
+			class="era-field pr-[30px] invalid:not-placeholder-shown:border-[var(--danger)]"
 			id={id + '-input'}
 			type="text"
 			bind:value
@@ -87,223 +49,177 @@
 			maxlength="10"
 			required
 		/>
-		<button
-			bind:this={trigger}
-			type="button"
-			class="calendar-button"
-			aria-label={'Choose ' + label.toLowerCase()}
-			aria-haspopup="dialog"
-			popovertarget={id + '-calendar'}
-			onclick={prepare}
+		<Popover.Root
+			bind:open
+			onOpenChange={(next) => {
+				if (next) placeholder = toDateValue(value) ?? toDateValue(today)!;
+			}}
 		>
-			<svg
-				aria-hidden="true"
-				viewBox="0 0 16 16"
-				width="14"
-				height="14"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				><rect x="2" y="3.5" width="12" height="11" rx="1" /><path
-					d="M5 1.5v4M11 1.5v4M2 7h12"
-				/></svg
+			<Popover.Trigger
+				class="calendar-button absolute inset-y-[1px] right-[1px] grid w-[26px] place-items-center rounded-[2px] border-0 bg-transparent p-0 text-[var(--muted)]"
+				aria-label={'Choose ' + label.toLowerCase()}
 			>
-		</button>
-	</div>
-</div>
-<div
-	bind:this={popup}
-	id={id + '-calendar'}
-	popover="auto"
-	role="dialog"
-	aria-label={'Choose ' + label.toLowerCase()}
-	class="date-popup"
-	style:left={left + 'px'}
-	style:top={top + 'px'}
-	ontoggle={async (event) => {
-		if (event.newState === 'open') {
-			await tick();
-			document.getElementById(id + '-' + focused)?.focus();
-		}
-	}}
->
-	<header>
-		<button
-			type="button"
-			aria-label="Previous month"
-			disabled={first <= '0001-01-01'}
-			onclick={() => shiftMonth(-1)}>‹</button
-		>
-		<strong aria-live="polite">{monthYearFormat.format(asDate(first))}</strong>
-		<button
-			type="button"
-			aria-label="Next month"
-			disabled={first >= '9999-12-01'}
-			onclick={() => shiftMonth(1)}>›</button
-		>
-	</header>
-	<div class="weekdays" aria-hidden="true">
-		{#each ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as day}<span>{day}</span>{/each}
-	</div>
-	<div class="dates" role="group" aria-label="Dates">
-		{#each cells as date, index (date ?? 'blank-' + index)}
-			{#if date}<button
-					type="button"
-					id={id + '-' + date}
-					class:past={date < today}
-					class:outside-month={date.slice(0, 7) !== first.slice(0, 7)}
-					class:future={date > today}
-					class:today={date === today}
-					class:selected={date === value}
-					aria-label={formatDate(date) + ' · ' + relativeDay(date, today)}
-					aria-current={date === today ? 'date' : undefined}
-					aria-pressed={date === value}
-					tabindex={date === focused ? 0 : -1}
-					onkeydown={(event) => navigate(event, date)}
-					onclick={() => choose(date)}>{Number(date.slice(8))}</button
+				<CalendarIcon size={14} strokeWidth={1.5} aria-hidden="true" />
+			</Popover.Trigger>
+			<Popover.Content
+				bind:ref={popup}
+				class="date-popup z-30 w-[min(280px,calc(100vw-16px))] rounded-[5px] border border-[var(--line)] bg-[var(--paper)] p-3 text-[var(--ink)] shadow-[0_6px_20px_rgb(0_0_0/12%)]"
+				aria-label={'Choose ' + label.toLowerCase()}
+				side="bottom"
+				sideOffset={6}
+				align="end"
+				onOpenAutoFocus={(event) => {
+					event.preventDefault();
+					requestAnimationFrame(() => {
+						if (open)
+							popup
+								?.querySelector<HTMLButtonElement>('.dates button[tabindex="0"]')
+								?.focus({ preventScroll: true });
+					});
+				}}
+			>
+				<Calendar.Root
+					type="single"
+					weekStartsOn={1}
+					locale="en-US"
+					disableDaysOutsideMonth={false}
+					minValue={minDate}
+					maxValue={maxDate}
+					calendarLabel={label}
+					bind:placeholder
+					value={selectedDate}
+					onValueChange={(next) => {
+						if (!next) return;
+						value = next.toString();
+						open = false;
+					}}
 				>
-			{:else}<span aria-hidden="true"></span>{/if}
-		{/each}
+					{#snippet children({ months, weekdays })}
+						<Calendar.Header class="mb-2.5 flex items-center justify-between gap-2">
+							<Calendar.PrevButton>
+								{#snippet child({ props })}
+									<button
+										{...props}
+										aria-label="Previous month"
+										class="grid h-7 w-7 place-items-center rounded-[3px] border-0 bg-[var(--surface-subtle)] text-inherit"
+									>
+										<ChevronLeft size={16} aria-hidden="true" />
+									</button>
+								{/snippet}
+							</Calendar.PrevButton>
+							<Calendar.Heading class="text-[13px] font-semibold" />
+							<Calendar.NextButton>
+								{#snippet child({ props })}
+									<button
+										{...props}
+										aria-label="Next month"
+										class="grid h-7 w-7 place-items-center rounded-[3px] border-0 bg-[var(--surface-subtle)] text-inherit"
+									>
+										<ChevronRight size={16} aria-hidden="true" />
+									</button>
+								{/snippet}
+							</Calendar.NextButton>
+						</Calendar.Header>
+						{#each months as month (month.value.toString())}
+							<Calendar.Grid class="w-full border-collapse">
+								<Calendar.GridHead>
+									<Calendar.GridRow
+										class="mb-[5px] grid grid-cols-7 gap-[3px] text-center text-[10px] text-[var(--muted)]"
+									>
+										{#each weekdays as weekday}
+											<Calendar.HeadCell class="font-normal">{weekday}</Calendar.HeadCell>
+										{/each}
+									</Calendar.GridRow>
+								</Calendar.GridHead>
+								<Calendar.GridBody class="grid gap-[3px]">
+									{#each month.weeks as weekDates}
+										<Calendar.GridRow
+											class="dates grid grid-cols-7 gap-[3px] text-center"
+										>
+											{#each weekDates as date (date.toString())}
+												{@const key = date.toString()}
+												{@const outside =
+													date.month !== month.value.month || date.year !== month.value.year}
+												<Calendar.Cell {date} month={month.value}>
+													<Calendar.Day>
+														{#snippet child({ props, day })}
+															<button
+																{...props}
+																type="button"
+																class:past={key < today}
+																class:outside-month={outside}
+																class:future={key > today}
+																class:today={key === today}
+																class:selected={key === value}
+																aria-label={formatDate(key) + ' · ' + relativeDay(key, today)}
+																aria-current={key === today ? 'date' : undefined}
+																aria-pressed={key === value}>{day}</button
+															>
+														{/snippet}
+													</Calendar.Day>
+												</Calendar.Cell>
+											{/each}
+										</Calendar.GridRow>
+									{/each}
+								</Calendar.GridBody>
+							</Calendar.Grid>
+						{/each}
+					{/snippet}
+				</Calendar.Root>
+				<footer
+					class="mt-2.5 flex items-center gap-3 border-t border-[var(--line)] pt-2 text-[11px]"
+				>
+					<span class="text-[#8a938c]">Past</span>
+					<span class="text-[var(--accent)]">Future</span>
+					<button
+						type="button"
+						class="ml-auto rounded-[3px] border-0 bg-transparent px-2 py-[5px] text-[var(--accent)] hover:bg-[var(--hover-soft)] hover:text-[var(--ink)]"
+						onclick={() => {
+							value = today;
+							open = false;
+						}}>Today</button
+					>
+				</footer>
+			</Popover.Content>
+		</Popover.Root>
 	</div>
-	<footer>
-		<span class="past-key">Past</span><span class="future-key">Future</span><button
-			type="button"
-			onclick={() => choose(today)}>Today</button
-		>
-	</footer>
 </div>
 
 <style>
-	.date-field {
-		display: grid;
-		gap: 4px;
-		min-width: 0;
-		font-size: 12px;
-	}
-	.date-input {
-		position: relative;
-	}
-	input {
-		height: 32px;
-		padding: 5px 30px 5px 8px;
-	}
-	input:invalid:not(:placeholder-shown) {
-		border-color: var(--danger);
-	}
-	.calendar-button {
-		position: absolute;
-		inset: 1px 1px 1px auto;
-		width: 26px;
-		display: grid;
-		place-items: center;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: var(--muted);
-		border-radius: 2px;
-	}
-	.date-popup {
-		position: fixed;
-		inset: auto;
-		margin: 0;
-		width: min(280px, calc(100vw - 16px));
-		padding: 12px;
-		border: 1px solid var(--line);
-		border-radius: 5px;
-		background: var(--paper);
-		color: var(--ink);
-		box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: 10px;
-		gap: 8px;
-	}
-	strong {
-		font-size: 13px;
-		font-weight: 600;
-	}
-	button {
-		font: inherit;
-		border: 0;
-		background: transparent;
-		border-radius: 3px;
-		color: inherit;
-	}
-	header button {
-		width: 28px;
-		height: 28px;
-		font-size: 20px;
-		background: var(--surface-subtle);
-	}
-	.weekdays,
-	.dates {
-		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
-		gap: 3px;
-		text-align: center;
-	}
-	.weekdays {
-		margin-bottom: 5px;
-		font-size: 10px;
-		color: var(--muted);
-	}
-	.dates button {
+	:global(.date-popup) :global(.dates button) {
+		width: 100%;
 		height: 30px;
 		padding: 0;
+		border: 0;
+		border-radius: 3px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 	}
-	.dates .past {
+	:global(.date-popup) :global(.dates .past) {
 		color: #8a938c;
 	}
-	.dates .outside-month {
+	:global(.date-popup) :global(.dates .outside-month) {
 		opacity: 0.6;
 	}
-	.dates .future {
+	:global(.date-popup) :global(.dates .future) {
 		color: var(--accent);
 		background: #e9efe7;
 	}
-	.dates .today {
+	:global(.date-popup) :global(.dates .today) {
 		outline: 1px solid var(--accent);
 		outline-offset: -1px;
 		font-weight: 750;
 		color: var(--accent);
 	}
-	.dates .selected {
+	:global(.date-popup) :global(.dates .selected) {
 		background: var(--accent);
 		color: white;
 	}
-	button:hover:not(:disabled) {
+	:global(.date-popup) :global(button:hover:not(:disabled)) {
 		background: var(--hover-soft);
 		color: var(--ink);
-	}
-	button:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 1px;
-	}
-	footer {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		margin-top: 10px;
-		padding-top: 8px;
-		border-top: 1px solid var(--line);
-		font-size: 11px;
-	}
-	.past-key {
-		color: #8a938c;
-	}
-	.future-key {
-		color: var(--accent);
-	}
-	footer button {
-		margin-left: auto;
-		padding: 5px 8px;
-		color: var(--accent);
 	}
 </style>

@@ -1,15 +1,9 @@
 <script lang="ts">
+	import { formatCompactDuration } from '../duration';
 	import type { ScreenAppShare } from '../screen-apps';
 	import { pop, reflow } from '../widget-motion';
 	let { apps }: { apps: readonly ScreenAppShare[] } = $props();
 	const colors = ['#917bc5', '#789b87', '#6b94b7', '#bb8964', '#b97d9b'];
-
-	function duration(minutes: number): string {
-		const hours = Math.floor(minutes / 60);
-		const remainder = minutes % 60;
-		if (hours === 0) return `${remainder}m`;
-		return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
-	}
 </script>
 
 <div class="breakdown">
@@ -24,7 +18,7 @@
 				<span class="mark" style:background={colors[index % colors.length]} aria-hidden="true"
 				></span>
 				<span class="app-name">{app.name}</span>
-				<span class="duration">{duration(app.minutes)}</span>
+				<span class="duration">{formatCompactDuration(app.minutes)}</span>
 				<span class="percent">{Math.round(app.share)}%</span>
 			</li>
 		{/each}

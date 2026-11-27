@@ -1,0 +1,277 @@
+import type { DateKey } from './calendar';
+import type { CalendarData } from './data-export';
+import { widgetBody } from './api-values';
+import { normalizeEmoji, setDayEmoji } from './day-emojis';
+import {
+	ERA_FIELDS,
+	setEraMarks,
+	setEraValue,
+	type Era,
+	type EraValueKind,
+	type EraValues
+} from './eras';
+import { removeMeasure, setDayMeasure, type Measure, type MeasureValue } from './measures';
+import { FOOD_ITEM_FIELDS, type FoodItem } from './nutrition';
+import { upsertById } from './records';
+import { setReminderCompleted, type Reminder } from './reminders';
+import { attachWidget, manualWidgetValue, setWidgetValue } from './widget-data';
+import {
+	setWidgetSettings,
+	widgetFor,
+	type WidgetId,
+	type WidgetSettings,
+	type WidgetSkin,
+	type WidgetValues
+} from './widgets';
+
+export type ApiRequest = {
+	url: string;
+	method: 'PUT' | 'PATCH' | 'POST' | 'DELETE';
+	body?: unknown;
+};
+export type MutationResult = { data: CalendarData; requests: ApiRequest[] };
+
+const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function changedFields<K extends string>(
+	fields: readonly K[],
+	before: Partial<Record<K, unknown>>,
+	after: Partial<Record<K, unknown>>,
+	missing?: null
+) {
+	const entries = fields
+		.filter((field) => before[field] !== after[field])
+		.map((field) => [field, after[field] === undefined ? missing : after[field]]);
+	return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function nutritionRequests(day: DateKey, before: FoodItem[], after: FoodItem[]): ApiRequest[] {
+	const url = `/api/days/${day}/widgets/nutrition`;
+	if (!before.length && !after.length) return [{ url, method: 'PUT', body: { items: [] } }];
+	const requests: ApiRequest[] = [];
+	const previous = new Map(before.map((item) => [item.id, item]));
+	const nextIds = new Set(after.map((item) => item.id));
+	for (const item of after) {
+		const old = previous.get(item.id);
+		const itemUrl = `${url}/items/${item.id}`;
+		if (!old) requests.push({ url: itemUrl, method: 'PUT', body: item });
+		else {
+			const body = changedFields(FOOD_ITEM_FIELDS, old, item);
+			if (body) requests.push({ url: itemUrl, method: 'PATCH', body });
+		}
+	}
+	for (const item of before) {
+		if (!nextIds.has(item.id)) requests.push({ url: `${url}/items/${item.id}`, method: 'DELETE' });
+	}
+	return requests;
+}
+
+export function mutateTimelineColor(data: CalendarData, timelineColor: string): MutationResult {
+	if (data.timelineColor === timelineColor) return { data, requests: [] };
+	return {
+		data: { ...data, timelineColor },
+		requests: [{ url: '/api/settings/timeline-color', method: 'PUT', body: { color: timelineColor } }]
+	};
+}
+
+export function mutateSaveEra(data: CalendarData, era: Era): MutationResult {
+	const previous = data.eras.find((item) => item.id === era.id);
+	const { id, autoMarkedThrough, ...fields } = era;
+	const active = autoMarkedThrough !== undefined;
+	const requests: ApiRequest[] = [];
+	if (!previous) {
+		requests.push({ url: `/api/eras/${id}`, method: 'PUT', body: { ...fields, active } });
+	} else {
+		const patch = changedFields(ERA_FIELDS, previous, fields, null) ?? {};
+		if (active !== (previous.autoMarkedThrough !== undefined)) patch.active = active;
+		if (Object.keys(patch).length)
+			requests.push({ url: `/api/eras/${id}`, method: 'PATCH', body: patch });
+	}
+	return {
+		data: { ...data, eras: upsertById(data.eras, era) },
+		requests
+	};
+}
+
+export function mutateEraMarks(
+	data: CalendarData,
+	id: string,
+	mark: DateKey[],
+	unmark: DateKey[]
+): MutationResult {
+	const unmarkedDays = new Set(unmark);
+	const marking = mark.filter((day) => !unmarkedDays.has(day) && !data.eraDays[day]?.[id]?.marked);
+	const unmarking = unmark.filter((day) => data.eraDays[day]?.[id]?.marked);
+	if (!marking.length && !unmarking.length) return { data, requests: [] };
+	return {
+		data: { ...data, eraDays: setEraMarks(data.eraDays, id, marking, unmarking) },
+		requests: [
+			{ url: `/api/eras/${id}/days`, method: 'PATCH', body: { mark: marking, unmark: unmarking } }
+		]
+	};
+}
+
+export function mutateEraValue<K extends EraValueKind>(
+	data: CalendarData,
+	day: DateKey,
+	id: string,
+	kind: K,
+	value: EraValues[K] | null
+): MutationResult {
+	const previous = data.eraDays[day]?.[id]?.values?.[kind];
+	const next = value === null ? undefined : value;
+	if (previous === next) return { data, requests: [] };
+	return {
+		data: { ...data, eraDays: setEraValue(data.eraDays, day, id, kind, value) },
+		requests: [
+			value === null
+				? { url: `/api/days/${day}/eras/${id}/values/${kind}`, method: 'DELETE' }
+				: { url: `/api/days/${day}/eras/${id}/values/${kind}`, method: 'PUT', body: { value } }
+		]
+	};
+}
+
+export function mutateWidgetSettings<K extends WidgetId>(
+	data: CalendarData,
+	id: K,
+	patch: Partial<WidgetSettings<WidgetSkin<NoInfer<K>>>>
+): MutationResult {
+	const layout = setWidgetSettings(data.layout, id, patch);
+	const changed = changedFields(
+		['visibility', 'skin'],
+		data.layout.widgets[id],
+		layout.widgets[id]
+	);
+	if (!changed) return { data, requests: [] };
+	return {
+		data: { ...data, layout },
+		requests: [{ url: `/api/widgets/${id}`, method: 'PATCH', body: changed }]
+	};
+}
+
+export function mutateWidgetValue<K extends WidgetId>(
+	data: CalendarData,
+	day: DateKey,
+	id: K,
+	value: WidgetValues[K]
+): MutationResult {
+	const next = setWidgetValue(data, day, id, value);
+	if (next === data) return { data, requests: [] };
+	if (id === 'nutrition') {
+		return {
+			data: next,
+			requests: nutritionRequests(day, data.nutrition[day] ?? [], value as FoodItem[])
+		};
+	}
+	const old = manualWidgetValue(data, day, id);
+	if (equal(old, value)) return { data, requests: [] };
+	return {
+		data: next,
+		requests: [{ url: `/api/days/${day}/widgets/${id}`, method: 'PUT', body: widgetBody(id, value) }]
+	};
+}
+
+export function mutateAttachWidget(data: CalendarData, day: DateKey, id: WidgetId): MutationResult {
+	const next = attachWidget(data, day, id);
+	if (next === data) return { data, requests: [] };
+	return {
+		data: next,
+		requests: [
+			{
+				url: `/api/days/${day}/widgets/${id}`,
+				method: 'PUT',
+				body: widgetBody(id, widgetFor(id).initial as WidgetValues[WidgetId])
+			}
+		]
+	};
+}
+
+export function mutateEmoji(data: CalendarData, day: DateKey, raw: string): MutationResult {
+	const emoji = normalizeEmoji(raw);
+	if (emoji === null) return { data, requests: [] };
+	const emojis = setDayEmoji(data.emojis, day, emoji);
+	if (emojis === data.emojis) return { data, requests: [] };
+	return {
+		data: { ...data, emojis },
+		requests: [{ url: `/api/days/${day}/emoji`, method: 'PUT', body: { emoji: emoji || null } }]
+	};
+}
+
+export function mutateSaveMeasure(data: CalendarData, measure: Measure): MutationResult | undefined {
+	const previous = data.measures.definitions.find((m) => m.id === measure.id);
+	if (previous && previous.type !== measure.type) return undefined;
+	if (previous && equal(previous, measure)) return { data, requests: [] };
+	return {
+		data: {
+			...data,
+			measures: {
+				...data.measures,
+				definitions: upsertById(data.measures.definitions, measure)
+			}
+		},
+		requests: [
+			previous
+				? {
+						url: `/api/measures/${measure.id}`,
+						method: 'PATCH',
+						body: { name: measure.name, palette: measure.palette }
+					}
+				: { url: '/api/measures', method: 'POST', body: measure }
+		]
+	};
+}
+
+export function mutateDeleteMeasure(data: CalendarData, id: string): MutationResult {
+	if (!data.measures.definitions.some((m) => m.id === id)) return { data, requests: [] };
+	return {
+		data: { ...data, measures: removeMeasure(data.measures, id) },
+		requests: [{ url: `/api/measures/${id}`, method: 'DELETE' }]
+	};
+}
+
+export function mutateDayMeasure(
+	data: CalendarData,
+	day: DateKey,
+	id: string,
+	value?: MeasureValue
+): MutationResult {
+	const measures = setDayMeasure(data.measures, day, id, value);
+	if (measures === data.measures || equal(data.measures.days[day]?.[id], measures.days[day]?.[id]))
+		return { data, requests: [] };
+	return {
+		data: { ...data, measures },
+		requests: [
+			value === undefined
+				? { url: `/api/days/${day}/measures/${id}`, method: 'DELETE' }
+				: { url: `/api/days/${day}/measures/${id}`, method: 'PUT', body: { value } }
+		]
+	};
+}
+
+export function mutateSaveReminder(data: CalendarData, reminder: Reminder): MutationResult {
+	const previous = data.reminders.find((r) => r.id === reminder.id);
+	if (equal(previous, reminder)) return { data, requests: [] };
+	return {
+		data: { ...data, reminders: upsertById(data.reminders, reminder) },
+		requests: [{ url: `/api/reminders/${reminder.id}`, method: 'PUT', body: reminder }]
+	};
+}
+
+export function mutateDeleteReminder(data: CalendarData, id: string): MutationResult {
+	if (!data.reminders.some((r) => r.id === id)) return { data, requests: [] };
+	return {
+		data: { ...data, reminders: data.reminders.filter((r) => r.id !== id) },
+		requests: [{ url: `/api/reminders/${id}`, method: 'DELETE' }]
+	};
+}
+
+export function mutateCompleteReminder(
+	data: CalendarData,
+	day: DateKey,
+	id: string,
+	completed: boolean
+): MutationResult {
+	const existing = data.reminders.find((r) => r.id === id);
+	if (!existing) return { data, requests: [] };
+	return mutateSaveReminder(data, setReminderCompleted(existing, day, completed));
+}

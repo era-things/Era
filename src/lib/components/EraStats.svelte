@@ -1,19 +1,15 @@
 <script lang="ts">
+	import BarChart2 from '@lucide/svelte/icons/bar-chart-2';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import CalendarCheck2 from '@lucide/svelte/icons/calendar-check-2';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import Clock from '@lucide/svelte/icons/clock';
+	import MoveHorizontal from '@lucide/svelte/icons/move-horizontal';
+	import Sigma from '@lucide/svelte/icons/sigma';
 	import { formatDuration } from '../duration';
 	import { eraPalette, eraStats, type Era, type EraDay } from '../eras';
-	import { WIDGET_ICONS, type WidgetIcon as Icon } from '../widget-icons';
-	import WidgetIcon from './WidgetIcon.svelte';
 
 	const numberFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 });
-	const calendarOutline = 'M4 6h16v14H4ZM8 3v6m8-6v6M4 10h16';
-	const statIcons = {
-		day: { paths: [{ d: calendarOutline }] },
-		loggedDay: { paths: [{ d: calendarOutline }, { d: 'm8 15 2 2 5-5' }] },
-		total: { paths: [{ d: 'M18 4H6l7 8-7 8h12' }] },
-		average: { paths: [{ d: 'M5 20v-5m7 5V9m7 11V4M3 12h18' }] },
-		range: { paths: [{ d: 'M4 7v10m16-10v10M8 12h8m-5-3-3 3 3 3m2-6 3 3-3 3' }] },
-		completed: { paths: [{ d: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 12l3 3 5-6' }] }
-	} satisfies Record<string, Icon>;
 	const averageDetail = (count: number, kind: 'linked' | 'logged') =>
 		`Average across ${count} ${kind} ${count === 1 ? 'day' : 'days'}`;
 
@@ -35,7 +31,7 @@
 	const stats = $derived(eraStats(era.linkedValue, entries));
 </script>
 
-{#snippet statistic(icon: Icon, label: string, value: string, detail = label)}
+{#snippet statistic(Icon: typeof Clock, label: string, value: string, detail = label)}
 	{@const detailId = idPrefix + '-stat-' + label.replace(/[^a-z]/gi, '-')}
 	<div class="statistic" title={label}>
 		<dt>{label}</dt>
@@ -55,7 +51,7 @@
 					if (event.key === 'Escape') focusedStat = pinnedStat = '';
 				}}
 			>
-				<WidgetIcon {icon} size={16} />{value}
+				<Icon size={16} strokeWidth={1.5} aria-hidden="true" />{value}
 			</button>
 			{#if visibleStat === label}<span class="stat-detail" id={detailId}>{detail}</span>{/if}
 		</dd>
@@ -69,35 +65,35 @@
 		style:--stat-accent={eraPalette(era).bright}
 	>
 		{#if stats.kind === 'hours'}
-			{@render statistic(WIDGET_ICONS.clock, 'Total time', formatDuration(stats.total))}
+			{@render statistic(Clock, 'Total time', formatDuration(stats.total))}
 			{@render statistic(
-				statIcons.day,
+				Calendar,
 				'Average per linked day',
 				formatDuration(Math.round(stats.total / dayCount)),
 				averageDetail(dayCount, 'linked')
 			)}
 			{@render statistic(
-				statIcons.loggedDay,
+				CalendarCheck2,
 				'Average per logged day',
 				formatDuration(Math.round(stats.average)),
 				averageDetail(stats.count, 'logged')
 			)}
 		{:else if stats.kind === 'boolean'}
 			{@render statistic(
-				statIcons.completed,
+				CircleCheck,
 				'Days on / days logged',
 				`${stats.on} / ${stats.count}`
 			)}
 		{:else}
-			{@render statistic(statIcons.total, 'Total', numberFormat.format(stats.total))}
+			{@render statistic(Sigma, 'Total', numberFormat.format(stats.total))}
 			{@render statistic(
-				statIcons.average,
+				BarChart2,
 				'Average',
 				numberFormat.format(stats.average),
 				averageDetail(stats.count, 'logged')
 			)}
 			{@render statistic(
-				statIcons.range,
+				MoveHorizontal,
 				'Minimum–maximum',
 				`${numberFormat.format(stats.min)}–${numberFormat.format(stats.max)}`
 			)}

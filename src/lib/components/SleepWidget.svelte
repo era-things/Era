@@ -33,7 +33,7 @@
 </script>
 
 <section
-	class="sleep-widget"
+	class="sleep-widget widget-row"
 	class:lunar-seal={skin === 'lunar-seal'}
 	class:has-score={score !== undefined}
 	aria-label="Sleep"
@@ -96,17 +96,8 @@
 <style>
 	.sleep-widget {
 		--sleep-surface: var(--surface-subtle);
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		min-width: 0;
-		height: 26px;
-		padding: 2px 7px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
+		border-color: var(--line);
 		background: var(--sleep-surface);
-		font-variant-numeric: tabular-nums;
 	}
 	.sleep-widget:focus-within {
 		border-color: var(--accent);

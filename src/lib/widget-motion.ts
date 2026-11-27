@@ -1,7 +1,7 @@
 import { cubicOut } from 'svelte/easing';
 import { slide, type TransitionConfig } from 'svelte/transition';
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function unfold(node: Element): TransitionConfig {
 	return slide(node, { duration: reducedMotion() ? 0 : 180, easing: cubicOut });

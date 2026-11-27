@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Smile from '@lucide/svelte/icons/smile';
 	import type Picker from 'emoji-picker-element/picker';
 	import emojiDataUrl from 'emoji-picker-element-data/en/emojibase/data.json?url';
 	import { normalizeEmoji } from '../day-emojis';
@@ -79,20 +80,7 @@
 	onclick={openPicker}
 >
 	{#if value}{value}{:else}
-		<svg
-			aria-hidden="true"
-			viewBox="0 0 24 24"
-			width="20"
-			height="20"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="1.5"
-			stroke-linecap="round"
-		>
-			<circle cx="12" cy="12" r="9" />
-			<path d="M8 14.5c1 3 7 3 8 0" />
-			<path d="M8.5 8.5v1M15.5 8.5v1" />
-		</svg>
+		<Smile class="text-[var(--muted)] opacity-65" size={20} strokeWidth={1.5} aria-hidden="true" />
 	{/if}
 </button>
 
@@ -133,10 +121,6 @@
 	}
 	.emoji-button:hover {
 		background: var(--hover);
-	}
-	.emoji-button svg {
-		color: var(--muted);
-		opacity: 0.65;
 	}
 	.emoji-dialog {
 		/* Prepare layout while closed, without exposing controls to keyboard or screen readers. */

@@ -10,11 +10,13 @@
 </script>
 
 <script lang="ts">
-	import Chevron from './Chevron.svelte';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import { paletteFor } from '../measures';
 	import { highlightRemote, pop, reflow } from '../widget-motion';
 	let { measures, remoteRevision }: { measures: DayMeasure[]; remoteRevision: number } = $props();
 	const inputId = $props.id();
+	const labelClass = 'text-[12px] font-semibold wrap-anywhere [@media(max-width:560px)]:text-[11px]';
 	function updateCount(input: HTMLInputElement, measure: DayMeasure) {
 		input.setCustomValidity('');
 		if (input.validity.badInput) return;
@@ -42,21 +44,25 @@
 	}
 </script>
 
-<section class="day-measures" aria-label="Custom measurements" use:reflow>
+<section class="grid gap-2.5 not-has-[>article]:hidden" aria-label="Custom measurements" use:reflow>
 	{#each measures as measure (measure.id)}
 		{@const p = paletteFor(measure.palette)}
 		<article
-			class="measure-card"
+			class="min-w-0 rounded border border-transparent bg-(--measure-faint) px-3 py-2.5 hover:border-(--measure-bright) active:border-(--measure-bright) focus-within:border-(--measure-bright) [@media(max-width:560px)]:p-2"
 			style:--measure-faint={p.faint}
 			style:--measure-bright={p.bright}
 			aria-label={measure.name}
 			use:highlightRemote={{ revision: remoteRevision, value: measure.value }}
 			transition:pop
 		>
-			<div class="card-heading" class:boolean-heading={measure.type === 'boolean'}>
+			<div class={[
+				'flex items-center justify-between gap-2 [@media(max-width:560px)]:gap-1',
+				measure.type !== 'boolean' && 'mb-2'
+			]}>
 				{#if measure.type === 'boolean'}
-					<label class="boolean-value">
+					<label class={[labelClass, 'flex min-w-0 flex-1 cursor-pointer items-center gap-2']}>
 						<input
+							class="m-0 size-[18px] shrink-0 accent-(--measure-bright)"
 							id={inputId + '-' + measure.id}
 							type="checkbox"
 							checked={measure.value === true}
@@ -65,22 +71,25 @@
 						<span>{measure.name}</span>
 					</label>
 				{:else}
-					<label for={inputId + '-' + measure.id}>{measure.name}</label>
+					<label class={labelClass} for={inputId + '-' + measure.id}>{measure.name}</label>
 				{/if}
 				<button
 					type="button"
+					class="size-[22px] shrink-0 rounded-[3px] border-0 bg-transparent p-0 text-[18px] text-muted [@media(max-width:560px)]:size-[18px]"
 					aria-label={'Remove ' + measure.name + ' from day'}
 					title="Remove from day"
 					onclick={measure.onremove}>×</button
 				>
 			</div>
 			{#if measure.type !== 'boolean'}
-				<div class="number-control">
+				<div class="number-control relative">
 					<input
 						id={inputId + '-' + measure.id}
 						type="number"
-						class="era-num"
-						class:count={measure.type === 'uint'}
+						class={[
+							'era-num h-8 w-full min-w-0 rounded-[3px] border border-transparent bg-white/45 py-0.5 pl-2 text-left text-[20px] text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--measure-bright) invalid:border-danger',
+							measure.type === 'uint' ? 'pr-7' : 'pr-2'
+						]}
 						min={measure.type === 'uint' ? 0 : undefined}
 						max={measure.type === 'uint' ? Number.MAX_SAFE_INTEGER : undefined}
 						step={measure.type === 'uint' ? '1' : 'any'}
@@ -97,11 +106,11 @@
 							}
 						}}
 					/>
-					{#if measure.type === 'uint'}<div class="step-controls">
+					{#if measure.type === 'uint'}<div class="absolute inset-y-px right-px grid w-6 grid-rows-2">
 							{#each [1, -1] as direction}
 								<button
 									type="button"
-									class="step-button"
+									class="grid size-full place-items-center rounded-[2px] border-0 bg-transparent p-0 text-muted enabled:hover:bg-[color-mix(in_srgb,var(--measure-bright)_15%,var(--measure-faint))] enabled:active:bg-[color-mix(in_srgb,var(--measure-bright)_15%,var(--measure-faint))]"
 									aria-label={(direction > 0 ? 'Increase ' : 'Decrease ') + measure.name}
 									aria-controls={inputId + '-' + measure.id}
 									disabled={direction > 0
@@ -109,7 +118,7 @@
 										: Number(measure.value ?? 0) <= 0}
 									onclick={(event) => adjustNumber(event, measure, direction)}
 								>
-									<Chevron direction={direction > 0 ? 'up' : 'down'} size={12} />
+									{#if direction > 0}<ChevronUp size={12} aria-hidden="true" />{:else}<ChevronDown size={12} aria-hidden="true" />{/if}
 								</button>
 							{/each}
 						</div>{/if}
@@ -118,135 +127,3 @@
 		</article>
 	{/each}
 </section>
-
-<style>
-	.day-measures {
-		display: grid;
-		gap: 10px;
-	}
-	.day-measures:not(:has(> .measure-card)) {
-		display: none;
-	}
-	.card-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-	button {
-		border: 0;
-		background: transparent;
-		border-radius: 3px;
-	}
-	.measure-card {
-		padding: 10px 12px;
-		background: var(--measure-faint);
-		border: 1px solid transparent;
-		border-radius: 4px;
-		min-width: 0;
-	}
-	.measure-card:hover,
-	.measure-card:active,
-	.measure-card:focus-within {
-		border-color: var(--measure-bright);
-	}
-	.card-heading {
-		margin-bottom: 8px;
-	}
-	.boolean-heading {
-		margin-bottom: 0;
-	}
-	.card-heading label {
-		font-size: 12px;
-		font-weight: 600;
-		overflow-wrap: anywhere;
-	}
-	.card-heading button {
-		font-size: 18px;
-		width: 22px;
-		height: 22px;
-		flex-shrink: 0;
-		color: var(--muted);
-		padding: 0;
-	}
-	.number-control {
-		position: relative;
-	}
-	.step-controls {
-		position: absolute;
-		top: 1px;
-		right: 1px;
-		bottom: 1px;
-		width: 24px;
-		display: grid;
-		grid-template-rows: repeat(2, minmax(0, 1fr));
-	}
-	.step-button {
-		display: grid;
-		place-items: center;
-		width: 100%;
-		height: 100%;
-		padding: 0;
-		color: var(--muted);
-		background: transparent;
-		border-radius: 2px;
-	}
-	.step-button:hover:not(:disabled),
-	.step-button:active:not(:disabled) {
-		background: color-mix(in srgb, var(--measure-bright) 15%, var(--measure-faint));
-	}
-	input[type='number'] {
-		height: 32px;
-		width: 100%;
-		min-width: 0;
-		font: inherit;
-		font-size: 20px;
-		font-variant-numeric: tabular-nums;
-		border: 1px solid transparent;
-		border-radius: 3px;
-		color: var(--ink);
-		padding: 2px 8px;
-		text-align: left;
-		background: rgb(255 255 255 / 45%);
-	}
-	input.count {
-		padding-right: 28px;
-	}
-	input:focus-visible {
-		outline: 2px solid var(--measure-bright);
-		outline-offset: 2px;
-	}
-	input:invalid {
-		border-color: var(--danger);
-	}
-	.boolean-value {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		flex: 1;
-		min-width: 0;
-		cursor: pointer;
-	}
-	input[type='checkbox'] {
-		flex-shrink: 0;
-		margin: 0;
-		width: 18px;
-		height: 18px;
-		accent-color: var(--measure-bright);
-	}
-	@media (max-width: 560px) {
-		.measure-card {
-			padding: 8px;
-		}
-		.card-heading {
-			gap: 4px;
-		}
-		.card-heading label {
-			font-size: 11px;
-		}
-		.card-heading button {
-			width: 18px;
-			height: 18px;
-		}
-	}
-</style>

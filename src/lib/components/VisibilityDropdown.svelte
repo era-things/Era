@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { dismissible } from '../ui-actions';
-	import Chevron from './Chevron.svelte';
+	import { Popover } from 'bits-ui';
+	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 
 	type Option = { id: string; name: string; color: string };
 
@@ -29,9 +31,6 @@
 	} = $props();
 
 	let open = $state(false);
-	let trigger: HTMLButtonElement;
-	let panel = $state<HTMLDivElement>();
-	const menuId = $props.id();
 	const allSelected = $derived(
 		groups.every(({ options }) => options.every(({ id }) => visibleIds.has(id)))
 	);
@@ -59,50 +58,38 @@
 			}
 		}}
 	>
-		<span class="check" aria-hidden="true">✓</span>
+		<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
 		<span class="era-swatch swatch" aria-hidden="true"></span>
 		<span>{name}</span>
 	</button>
 {/snippet}
 
-<nav
-	aria-label={accessibleLabel}
-	use:dismissible={{
-		open,
-		targets: () => [trigger, panel],
-		ondismiss: (reason) => {
-			open = false;
-			if (reason === 'escape') trigger.focus();
-		}
-	}}
->
-	<button
-		class="trigger"
-		type="button"
-		bind:this={trigger}
-		aria-expanded={open}
-		aria-controls={open ? menuId : undefined}
-		onclick={() => (open = !open)}
-	>
-		<span>{label}</span>
-		<Chevron direction={open === up ? 'down' : 'up'} size={13} />
-	</button>
-	{#if open}
-		<div
+<nav class="relative py-0.5" aria-label={accessibleLabel}>
+	<Popover.Root bind:open>
+		<Popover.Trigger class="trigger">
+			<span>{label}</span>
+			{#if open === up}
+				<ChevronDown size={13} aria-hidden="true" />
+			{:else}
+				<ChevronUp size={13} aria-hidden="true" />
+			{/if}
+		</Popover.Trigger>
+		<Popover.Content
 			class="selector-panel"
-			class:up
-			id={menuId}
 			role="group"
 			aria-label={panelLabel}
-			bind:this={panel}
+			side={up ? 'top' : 'bottom'}
+			sideOffset={3}
+			align="start"
+			trapFocus={false}
 		>
 			<button type="button" class="option" aria-pressed={allSelected} onclick={onreset}>
-				<span class="check" aria-hidden="true">✓</span>
+				<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
 				All
 			</button>
 			{#if onclear}
 				<button type="button" class="option" aria-pressed={!visibleIds.size} onclick={onclear}>
-					<span class="check" aria-hidden="true">✓</span>
+					<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
 					None
 				</button>
 			{/if}
@@ -112,15 +99,12 @@
 					{@render optionButton(option)}
 				{/each}
 			{/each}
-		</div>
-	{/if}
+		</Popover.Content>
+	</Popover.Root>
 </nav>
 
 <style>
-	nav {
-		position: relative;
-		padding-block: 2px;
-	}
+	nav :global(button),
 	button {
 		min-height: 28px;
 		border: 1px solid var(--line);
@@ -130,33 +114,31 @@
 		font: inherit;
 		font-size: 12px;
 	}
-	.trigger {
+	nav :global(.trigger) {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		max-width: 100%;
 		padding: 4px 8px;
 	}
-	.trigger span {
+	nav :global(.trigger span) {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.trigger :global(svg) {
+	nav :global(.trigger svg) {
 		flex: none;
 	}
-	button:hover,
-	button[aria-expanded='true'] {
+	nav :global(button:hover),
+	nav :global(button[aria-expanded='true']) {
 		background: var(--hover);
 	}
-	button:focus-visible {
+	nav :global(button:focus-visible) {
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
 	}
-	.selector-panel {
-		position: absolute;
-		inset-block-start: calc(100% + 3px);
-		inset-inline-start: 0;
+	nav :global(.selector-panel) {
+		z-index: 20;
 		display: grid;
 		gap: 2px;
 		width: min(250px, calc(100vw - 64px));
@@ -168,10 +150,6 @@
 		border-radius: 4px;
 		background: var(--paper);
 		box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
-	}
-	.selector-panel.up {
-		inset-block-start: auto;
-		inset-block-end: calc(100% + 3px);
 	}
 	.option {
 		display: flex;
@@ -185,10 +163,12 @@
 		user-select: none;
 	}
 	.check {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		flex: 0 0 14px;
 		visibility: hidden;
 		color: var(--accent);
-		text-align: center;
 	}
 	.option[aria-pressed='true'] .check {
 		visibility: visible;

@@ -44,9 +44,11 @@
 	}
 </script>
 
-<form onsubmit={submit}>
-	<label>Name<input class="era-field" required maxlength={ERA_NAME_LIMIT} bind:value={name} /></label>
-	<div class="description-field">
+<form class="grid gap-2.5 rounded border border-[var(--line)] p-3" onsubmit={submit}>
+	<label class="era-form-label"
+		>Name<input class="era-field" required maxlength={ERA_NAME_LIMIT} bind:value={name} /></label
+	>
+	<div class="era-form-label">
 		<span>Description</span>
 		<MarkdownNote
 			value={description}
@@ -60,7 +62,7 @@
 				Use {ERA_DESCRIPTION_LIMIT} characters or fewer.
 			</p>{/if}
 	</div>
-	<label>
+	<label class="era-form-label">
 		Linked value
 		<select class="era-field" bind:value={linkedValue}>
 			{#each Object.entries(ERA_LINKED_VALUES) as [value, label] (value)}
@@ -69,38 +71,12 @@
 		</select>
 	</label>
 	<PalettePicker legend="Color" name="era-color" bind:value={palette} />
-	<div class="actions">
-		<button class="era-btn era-btn-primary" type="submit" disabled={!name.trim() || descriptionTooLong}
-			>{era ? 'Save changes' : 'Create era'}</button
+	<div class="flex flex-wrap gap-2">
+		<button
+			class="era-btn era-btn-primary disabled:opacity-100 disabled:border-[var(--line)] disabled:bg-[var(--hover)] disabled:text-[var(--muted)]"
+			type="submit"
+			disabled={!name.trim() || descriptionTooLong}>{era ? 'Save changes' : 'Create era'}</button
 		>
 		<button class="era-btn" type="button" onclick={oncancel}>Cancel</button>
 	</div>
 </form>
-
-<style>
-	form {
-		display: grid;
-		gap: 10px;
-		padding: 12px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-	}
-	form > label,
-	.description-field {
-		display: grid;
-		gap: 4px;
-		min-width: 0;
-		font-size: 12px;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.era-btn-primary:disabled {
-		opacity: 1;
-		background: var(--hover);
-		border-color: var(--line);
-		color: var(--muted);
-	}
-</style>

@@ -1,46 +1,44 @@
 <script lang="ts">
-	import Chevron from './Chevron.svelte';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { getAppState } from '../app-state.svelte';
 	import { formatDate, relativeDay, type DateKey } from '../calendar';
-	import EmojiSelector from './EmojiSelector.svelte';
-	import type { Snippet } from 'svelte';
-	import DayReminders from './DayReminders.svelte';
-	import type { Reminder } from '../reminders';
 	import { reflow } from '../widget-motion';
+	import DayEras from './DayEras.svelte';
+	import DayReminders from './DayReminders.svelte';
+	import DayWidgets from './DayWidgets.svelte';
+	import EmojiSelector from './EmojiSelector.svelte';
+
 	let {
 		selected,
-		today,
 		firstYear,
 		lastYear,
 		label = 'Selected day',
-		onNavigate,
-		emoji,
-		onEmojiChange,
-		reminders,
-		onManageReminders,
-		onCompleteReminder,
-		onAddReminder,
-		children
+		remoteRevision = 0,
+		onNavigate
 	}: {
 		selected: DateKey;
-		today: DateKey;
 		firstYear: number;
 		lastYear: number;
 		label?: string;
+		remoteRevision?: number;
 		onNavigate?: (key: DateKey, offset: number) => void;
-		emoji: string;
-		onEmojiChange: (emoji: string) => void;
-		reminders: Reminder[];
-		onManageReminders: () => void;
-		onCompleteReminder: (id: string, completed: boolean) => void;
-		onAddReminder: (text: string) => boolean;
-		children: Snippet;
 	} = $props();
+
+	const app = getAppState();
 </script>
 
-<aside class="day-panel" aria-label={label} use:reflow>
-	<div class="day-panel-heading">
-		<EmojiSelector value={emoji} onchange={onEmojiChange} />
-		<div class="panel-date" aria-live="polite" aria-atomic="true">
+<aside
+	class="day-panel min-w-0 overflow-auto border-l border-[var(--line)] p-5 max-[560px]:p-3"
+	aria-label={label}
+	use:reflow
+>
+	<div class="mb-4 flex flex-wrap items-start gap-3">
+		<EmojiSelector
+			value={app.data.emojis[selected] ?? ''}
+			onchange={(emoji) => app.setEmoji(selected, emoji)}
+		/>
+		<div class="panel-date min-w-0 flex-[1_1_140px]" aria-live="polite" aria-atomic="true">
 			<h2><time datetime={selected}>{formatDate(selected)}</time></h2>
 		</div>
 	</div>
@@ -53,7 +51,7 @@
 				disabled={selected <= String(firstYear).padStart(4, '0') + '-01-01'}
 				onclick={() => onNavigate(selected, -1)}
 			>
-				<Chevron direction="left" />
+				<ChevronLeft size={16} aria-hidden="true" />
 			</button>
 			<button
 				type="button"
@@ -62,46 +60,24 @@
 				disabled={selected >= String(lastYear).padStart(4, '0') + '-12-31'}
 				onclick={() => onNavigate(selected, 1)}
 			>
-				<Chevron />
+				<ChevronRight size={16} aria-hidden="true" />
 			</button>
-			<span class="panel-relative" aria-live="polite">{relativeDay(selected, today)}</span>
+			<span class="panel-relative" aria-live="polite">{relativeDay(selected, app.today)}</span>
 		</nav>
 	{/if}
-	{#key selected}{@render children()}{/key}
 	{#key selected}
-		<DayReminders
-			{reminders}
-			{selected}
-			onmanage={onManageReminders}
-			oncomplete={onCompleteReminder}
-			onadd={onAddReminder}
-		/>
+		<DayEras day={selected} />
+		<DayWidgets day={selected} {remoteRevision} />
+		<DayReminders {selected} />
 	{/key}
 </aside>
 
 <style>
-	.day-panel {
-		border-left: 1px solid var(--line);
-		padding: 20px;
-		overflow: auto;
-		min-width: 0;
-	}
 	.day-panel h2 {
 		font-size: 15px;
 		font-weight: 600;
 		line-height: 1.5;
 		margin: 0;
-	}
-	.day-panel-heading {
-		display: flex;
-		align-items: flex-start;
-		flex-wrap: wrap;
-		gap: 12px;
-		margin-bottom: 16px;
-	}
-	.panel-date {
-		min-width: 0;
-		flex: 1 1 140px;
 	}
 	.panel-relative {
 		font-size: 12px;
@@ -135,9 +111,6 @@
 		background: #d3dfcf;
 	}
 	@media (max-width: 560px) {
-		.day-panel {
-			padding: 12px;
-		}
 		.day-panel h2 {
 			font-size: 13px;
 		}

@@ -1,10 +1,38 @@
-import { addDays, yearOf } from '../../src/lib/calendar';
+import { addDays, formatDate, yearOf } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
 import { VIEW_STORAGE_KEY, type SavedView } from '../../src/lib/view-state';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
+
+test('the range date picker supports keyboard selection and returns focus to its trigger', async ({
+	page,
+	request
+}) => {
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }]
+	});
+	await gotoReady(page, '/eras');
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
+	const card = page.getByRole('article', { name: 'Project' });
+	await card.getByRole('button', { name: 'Mark date range' }).click();
+	const from = card.getByRole('textbox', { name: 'From', exact: true });
+	await from.fill('2026-06-15');
+	const trigger = card.getByRole('button', { name: 'Choose from' });
+	await trigger.press('Enter');
+	const picker = page.getByRole('dialog', { name: 'Choose from' });
+	const initialDay = picker.getByRole('button', { name: formatDate('2026-06-15') });
+	const nextDay = picker.getByRole('button', { name: formatDate('2026-06-16') });
+	await expect(initialDay).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(nextDay).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(from).toHaveValue('2026-06-16');
+	await expect(picker).toBeHidden();
+	await expect(trigger).toBeFocused();
+});
 
 test('grid range marking can be undone and desktop sidebar width is remembered', async ({
 	page,

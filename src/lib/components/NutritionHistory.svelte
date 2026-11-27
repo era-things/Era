@@ -1,62 +1,38 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { Popover } from 'bits-ui';
+	import History from '@lucide/svelte/icons/history';
 	import { NUTRIENTS, type FoodItem } from '../nutrition';
-	import { dismissible } from '../ui-actions';
+
 	let { items, onselect }: { items: FoodItem[]; onselect: (item: FoodItem) => boolean } = $props();
 	let open = $state(false);
 	let query = $state('');
 	let search = $state<HTMLInputElement>();
-	let toggle: HTMLButtonElement;
 	const matches = $derived(
 		items.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 	);
-	async function show() {
-		open = !open;
-		query = '';
-		if (open) {
-			await tick();
-			search?.focus();
-		}
-	}
 </script>
 
-<div
-	use:dismissible={{
-		open,
-		blur: true,
-		ondismiss: (reason) => {
-			open = false;
-			if (reason === 'escape') toggle.focus();
-		}
-	}}
->
-	<button
-		class="history-toggle"
-		bind:this={toggle}
-		type="button"
-		aria-label="Add previous item"
-		title="Add previous item"
-		aria-expanded={open}
-		onclick={show}
+<div class="history-root">
+	<Popover.Root
+		bind:open
+		onOpenChange={(next) => {
+			if (next) query = '';
+		}}
 	>
-		<svg
-			width="16"
-			height="16"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="1.7"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7M12 7v5l3 2" /></svg
-		>
-	</button>
-	{#if open}
-		<div
+		<Popover.Trigger class="history-toggle" aria-label="Add previous item" title="Add previous item">
+			<History size={16} strokeWidth={1.7} aria-hidden="true" />
+		</Popover.Trigger>
+		<Popover.Content
 			class="history-menu"
-			role="dialog"
-			tabindex="-1"
 			aria-label="Previous nutrition items"
+			side="bottom"
+			sideOffset={4}
+			align="start"
+			trapFocus={false}
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				search?.focus();
+			}}
 		>
 			<input
 				bind:this={search}
@@ -71,10 +47,7 @@
 						class="previous-item"
 						type="button"
 						onclick={() => {
-							if (onselect(item)) {
-								open = false;
-								toggle.focus();
-							}
+							if (onselect(item)) open = false;
 						}}
 					>
 						<span class="name">{item.name}</span>
@@ -85,11 +58,12 @@
 					</button>
 				{:else}<p>{items.length ? 'No matching items' : 'No items from earlier days'}</p>{/each}
 			</div>
-		</div>
-	{/if}
+		</Popover.Content>
+	</Popover.Root>
 </div>
 
 <style>
+	.history-root :global(button),
 	button {
 		border: 0;
 		border-radius: 3px;
@@ -98,15 +72,16 @@
 		font: inherit;
 		cursor: pointer;
 	}
+	.history-root :global(button:hover),
 	button:hover {
 		background: var(--nutrition-hover);
 	}
-	button:focus-visible,
+	.history-root :global(button:focus-visible),
 	input:focus-visible {
 		outline: 1px solid var(--accent);
 		outline-offset: -1px;
 	}
-	.history-toggle {
+	.history-root :global(.history-toggle) {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -115,11 +90,8 @@
 		padding: 0;
 		color: var(--muted);
 	}
-	.history-menu {
-		position: absolute;
-		z-index: 3;
-		top: 100%;
-		left: 0;
+	.history-root :global(.history-menu) {
+		z-index: 20;
 		width: min(320px, calc(100vw - 64px));
 		padding: 6px;
 		border: 1px solid var(--line);
