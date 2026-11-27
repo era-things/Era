@@ -12,9 +12,10 @@
 	import type { DayEmojis } from '../day-emojis';
 	import type { Era, EraDays } from '../eras';
 	import { timelineEraColors } from '../timeline-eras';
-	import { weeklyEraHours } from '../weekly-era-hours';
+	import { weeklyHours } from '../weekly-hours';
+	import type { HourWidget, HourWidgetData } from '../widgets';
 	import DaySquare from './DaySquare.svelte';
-	import WeeklyEraHours from './WeeklyEraHours.svelte';
+	import WeeklyHours from './WeeklyHours.svelte';
 
 	let {
 		firstYear,
@@ -28,6 +29,8 @@
 		emojis,
 		eras,
 		eraDays,
+		widgetData,
+		hourWidgets,
 		markRange,
 		onSelect,
 		onhoverday,
@@ -44,6 +47,8 @@
 		emojis: DayEmojis;
 		eras?: Era[];
 		eraDays: EraDays;
+		widgetData: HourWidgetData;
+		hourWidgets: HourWidget[];
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
 		onhoverday: (key?: DateKey) => void;
@@ -101,9 +106,22 @@
 	});
 	const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 	const eraColors = $derived(eras?.length ? timelineEraColors(eras, eraDays) : undefined);
+	const widgetSleep = $derived(widgetData.sleep);
+	const widgetTime = $derived(widgetData.time);
+	const automatedWidgets = $derived(widgetData.automated);
 	const hours = $derived(
-		mode === 'horizontal' && eras?.some((era) => era.linkedValue === 'hours')
-			? weeklyEraHours(eras, eraDays, days[0].key, days[days.length - 1].key)
+		mode === 'horizontal' &&
+			(hourWidgets.length || eras?.some((era) => era.linkedValue === 'hours'))
+			? weeklyHours(
+					eras ?? [],
+					eraDays,
+					hourWidgets.length
+						? { sleep: widgetSleep, time: widgetTime, automated: automatedWidgets }
+						: undefined,
+					hourWidgets,
+					days[0].key,
+					days[days.length - 1].key
+				)
 			: undefined
 	);
 	const hoveredWeek = $derived(
@@ -224,15 +242,13 @@
 			{/each}
 		</div>
 		{#if hours}
-			<WeeklyEraHours
+			<WeeklyHours
 				data={hours}
 				{today}
 				{hoveredWeekIndex}
 				onweekhover={(week) => (chartWeek = week)}
 			/>
 		{/if}
-		<span class="timeline-edge timeline-edge-start" aria-hidden="true"></span>
-		<span class="timeline-edge timeline-edge-end" aria-hidden="true"></span>
 	</div>
 {:else}
 	<div class="vertical-timeline">

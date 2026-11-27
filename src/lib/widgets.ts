@@ -7,6 +7,7 @@ import type { ScreenApp } from './screen-apps';
 import { isRecord, normalizeDays } from './validation';
 
 import { WIDGET_ICONS, type WidgetIcon } from './widget-icons';
+import type { PaletteId } from './measures';
 
 export type WidgetKindValues = {
 	sleep: Sleep;
@@ -42,7 +43,7 @@ type WidgetContract = {
 		integer?: boolean;
 		initial: Readonly<WidgetKindValues[K]>;
 		sample: Readonly<WidgetKindValues[K]>;
-	};
+	} & (K extends 'sleep' | 'time' ? { chartPalette: PaletteId } : object);
 }[WidgetKind];
 
 export type WidgetField = {
@@ -78,10 +79,16 @@ const counterFields = (integer: boolean): WidgetField[] => [
 	}
 ];
 
-const timeWidget = <K extends keyof typeof WIDGET_ICONS>(id: K, name: string, sample: number) => ({
+const timeWidget = <K extends keyof typeof WIDGET_ICONS>(
+	id: K,
+	name: string,
+	sample: number,
+	chartPalette: PaletteId
+) => ({
 	id,
 	name,
 	sample,
+	chartPalette,
 	kind: 'time' as const,
 	placement: 'time' as const,
 	storage: { section: 'time', key: id } as const,
@@ -164,6 +171,7 @@ export const WIDGETS = [
 		id: 'sleep',
 		name: 'Sleep',
 		kind: 'sleep',
+		chartPalette: 'violet',
 		placement: 'time',
 		storage: { section: 'sleep' },
 		valid: validSleep,
@@ -188,14 +196,14 @@ export const WIDGETS = [
 		sample: { start: 1395, end: 405, duration: 450 } as Sleep
 	},
 	{
-		...timeWidget('phone', 'Phone screen time', 135),
+		...timeWidget('phone', 'Phone screen time', 135, 'blue'),
 		hasData: (value: number | null, { screenApps }: WidgetDataContext) =>
 			hasPositiveValue(value) || !!screenApps?.length
 	},
-	timeWidget('gym', 'Gym time', 70),
-	timeWidget('reading', 'Reading time', 45),
-	timeWidget('movie', 'Movie time', 116),
-	timeWidget('steam', 'Steam game time', 90),
+	timeWidget('gym', 'Gym time', 70, 'rose'),
+	timeWidget('reading', 'Reading time', 45, 'teal'),
+	timeWidget('movie', 'Movie time', 116, 'amber'),
+	timeWidget('steam', 'Steam game time', 90, 'green'),
 	{
 		id: 'note',
 		name: 'Note',
@@ -219,6 +227,11 @@ export type WidgetOfKind<K extends WidgetKind> = Extract<Widget, { kind: K }>;
 export type WidgetIdOfKind<K extends WidgetKind> = WidgetOfKind<K>['id'];
 export type TimeWidget = Extract<Widget, { kind: 'time' }>;
 export type TimeId = TimeWidget['id'];
+export type HourWidget = WidgetOfKind<'sleep' | 'time'>;
+export type HourWidgetId = HourWidget['id'];
+export const HOUR_WIDGETS = WIDGETS.filter(
+	(widget): widget is HourWidget => widget.kind === 'sleep' || widget.kind === 'time'
+);
 export const TIME_WIDGETS = WIDGETS.filter(
 	(widget): widget is TimeWidget => widget.kind === 'time'
 );
@@ -268,6 +281,11 @@ export type WidgetData = Pick<
 	| 'automated'
 	| 'screenApps'
 >;
+type WidgetStorageData<K extends WidgetId> = Pick<
+	WidgetData,
+	Extract<Widget, { id: K }>['storage']['section']
+>;
+export type HourWidgetData = WidgetStorageData<HourWidgetId> & Pick<WidgetData, 'automated'>;
 export const widgetFor = <K extends WidgetId>(id: K) =>
 	WIDGETS.find((widget) => widget.id === id)! as Extract<Widget, { id: K }>;
 export const emptyLayout = (): LayoutState => ({
@@ -297,12 +315,13 @@ export function setWidgetSettings<K extends WidgetId>(
 	return { widgets: { ...layout.widgets, [id]: next } };
 }
 export function manualWidgetValue<K extends WidgetId>(
-	data: WidgetData,
+	data: WidgetStorageData<K>,
 	day: DateKey,
 	id: K
 ): WidgetValues[K] | undefined {
 	const storage = widgetFor(id).storage;
-	const daily = data[storage.section][day];
+	// The definition and the required storage section are both selected by the same ID.
+	const daily = data[storage.section as keyof WidgetStorageData<K>][day];
 	return (
 		'key' in storage
 			? (daily as Record<string, WidgetValues[WidgetId]> | undefined)?.[storage.key]
@@ -310,12 +329,19 @@ export function manualWidgetValue<K extends WidgetId>(
 	) as WidgetValues[K] | undefined;
 }
 export function widgetValue<K extends WidgetId>(
-	data: WidgetData,
+	data: WidgetStorageData<K> & Pick<WidgetData, 'automated'>,
 	day: DateKey,
 	id: K
 ): WidgetValues[K] | undefined {
 	const automated = data.automated[day]?.[id];
 	return automated === undefined ? manualWidgetValue(data, day, id) : automated;
+}
+
+export function hourWidgetMinutes(data: HourWidgetData, day: DateKey, widget: HourWidget): number {
+	if (widget.kind === 'time') return widgetValue(data, day, widget.id) ?? 0;
+	const sleep = widgetValue(data, day, widget.id);
+	const automated = data.automated[day]?.[widget.id] !== undefined;
+	return sleep && widget.hasData(sleep, { automated }) ? (sleep.duration ?? 0) : 0;
 }
 
 export function normalizeAutomatedValues(value: unknown): CalendarData['automated'] {

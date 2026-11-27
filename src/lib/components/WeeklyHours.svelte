@@ -7,8 +7,7 @@
 	import type { GridComponentOption, TooltipComponentOption } from 'echarts/components';
 	import { addDays, asDate, weekdayOffset, type DateKey } from '../calendar';
 	import { formatDuration } from '../duration';
-	import { eraPalette } from '../eras';
-	import type { weeklyEraHours } from '../weekly-era-hours';
+	import type { weeklyHours } from '../weekly-hours';
 
 	type ChartOption = ComposeOption<BarSeriesOption | GridComponentOption | TooltipComponentOption>;
 
@@ -18,7 +17,7 @@
 		hoveredWeekIndex,
 		onweekhover
 	}: {
-		data: ReturnType<typeof weeklyEraHours>;
+		data: ReturnType<typeof weeklyHours>;
 		today: DateKey;
 		hoveredWeekIndex: number;
 		onweekhover: (week?: DateKey) => void;
@@ -91,14 +90,14 @@
 			status.textContent = 'Week in progress';
 			tooltip.append(status);
 		}
-		for (const { era, minutes } of series) {
+		for (const { name, color, minutes } of series) {
 			if (!minutes[index]) continue;
 			const item = document.createElement('div');
 			const swatch = document.createElement('span');
 			swatch.style.cssText =
 				'display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px';
-			swatch.style.background = eraPalette(era).medium;
-			item.append(swatch, `${era.name} · ${formatDuration(minutes[index])}`);
+			swatch.style.background = color;
+			item.append(swatch, `${name} · ${formatDuration(minutes[index])}`);
 			tooltip.append(item);
 		}
 		const total = document.createElement('div');
@@ -121,22 +120,51 @@
 			dashArrayY: [3, 4],
 			rotation: -Math.PI / 4
 		};
-		const series: BarSeriesOption[] = data.series.map(({ era, minutes }) => ({
-			id: era.id,
-			name: era.name,
-			type: 'bar',
-			stack: 'hours',
-			barWidth: cellWidth,
-			emphasis: { disabled: true },
-			itemStyle: { color: eraPalette(era).medium },
-			data: minutes.map((value, index) => {
-				if (!value) return null;
-				const hours = value / 60;
-				return index === currentWeek
-					? { value: hours, itemStyle: { decal: currentWeekStripes } }
-					: hours;
-			})
-		}));
+		const regularHoursDots = {
+			symbol: 'circle',
+			color: `color-mix(in srgb, ${ink} 34%, transparent)`,
+			dashArrayX: [2, 4],
+			dashArrayY: [2, 4]
+		};
+		let currentRegularMinutes = 0;
+		const series: BarSeriesOption[] = data.series.map((source) => {
+			const { id, name, color, minutes } = source;
+			const regular = 'widget' in source;
+			if (regular) currentRegularMinutes += minutes[currentWeek] ?? 0;
+			return {
+				id,
+				name,
+				type: 'bar',
+				stack: 'hours',
+				barWidth: cellWidth,
+				emphasis: { disabled: true },
+				itemStyle: { color, decal: regular ? regularHoursDots : undefined },
+				data: minutes.map((value, index) => {
+					if (!value) return null;
+					const hours = value / 60;
+					return !regular && index === currentWeek
+						? { value: hours, itemStyle: { decal: currentWeekStripes } }
+						: hours;
+				})
+			};
+		});
+		if (currentRegularMinutes) {
+			// ECharts supports one decal per segment, so layer this week's stripes over the dots.
+			series.push({
+				id: 'current-week-regular-stripes',
+				type: 'bar',
+				barWidth: cellWidth,
+				barGap: '-100%',
+				z: 3,
+				silent: true,
+				emphasis: { disabled: true },
+				tooltip: { show: false },
+				itemStyle: { color: 'transparent', decal: currentWeekStripes },
+				data: data.weeks.map((_, index) =>
+					index === currentWeek ? currentRegularMinutes / 60 : null
+				)
+			});
+		}
 		chart.resize({ width, silent: true });
 		chart.setOption<ChartOption>(
 			{
@@ -210,7 +238,7 @@
 	<div
 		class="hours-plot"
 		role="img"
-		aria-label="Weekly hours by era"
+		aria-label="Weekly hours"
 		bind:this={plot}
 		bind:clientWidth={width}
 		onpointermove={hoverChartColumn}

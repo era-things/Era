@@ -168,6 +168,13 @@ h1 {
 	margin: 8px var(--era-grid-margin) 3px;
 	z-index: 5;
 }
+.era-hours-toolbar {
+	--filter-panel-height: min(320px, calc(var(--cell) * 7 + 62px));
+	position: relative;
+	z-index: 5;
+	justify-self: start;
+	margin: 0 var(--era-grid-margin) 8px;
+}
 .era-filter-row {
 	grid-column: 2;
 	min-width: 0;
@@ -372,25 +379,6 @@ h1 {
 	width: max-content;
 	min-width: 100%;
 	padding: 2px 12px 12px;
-}
-.timeline-edge {
-	grid-column: 1 / -1;
-	grid-row: 1 / span 3;
-	position: sticky;
-	z-index: 3;
-	width: clamp(5px, calc(var(--cell) * 0.35), 12px);
-	pointer-events: none;
-}
-.timeline-edge-start {
-	justify-self: start;
-	inset-inline-start: var(--weekday-gutter);
-	margin-inline-start: var(--weekday-gutter);
-	background: linear-gradient(to right, var(--paper), transparent);
-}
-.timeline-edge-end {
-	justify-self: end;
-	inset-inline-end: 0;
-	background: linear-gradient(to left, var(--paper), transparent);
 }
 .horizontal-years {
 	--tick-start: calc((var(--cell) - 1px) / 2);

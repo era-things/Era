@@ -13,9 +13,10 @@
 	import DayEras from '../../lib/components/DayEras.svelte';
 	import EraStack from '../../lib/components/EraStack.svelte';
 	import EraSelector from '../../lib/components/EraSelector.svelte';
+	import VisibilityDropdown from '../../lib/components/VisibilityDropdown.svelte';
 	import WidgetIcon from '../../lib/components/WidgetIcon.svelte';
 	import { datesToMark, setEraMarks, setEraValue, type Era } from '../../lib/eras';
-	import { setWidgetSettings } from '../../lib/widgets';
+	import { HOUR_WIDGETS, setWidgetSettings } from '../../lib/widgets';
 	import LayoutManager from '../../lib/components/LayoutManager.svelte';
 	import RemindersManager from '../../lib/components/RemindersManager.svelte';
 	import SettingsPanel from '../../lib/components/SettingsPanel.svelte';
@@ -27,6 +28,7 @@
 		type Reminder
 	} from '../../lib/reminders';
 	import { removeMeasure, type Measure } from '../../lib/measures';
+	import { regularHourColor } from '../../lib/weekly-hours';
 	import {
 		addDays,
 		asDate,
@@ -117,6 +119,34 @@
 	let sidebar = $state<HTMLElement>();
 	let measuredSidebarWidth = $state(0);
 	const sidebarWidthKey = 'era.sidebar-width';
+	const hourWidgetsKey = 'era.weekly-hours-widgets';
+	let visibleHourWidgetIds = $state(new Set<string>());
+	const hourWidgets = $derived(HOUR_WIDGETS.filter(({ id }) => visibleHourWidgetIds.has(id)));
+	const hourWidgetGroups = [
+		{
+			options: HOUR_WIDGETS.map(({ id, name, chartPalette }) => ({
+				id,
+				name,
+				color: regularHourColor(chartPalette)
+			}))
+		}
+	];
+
+	function setVisibleHourWidgets(ids: Iterable<string>) {
+		visibleHourWidgetIds = new Set(ids);
+		try {
+			localStorage.setItem(hourWidgetsKey, [...visibleHourWidgetIds].join(','));
+		} catch {
+			/* Keep this session's selection when browser storage is unavailable. */
+		}
+	}
+
+	function toggleHourWidget(id: string) {
+		const next = new Set(visibleHourWidgetIds);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		setVisibleHourWidgets(next);
+	}
 
 	function cancelMarkRange() {
 		rangePicking = false;
@@ -360,6 +390,10 @@
 			saved = parseSavedView(localStorage.getItem(VIEW_STORAGE_KEY));
 			const storedWidth = Number(localStorage.getItem(sidebarWidthKey));
 			if (storedWidth >= 280 && storedWidth <= 620) sidebarWidth = storedWidth;
+			const storedHours = localStorage.getItem(hourWidgetsKey)?.split(',') ?? [];
+			visibleHourWidgetIds = new Set(
+				HOUR_WIDGETS.filter(({ id }) => storedHours.includes(id)).map(({ id }) => id)
+			);
 		} catch {
 			/* Use today. */
 		}
@@ -658,6 +692,8 @@
 			emojis={displayedEmojis}
 			eras={visibleEras}
 			eraDays={calendarData.eraDays}
+			widgetData={calendarData}
+			{hourWidgets}
 			{markRange}
 			onSelect={pickGridDay}
 			onhoverday={(day) => (hoveredDay = day)}
@@ -886,6 +922,19 @@
 							</div>
 						{/if}
 						{@render timeline()}
+						<div class="era-hours-toolbar">
+							<VisibilityDropdown
+								label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
+								accessibleLabel="Chart time sources"
+								panelLabel="Visible time sources"
+								groups={hourWidgetGroups}
+								visibleIds={visibleHourWidgetIds}
+								up
+								onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}
+								onclear={() => setVisibleHourWidgets([])}
+								ontoggle={toggleHourWidget}
+							/>
+						</div>
 					</div>
 					<aside
 						class="era-sidebar"

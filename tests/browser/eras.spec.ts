@@ -53,10 +53,11 @@ extendedTimelineTest(
 				[tuesday]: { project: { values: { hours: 60 } }, training: { values: { hours: 60 } } },
 				[wednesday]: { project: { marked: true } },
 				[currentMonday]: { project: { values: { hours: 60 } }, training: { values: { hours: 90 } } }
-			}
+			},
+			time: { [monday]: { gym: 30 }, [currentMonday]: { gym: 60 } }
 		});
 		await page.goto('/eras');
-		const chart = page.getByRole('img', { name: 'Weekly hours by era' });
+		const chart = page.getByRole('img', { name: 'Weekly hours', exact: true });
 		const project = chart.locator('[fill="#91b5d9"]');
 		const training = chart.locator('[fill="#9abb8b"]');
 		await expect(project).toHaveCount(3);
@@ -146,8 +147,88 @@ extendedTimelineTest(
 				);
 			})
 			.toBeLessThan(0.5);
+		const hourSources = page.getByRole('navigation', { name: 'Chart time sources' });
+		await hourSources.getByRole('button', { name: 'Other hours', exact: true }).click();
+		await hourSources.getByRole('button', { name: 'Gym time', exact: true }).click();
+		const gym = chart.locator('[fill^="color-mix("][fill*="#d69aa8"]');
+		await expect(gym).toHaveCount(2);
+		await expect(training).toHaveCount(2);
+		await expect(project).toHaveCount(0);
+		const gymBar = (await gym.first().boundingBox())!;
+		const eraBar = (await training.first().boundingBox())!;
+		expect(gymBar.x).toBeCloseTo(eraBar.x, 0);
+		expect(gymBar.y).toBeCloseTo(eraBar.y + eraBar.height, 0);
+		const dots = chart.locator('pattern:not([patternTransform])');
+		const stripes = chart.locator('pattern[patternTransform*="rotate"]');
+		await expect(dots).toHaveCount(1);
+		await expect(stripes).toHaveCount(1);
+		const dottedBars = chart.locator(`[fill="url(#${await dots.getAttribute('id')})"]`);
+		const stripedBars = chart.locator(`[fill="url(#${await stripes.getAttribute('id')})"]`);
+		await expect(dottedBars).toHaveCount(2);
+		await expect(stripedBars).toHaveCount(2);
+		expect(await dottedBars.last().boundingBox()).toEqual(await gym.last().boundingBox());
+		expect(await stripedBars.last().boundingBox()).toEqual(await gym.last().boundingBox());
 	}
 );
+
+test('regular time sources can populate the weekly chart without eras', async ({
+	page,
+	request
+}) => {
+	const { date: today } = await (await request.get('/api/today')).json();
+	const monday = addDays(today, -weekdayOffset(today) - 7);
+	const tuesday = addDays(monday, 1);
+	const wednesday = addDays(monday, 2);
+	await seedData(request, {
+		...emptyCalendar(),
+		sleep: {
+			[monday]: { start: null, end: null, duration: 470 },
+			[tuesday]: { start: null, end: null, duration: 450 }
+		},
+		time: { [monday]: { gym: 65 }, [wednesday]: { gym: 75 } }
+	});
+	expect(
+		(
+			await request.put(`/api/days/${monday}/widgets/sleep/automated`, {
+				data: { durationMinutes: 480 }
+			})
+		).ok()
+	).toBe(true);
+	await page.goto('/eras');
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	const filter = page.getByRole('navigation', { name: 'Chart time sources' });
+	const trigger = filter.locator('button[aria-expanded]');
+	const panel = filter.getByRole('group', { name: 'Visible time sources' });
+	const chart = page.getByRole('img', { name: 'Weekly hours', exact: true });
+	const sleep = chart.locator('[fill^="color-mix("][fill*="#b49bd1"]');
+	const gym = chart.locator('[fill^="color-mix("][fill*="#d69aa8"]');
+
+	await expect(chart).toHaveCount(0);
+	await trigger.click();
+	await expect(panel.getByRole('button', { name: 'None', pressed: true })).toBeVisible();
+	await panel.getByRole('button', { name: 'Sleep', exact: true }).click();
+	await panel.getByRole('button', { name: 'Gym time', exact: true }).click();
+	await expect(trigger).toHaveText('Other hours (2)');
+	await expect(sleep).toHaveCount(1);
+	await expect(gym).toHaveCount(1);
+	await trigger.press('Escape');
+	const dottedBars = chart.locator('[fill^="url("]');
+	await expect(dottedBars).toHaveCount(2);
+	await dottedBars.last().hover();
+	await expect(page.getByText('Sleep · 8h 00m', { exact: true })).toBeVisible();
+	await expect(page.getByText('Gym time · 2h 20m', { exact: true })).toBeVisible();
+	await expect(page.getByText('Total · 10h 20m', { exact: true })).toBeVisible();
+	await expect(page.locator('#day-' + monday)).not.toHaveAttribute('data-era-state');
+
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	await expect(trigger).toHaveText('Other hours (2)');
+	await expect(gym).toHaveCount(1);
+	await trigger.click();
+	await panel.getByRole('button', { name: 'None', exact: true }).click();
+	await expect(chart).toHaveCount(0);
+	await expect(trigger).toHaveText('Other hours');
+});
 
 test('grid range marking can be undone and desktop sidebar width is remembered', async ({
 	page,
@@ -593,31 +674,20 @@ extendedTimelineTest(
 			return [ruler.left - calendar.left, ruler.right - calendar.right];
 		});
 		expect(headerEdges).toEqual([0, 0]);
-		const edgesWhileScrolling = await month.evaluate((label) => {
+		const weekdayGutterCoversMonth = await month.evaluate((label) => {
 			const scroller = label.closest('#timeline-panel')!;
 			const start = scroller.scrollLeft;
-			const { left, right } = scroller.getBoundingClientRect();
+			const { left } = scroller.getBoundingClientRect();
 			const target = label.getBoundingClientRect();
 			scroller.scrollLeft += target.left + target.width / 2 - left - 18;
 			const { x, y, width, height } = label.getBoundingClientRect();
 			const covered = document
 				.elementFromPoint(x + width / 2, y + height / 2)
 				?.matches('.weekday-labels');
-			const bounds = (selector: string) =>
-				scroller.querySelector(selector)!.getBoundingClientRect();
-			const startFade = bounds('.timeline-edge-start');
-			const endFade = bounds('.timeline-edge-end');
-			const gaps = [
-				startFade.left - bounds('.weekday-labels').right,
-				endFade.right - right,
-				startFade.top - bounds('.horizontal-years').top,
-				endFade.bottom - bounds('.hours-plot').bottom
-			];
 			scroller.scrollLeft = start;
-			return { covered, gaps };
+			return covered;
 		});
-		expect(edgesWhileScrolling.covered).toBe(true);
-		expect(edgesWhileScrolling.gaps).toEqual([0, 0, 0, 0]);
+		expect(weekdayGutterCoversMonth).toBe(true);
 		await page.setViewportSize({ width: 390, height: 800 });
 		const mobileGrid = (await timeline.boundingBox())!;
 		expect((await sidebar.boundingBox())!.y).toBeGreaterThanOrEqual(
