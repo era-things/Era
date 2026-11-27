@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeDayNotes } from '../src/lib/day-notes.ts';
-import { setWidgetSettings, setWidgetValue } from '../src/lib/widgets';
+import { setWidgetSettings } from '../src/lib/widgets';
+import { setWidgetValue } from '../src/lib/widget-data';
 import { openCalendar } from '../src/lib/server/database';
 import { changes, emptyCalendar } from '../src/lib/calendar-records';
 

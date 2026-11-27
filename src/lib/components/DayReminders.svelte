@@ -119,7 +119,7 @@
 		gap: 4px;
 	}
 	.add-button {
-		background: #e9ede6;
+		background: var(--surface-subtle);
 		color: var(--ink);
 		font-size: 20px;
 	}
@@ -168,7 +168,7 @@
 		color: var(--muted);
 	}
 	button:hover {
-		background: #dfe7da;
+		background: var(--hover-soft);
 	}
 	ul {
 		list-style: none;

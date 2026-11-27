@@ -90,3 +90,76 @@
 	onkeydown={navigate}
 	>{#if emoji}<span class="day-emoji" aria-hidden="true">{emoji}</span>{/if}</button
 >
+
+<style>
+	.day {
+		--day-shade: var(--year-light);
+		--day-border-strength: 22%;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		place-items: center;
+		overflow: hidden;
+		width: var(--cell);
+		height: var(--cell);
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: 1px;
+		background: var(--day-shade);
+		position: relative;
+	}
+	.day.dark-year {
+		--day-shade: var(--year-dark);
+	}
+	.day[data-era-state] {
+		--day-shade: var(--era-fill, var(--line));
+	}
+	.day:is([data-era-state], .today) {
+		border-color: color-mix(in srgb, var(--ink) var(--day-border-strength), var(--day-shade));
+	}
+	.day.future {
+		--day-border-strength: 0%;
+		background: color-mix(in srgb, var(--day-shade) 22%, var(--paper));
+	}
+	.day.future:where([data-era-state]) {
+		box-shadow: inset 0.5px 0.5px 1px color-mix(in srgb, var(--ink) 12%, transparent);
+	}
+	.day[data-era-state]:where(:not(.future, .today)) {
+		box-shadow: inset 1px 1px 2px rgb(255 255 255 / 18%);
+	}
+	.day.today {
+		--day-border-strength: 40%;
+	}
+	.day[data-era-state='overlap'] {
+		border-color: transparent;
+		background-image: var(--era-overlap-fill), var(--era-overlap-border);
+		background-origin: border-box;
+		background-clip: padding-box, border-box;
+	}
+	.day.selected {
+		outline: 2px solid var(--ink);
+		outline-offset: 1px;
+		z-index: 1;
+	}
+	.day:focus-visible {
+		outline: 2px solid var(--ink);
+		outline-offset: 1px;
+		z-index: 2;
+	}
+	.day:hover {
+		box-shadow: inset 0 0 0 1px var(--ink);
+	}
+	.day.range-day {
+		box-shadow: inset 0 0 0 2px var(--accent);
+	}
+	.day-emoji {
+		font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+		font-size: calc(var(--cell) * 0.75);
+		line-height: 1;
+		pointer-events: none;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.day {
+			transition: box-shadow 120ms ease-out;
+		}
+	}
+</style>

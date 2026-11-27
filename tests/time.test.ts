@@ -1,7 +1,8 @@
 import { test, expect } from 'bun:test';
 import { normalizeTime } from '../src/lib/time';
 import { validTime } from '../src/lib/duration';
-import { TIME_WIDGETS, attachWidget, isAttached, setWidgetValue } from '../src/lib/widgets';
+import { TIME_WIDGETS } from '../src/lib/widgets';
+import { attachWidget, isAttached, setWidgetValue } from '../src/lib/widget-data';
 import { changes, emptyCalendar } from '../src/lib/calendar-records';
 import { openCalendar } from '../src/lib/server/database';
 

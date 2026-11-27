@@ -132,7 +132,7 @@
 			sans-serif;
 	}
 	.emoji-button:hover {
-		background: #e5eae2;
+		background: var(--hover);
 	}
 	.emoji-button svg {
 		color: var(--muted);
@@ -184,7 +184,7 @@
 		width: 32px;
 	}
 	.emoji-dialog header button:hover:not(:disabled) {
-		background: #e5eae2;
+		background: var(--hover);
 	}
 	.emoji-dialog p {
 		font-size: 12px;
@@ -194,7 +194,7 @@
 		height: min(420px, calc(100dvh - 110px));
 		--background: var(--paper);
 		--border-color: var(--line);
-		--button-hover-background: #e5eae2;
+		--button-hover-background: var(--hover);
 	}
 	@media (max-width: 380px) {
 		.picker-host :global(emoji-picker) {

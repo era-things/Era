@@ -1,7 +1,7 @@
 import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
 import { formatDuration, validTime } from './duration';
 import { PALETTES, paletteFor, type PaletteId } from './measures';
-import { isRecord, normalizeDays } from './validation';
+import { isRecord, isResourceId, normalizeDays } from './validation';
 
 export type Era = {
 	id: string;
@@ -116,9 +116,7 @@ export function normalizeEra(value: unknown): Era | undefined {
 	const { id, name, description, archived, palette, linkedValue, autoMarkedThrough } = value;
 	const color = PALETTES.find(({ id }) => id === palette);
 	if (
-		typeof id !== 'string' ||
-		!/^[a-zA-Z0-9-]{1,80}$/.test(id) ||
-		id in Object.prototype ||
+		!isResourceId(id) ||
 		typeof name !== 'string' ||
 		!name.trim() ||
 		name.trim().length > ERA_NAME_LIMIT ||
@@ -218,6 +216,12 @@ export function setEraValue<K extends EraValueKind>(
 		...(Object.keys(values).length > 0 ? { values } : {})
 	});
 	return next;
+}
+
+export function activeSortedEras(eras: readonly Era[]): Era[] {
+	return eras
+		.filter(({ archived }) => !archived)
+		.sort((a, b) => Number(Boolean(b.autoMarkedThrough)) - Number(Boolean(a.autoMarkedThrough)));
 }
 
 export function datesToMark(from: DateKey, through: DateKey): DateKey[] | undefined {

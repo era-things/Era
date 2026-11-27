@@ -1,16 +1,13 @@
 import { test, expect } from 'bun:test';
+import { WIDGETS, emptyLayout, setWidgetSettings, validWidgetSkin } from '../src/lib/widgets';
 import {
-	WIDGETS,
 	attachWidget,
 	dayWidget,
-	emptyLayout,
 	isAttached,
 	isVisible,
 	setAutomatedWidgetValue,
-	setWidgetSettings,
-	setWidgetValue,
-	validWidgetSkin
-} from '../src/lib/widgets';
+	setWidgetValue
+} from '../src/lib/widget-data';
 import { normalizeLayout } from '../src/lib/layout';
 import { emptyCalendar, changes } from '../src/lib/calendar-records';
 import { openCalendar, validate, Conflict } from '../src/lib/server/database';

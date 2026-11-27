@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { NUTRIENTS, validFoodQuantity, type FoodItem, type Nutrients } from '../nutrition';
+	import { dismissible } from '../ui-actions';
 	import { pop } from '../widget-motion';
 	let {
 		item,
@@ -17,20 +18,11 @@
 		expanded?: string | null;
 	} = $props();
 	let nameInput: HTMLInputElement;
-	let quantityCell: HTMLTableCellElement;
 	let quantityToggle = $state<HTMLButtonElement>();
 	let quantityInput = $state<HTMLInputElement>();
 	let editingQuantity = $state(false);
 	const label = $derived(item.name || 'new item');
 	const decrementRemovesItem = $derived(item.quantity <= 1);
-	$effect(() => {
-		if (expanded !== item.id) return;
-		const dismiss = (event: PointerEvent) => {
-			if (!quantityCell.contains(event.target as Node)) expanded = null;
-		};
-		document.addEventListener('pointerdown', dismiss);
-		return () => document.removeEventListener('pointerdown', dismiss);
-	});
 	onMount(() => {
 		if (autofocus) nameInput.focus();
 	});
@@ -88,10 +80,13 @@
 <tr aria-label={label} transition:pop>
 	<td
 		class="quantity-cell"
-		bind:this={quantityCell}
-		onfocusout={(event) => {
-			if (!quantityCell.contains(event.relatedTarget as Node | null) && expanded === item.id)
+		use:dismissible={{
+			open: expanded === item.id,
+			blur: true,
+			ondismiss: (reason) => {
 				expanded = null;
+				if (reason === 'escape') quantityToggle?.focus();
+			}
 		}}
 	>
 		{#if readonly}
@@ -177,7 +172,7 @@
 		<td
 			><input
 				class:kcal={nutrient.key === 'kcal'}
-				class="nutrient"
+				class="nutrient era-num"
 				style:--nutrient-color={nutrient.color}
 				aria-label={nutrient.label + ' of ' + label}
 				type="number"
@@ -225,12 +220,6 @@
 	.nutrient {
 		font-variant-numeric: tabular-nums;
 		background: color-mix(in srgb, var(--nutrient-color) 15%, transparent);
-		appearance: textfield;
-	}
-	.nutrient::-webkit-inner-spin-button,
-	.nutrient::-webkit-outer-spin-button {
-		appearance: none;
-		margin: 0;
 	}
 	.kcal {
 		background: transparent;

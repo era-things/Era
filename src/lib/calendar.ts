@@ -7,12 +7,24 @@ export interface CalendarDay {
 }
 
 const DAY_MS = 86_400_000;
-const fullDate = new Intl.DateTimeFormat('en-US', {
+
+export const utcDateFormat = (options: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' });
+
+const fullDate = utcDateFormat({
 	weekday: 'long',
 	year: 'numeric',
 	month: 'long',
+	day: 'numeric'
+});
+export const monthYearFormat = utcDateFormat({ month: 'long', year: 'numeric' });
+export const shortMonthFormat = utcDateFormat({ month: 'short' });
+export const monthDayFormat = utcDateFormat({ month: 'short', day: 'numeric' });
+export const weekdayDateFormat = utcDateFormat({
+	weekday: 'short',
+	month: 'short',
 	day: 'numeric',
-	timeZone: 'UTC'
+	year: 'numeric'
 });
 
 export const DEFAULT_ERA_TIME_ZONE = 'Europe/Moscow';
@@ -90,4 +102,32 @@ export function relativeDay(key: DateKey, today: DateKey): string {
 	if (distance === 1) return 'Tomorrow';
 	const count = Math.abs(distance).toLocaleString('en-US');
 	return distance < 0 ? `${count} days ago` : `In ${count} days`;
+}
+
+export function shiftDecadeDate(selected: DateKey, direction: number): DateKey {
+	const nextYear = yearOf(selected) + direction * 10;
+	const prefix = String(nextYear).padStart(4, '0');
+	const candidate = prefix + selected.slice(4);
+	return new Date(candidate + 'T00:00:00Z').toISOString().slice(0, 10) === candidate
+		? candidate
+		: prefix + '-02-28';
+}
+
+export function watchEraToday(timeZone: string, onUpdate: (today: DateKey) => void): () => void {
+	const minuteMs = 60_000;
+	let timer: number | undefined;
+	const refresh = () => {
+		const now = new Date();
+		onUpdate(eraToday(now, timeZone));
+		window.clearTimeout(timer);
+		timer = window.setTimeout(refresh, minuteMs - (now.getTime() % minuteMs));
+	};
+	refresh();
+	window.addEventListener('focus', refresh);
+	document.addEventListener('visibilitychange', refresh);
+	return () => {
+		window.clearTimeout(timer);
+		window.removeEventListener('focus', refresh);
+		document.removeEventListener('visibilitychange', refresh);
+	};
 }

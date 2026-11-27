@@ -1,6 +1,18 @@
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { apiRequests } from '../../src/lib/api-client';
+import type { DateKey } from '../../src/lib/calendar';
 import type { CalendarData } from '../../src/lib/data-export';
+
+export async function fetchToday(request: APIRequestContext): Promise<DateKey> {
+	const response = await request.get('/api/today');
+	expect(response.ok(), `GET /api/today returned ${response.status()}`).toBe(true);
+	return (await response.json()).date;
+}
+
+export async function gotoReady(page: Page, url: string) {
+	await page.goto(url);
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+}
 
 export async function writeData(
 	request: APIRequestContext,

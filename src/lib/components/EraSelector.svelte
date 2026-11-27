@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { eraPalette, type Era } from '../eras';
+	import { activeSortedEras, eraPalette, type Era } from '../eras';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
@@ -21,12 +21,7 @@
 	);
 	const label = $derived(visibleIds.size === eras.length ? 'All' : (selectedEra?.name ?? 'Custom'));
 	const option = (era: Era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright });
-	const current = $derived(
-		eras
-			.filter(({ archived }) => !archived)
-			.sort((a, b) => Number(Boolean(b.autoMarkedThrough)) - Number(Boolean(a.autoMarkedThrough)))
-			.map(option)
-	);
+	const current = $derived(activeSortedEras(eras).map(option));
 	const archived = $derived(eras.filter(({ archived }) => archived).map(option));
 	const groups = $derived([
 		{ options: current },

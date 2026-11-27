@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openCalendar, Conflict } from '../src/lib/server/database';
 import { emptyCalendar, changes } from '../src/lib/calendar-records';
-import { setWidgetValue } from '../src/lib/widgets';
+import { setWidgetValue } from '../src/lib/widget-data';
 import { setEraMarks } from '../src/lib/eras';
 
 test('active eras catch up after reopening and keep manual changes on processed days', () => {

@@ -1,7 +1,8 @@
 import { addDays, daysBetween, weekdayOffset, type DateKey } from './calendar';
 import { eraPalette, type Era, type EraDays } from './eras';
 import { paletteFor, type PaletteId } from './measures';
-import { hourWidgetMinutes, type HourWidget, type HourWidgetData } from './widgets';
+import { type HourWidget, type HourWidgetData } from './widgets';
+import { hourWidgetMinutes } from './widget-data';
 
 export function regularHourColor(palette: PaletteId) {
 	return `color-mix(in srgb, ${paletteFor(palette).medium} 62%, var(--paper))`;

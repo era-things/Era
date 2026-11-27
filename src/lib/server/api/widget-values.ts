@@ -2,9 +2,6 @@ import type { CalendarData } from '../../data-export';
 import {
 	WIDGETS,
 	widgetFor,
-	manualWidgetValue,
-	widgetValue,
-	isVisible,
 	validWidgetValue,
 	type WidgetKind,
 	type WidgetKindValues,
@@ -12,6 +9,7 @@ import {
 	type WidgetId,
 	type WidgetValues
 } from '../../widgets';
+import { manualWidgetValue, widgetValue, isVisible } from '../../widget-data';
 import { widgetBody } from '../../api-values';
 import { validTime } from '../../duration';
 import { validSleep, validSleepMetrics, parseSleepTime, type Sleep } from '../../sleep';
@@ -28,7 +26,9 @@ export function dayWidget(data: CalendarData, date: string, id: WidgetId) {
 	const automated = data.automated[date]?.[id];
 	const value = widgetValue(data, date, id);
 	const automatedBody = automated === undefined ? null : widgetBody(id, automated);
-	const apps = id === 'phone' ? data.screenApps[date] : undefined;
+	const definition = widgetFor(id);
+	const extra = 'automatedExtra' in definition ? definition.automatedExtra : undefined;
+	const extraValue = extra ? data[extra.section][date] : undefined;
 	return {
 		date,
 		id,
@@ -36,7 +36,8 @@ export function dayWidget(data: CalendarData, date: string, id: WidgetId) {
 		visible: isVisible(data, date, id),
 		value: value === undefined ? null : widgetBody(id, value),
 		source: automated !== undefined ? 'automated' : manual !== undefined ? 'manual' : null,
-		automatedValue: apps && automatedBody ? { ...automatedBody, apps } : automatedBody,
+		automatedValue:
+			extra && extraValue && automatedBody ? { ...automatedBody, [extra.field]: extraValue } : automatedBody,
 		manualValue: manual === undefined ? null : widgetBody(id, manual)
 	};
 }

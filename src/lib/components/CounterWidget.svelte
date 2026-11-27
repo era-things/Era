@@ -49,6 +49,7 @@
 	<span class="counter-readout" data-lcd={skin === 'scale' || skin === 'pedometer' || undefined}>
 		<input
 			type="number"
+			class="era-num"
 			aria-label={counter.name + (counter.unit ? ' (' + counter.unit + ')' : '')}
 			min="0"
 			max={Number.MAX_SAFE_INTEGER}
@@ -74,7 +75,7 @@
 		padding: 10px;
 		border: 1px solid var(--line);
 		border-radius: 4px;
-		background: #e9ede6;
+		background: var(--surface-subtle);
 	}
 	.counter-widget:focus-within {
 		border-color: var(--accent);
@@ -177,20 +178,13 @@
 		font: inherit;
 		font-size: 20px;
 		font-variant-numeric: tabular-nums;
-		appearance: textfield;
-		-moz-appearance: textfield;
-	}
-	input::-webkit-inner-spin-button,
-	input::-webkit-outer-spin-button {
-		-webkit-appearance: none;
-		margin: 0;
 	}
 	input:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
 	input:invalid {
-		outline: 2px solid #a02d2d;
+		outline: 2px solid var(--danger);
 	}
 	.lcd input:focus-visible,
 	.lcd input:invalid {
@@ -201,7 +195,7 @@
 		outline-offset: 0;
 	}
 	[data-lcd]:has(input:invalid) {
-		outline: 2px solid #a02d2d;
+		outline: 2px solid var(--danger);
 		outline-offset: 0;
 	}
 	.unit {

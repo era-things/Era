@@ -38,6 +38,7 @@
 						<h2>{group.label}</h2>
 						<button
 							type="button"
+							class="era-btn"
 							aria-label={'New ' + group.label.toLowerCase() + ' reminder'}
 							disabled={creating[group.value]}
 							onclick={() => (creating[group.value] = true)}>+ New</button
@@ -92,17 +93,6 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-bottom: 10px;
-	}
-	button {
-		min-height: 32px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: transparent;
-		padding: 6px 10px;
-		font-size: 12px;
-	}
-	button:hover:not(:disabled) {
-		background: #e5eae2;
 	}
 	.new-reminder {
 		border: 1px solid var(--line);

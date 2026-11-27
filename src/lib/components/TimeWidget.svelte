@@ -1,13 +1,15 @@
 <script lang="ts">
-	import { changeDurationPart, formatDurationPart, validTime } from '../duration';
+	import { validTime } from '../duration';
 	import { screenAppShares, type ScreenApp } from '../screen-apps';
 	import Chevron from './Chevron.svelte';
+	import DurationInputs from './DurationInputs.svelte';
 	import ScreenTimeBreakdown from './ScreenTimeBreakdown.svelte';
 	import WidgetIcon from './WidgetIcon.svelte';
 	import { widgetFor, type TimeId } from '../widgets';
 	import { WIDGET_ICONS } from '../widget-icons';
 	import { eraPalette, type Era } from '../eras';
 	import { pop } from '../widget-motion';
+
 	let {
 		id,
 		era,
@@ -24,66 +26,34 @@
 		| { id: TimeId; era?: never }
 		| { id?: never; era: Pick<Era, 'name' | 'palette'> & { remove: () => void } }
 	) = $props();
+
 	const definition = $derived(id ? widgetFor(id) : undefined);
 	const color = $derived(era ? eraPalette(era) : undefined);
+	const theme = $derived(
+		definition?.theme ?? {
+			ink: 'var(--ink)',
+			muted: 'var(--muted)',
+			accent: color?.bright ?? 'var(--accent)',
+			surface: color?.faint ?? 'var(--paper)'
+		}
+	);
 	const name = $derived(era ? era.name : definition!.name);
-	const hours = $derived(formatDurationPart(value, 'hours'));
-	const minutes = $derived(formatDurationPart(value, 'minutes'));
-	const units = ['hours', 'minutes'] as const;
 	const apps = $derived(screenAppShares(screenApps, value));
 	const top = $derived(apps[0]);
 	const hasBreakdown = $derived(!era && apps.length > 1);
-	function change(event: Event, unit: 'hours' | 'minutes') {
-		const input = event.currentTarget as HTMLInputElement;
-		input.setCustomValidity('');
-		if (!input.validity.valid) {
-			input.reportValidity();
-			return;
-		}
-		const next = changeDurationPart(value, unit, input.value === '' ? null : input.valueAsNumber);
-		if (next !== null && !validTime(next)) {
-			input.setCustomValidity('Enter a duration of at most 24 hours.');
-			input.reportValidity();
-			return;
-		}
-		const accepted = onchange(next) !== false;
-		const current = accepted ? next : value;
-		input.value = formatDurationPart(current, unit);
-	}
 </script>
 
 {#snippet row(editable: boolean)}
 	<WidgetIcon icon={definition?.icon ?? WIDGET_ICONS.clock} />
-	<span class="time-duration" role="group" aria-label={name + ' duration'}>
-		{#each units as unit}
-			{#if editable}
-				<label
-					><input
-						class:hours={unit === 'hours'}
-						type="number"
-						aria-label={name + ' ' + unit}
-						min="0"
-						max={unit === 'hours' ? 24 : 59}
-						step="1"
-						inputmode="numeric"
-						{readonly}
-						placeholder="—"
-						value={unit === 'hours' ? hours : minutes}
-						oninput={(event) => event.currentTarget.setCustomValidity('')}
-						onfocus={(event) => event.currentTarget.select()}
-						onchange={(event) => change(event, unit)}
-						onkeydown={(event) => {
-							if (event.key === 'Enter') event.currentTarget.blur();
-						}}
-					/><span>{unit === 'hours' ? 'h' : 'm'}</span></label
-				>
-			{:else}
-				<span class="duration-part">
-					{(unit === 'hours' ? hours : minutes) || '—'}<small>{unit === 'hours' ? 'h' : 'm'}</small>
-				</span>
-			{/if}
-		{/each}
-	</span>
+	<DurationInputs
+		labelPrefix={name}
+		{value}
+		{readonly}
+		{editable}
+		validateDuration={(next) =>
+			next !== null && !validTime(next) ? 'Enter a duration of at most 24 hours.' : undefined}
+		{onchange}
+	/>
 	{#if era}
 		<span class="era-name" title={name}>{name}</span>
 		<button
@@ -108,8 +78,14 @@
 	class={id ?? 'era-time'}
 	aria-label={era ? name + ' timer' : name}
 	title={name}
-	style:--era-fill={color?.faint}
-	style:--era-color={color?.bright}
+	style:--time-ink={theme.ink}
+	style:--time-muted={theme.muted}
+	style:--time-accent={theme.accent}
+	style:--time-surface={theme.surface}
+	style:--duration-ink="var(--time-ink)"
+	style:--duration-muted="var(--time-muted)"
+	style:--duration-accent="var(--time-accent)"
+	style:--duration-invalid="#db6868"
 >
 	{#if hasBreakdown}
 		<details class="widget-drawer" out:pop>
@@ -146,78 +122,11 @@
 		flex: 0 0 16px;
 		color: var(--time-accent);
 	}
-	.time-duration {
-		display: flex;
-		align-items: baseline;
-		gap: 3px;
-		height: 20px;
-	}
-	label,
-	.duration-part {
-		display: flex;
-		align-items: baseline;
-		gap: 1px;
-	}
-	label span,
-	.duration-part small {
-		font-size: 10px;
-		color: var(--time-muted);
-	}
-	input {
-		width: 2ch;
-		min-width: 0;
-		height: 20px;
-		padding: 0;
-		border: 0;
-		border-radius: 2px;
-		color: var(--time-ink);
-		background: transparent;
-		font: inherit;
-		font-size: 16px;
-		line-height: 20px;
-		font-variant-numeric: tabular-nums;
-		text-align: left;
-		appearance: textfield;
-		-moz-appearance: textfield;
-	}
-	input.hours {
-		field-sizing: content;
-		width: auto;
-		min-width: 1ch;
-		max-width: 2ch;
-	}
-	input::-webkit-inner-spin-button,
-	input::-webkit-outer-spin-button {
-		-webkit-appearance: none;
-		margin: 0;
-	}
-	input:focus-visible {
-		outline: 2px solid var(--time-accent);
-		outline-offset: 0;
-	}
-	input:invalid {
-		outline: 2px solid #db6868;
-	}
-	input::placeholder {
-		color: var(--time-muted);
-		opacity: 1;
-	}
 	.time-widget:focus-within {
 		border-color: var(--time-accent);
 	}
-	summary {
-		list-style: none;
-		cursor: pointer;
-	}
-	summary::-webkit-details-marker {
-		display: none;
-	}
 	summary:hover {
 		background: color-mix(in srgb, var(--time-surface) 88%, var(--time-accent));
-	}
-	details[open] > summary {
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
 	}
 	.app-summary {
 		display: inline-flex;
@@ -255,47 +164,11 @@
 		background: var(--line);
 		color: var(--ink);
 	}
-	.era-time {
-		--time-ink: var(--ink);
-		--time-muted: var(--muted);
-		--time-accent: var(--era-color);
-		--time-surface: var(--era-fill);
-	}
 	.drawer-chevron {
 		display: inline-flex;
 		flex: 0 0 12px;
 	}
 	details[open] .drawer-chevron {
 		transform: rotate(180deg);
-	}
-	.phone {
-		--time-ink: #edeaf5;
-		--time-muted: #beb7d2;
-		--time-accent: #b7abd6;
-		--time-surface: #393449;
-	}
-	.gym {
-		--time-ink: #e5efe9;
-		--time-muted: #b4cabe;
-		--time-accent: #a7c9ad;
-		--time-surface: #334c45;
-	}
-	.reading {
-		--time-ink: #3f4c3f;
-		--time-muted: #5f715d;
-		--time-accent: #506c4f;
-		--time-surface: #e5eadc;
-	}
-	.movie {
-		--time-ink: #f2e8e9;
-		--time-muted: #d2bfc7;
-		--time-accent: #e0b6c4;
-		--time-surface: #513d49;
-	}
-	.steam {
-		--time-ink: #ebf4fa;
-		--time-muted: #a9c8dc;
-		--time-accent: #b0d7ed;
-		--time-surface: #233e52;
 	}
 </style>

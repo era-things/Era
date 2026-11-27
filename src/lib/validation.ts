@@ -1,5 +1,8 @@
 import { isDateKey, type DateKey } from './calendar';
 
+export const isResourceId = (value: unknown): value is string =>
+	typeof value === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(value) && !(value in Object.prototype);
+
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 export function normalizeDays<T>(

@@ -3,7 +3,7 @@
 	import type { DateKey } from '../calendar';
 	import type { DayEmojis } from '../day-emojis';
 	import type { DayNotes } from '../day-notes';
-	import type { Era, EraDay, EraDays } from '../eras';
+	import { activeSortedEras, type Era, type EraDay, type EraDays } from '../eras';
 	import EraCard from './EraCard.svelte';
 	import EraEditor from './EraEditor.svelte';
 
@@ -30,11 +30,7 @@
 	} = $props();
 	let creating = $state(false);
 	let archivedOpen = $state(false);
-	const orderedEras = $derived(
-		eras
-			.filter(({ archived }) => !archived)
-			.sort((a, b) => Number(Boolean(b.autoMarkedThrough)) - Number(Boolean(a.autoMarkedThrough)))
-	);
+	const orderedEras = $derived(activeSortedEras(eras));
 	const archivedEras = $derived(eras.filter(({ archived }) => archived));
 	const histories = $derived.by(() => {
 		const entries = new Map(eras.map(({ id }) => [id, [] as [DateKey, EraDay][]]));
@@ -67,7 +63,7 @@
 {/snippet}
 
 <div class="era-stack">
-	<button class="new-era" type="button" disabled={creating} onclick={() => (creating = true)}
+	<button class="era-btn new-era" type="button" disabled={creating} onclick={() => (creating = true)}
 		>+ New era</button
 	>
 	{#if creating}
@@ -112,15 +108,6 @@
 	}
 	.new-era {
 		justify-self: end;
-		min-height: 32px;
-		padding: 6px 10px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: transparent;
-		font-size: 12px;
-	}
-	.new-era:hover:not(:disabled) {
-		background: #e5eae2;
 	}
 	h2 {
 		margin: 0;

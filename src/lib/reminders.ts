@@ -1,5 +1,6 @@
 import { asDate, daysBetween, isDateKey, type DateKey } from './calendar.ts';
 import { createResourceId } from './resource-id.ts';
+import { isRecord, isResourceId } from './validation';
 
 export const PERIODIC_PERIODS = [
 	{ value: 'weekly', label: 'Weekly' },
@@ -78,15 +79,18 @@ export function normalizeReminders(saved: unknown): Reminder[] {
 	if (!Array.isArray(saved)) return [];
 	const reminders: Reminder[] = [];
 	for (const item of saved) {
+		if (!isRecord(item)) continue;
+		const period =
+			item.period === 'once'
+				? 'once'
+				: PERIODIC_PERIODS.find((p) => p.value === item.period)?.value;
 		if (
-			!item ||
-			typeof item.id !== 'string' ||
-			!/^[a-zA-Z0-9-]{1,80}$/.test(item.id) ||
+			!isResourceId(item.id) ||
 			reminders.some((r) => r.id === item.id) ||
 			typeof item.text !== 'string' ||
 			!item.text.trim() ||
 			item.text.trim().length > 500 ||
-			!(item.period === 'once' || PERIODIC_PERIODS.some((p) => p.value === item.period)) ||
+			!period ||
 			!isDateKey(item.start) ||
 			typeof item.overrideEmoji !== 'boolean' ||
 			!isReminderLeadDays(item.leadDays) ||
@@ -96,7 +100,7 @@ export function normalizeReminders(saved: unknown): Reminder[] {
 		reminders.push({
 			id: item.id,
 			text: item.text.trim(),
-			period: item.period,
+			period,
 			start: item.start,
 			overrideEmoji: item.overrideEmoji,
 			leadDays: item.leadDays,

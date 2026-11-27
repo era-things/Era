@@ -2,7 +2,8 @@ import type { CalendarData } from './data-export';
 import { ERA_FIELDS, ERA_VALUE_KINDS } from './eras';
 import { widgetBody } from './api-values';
 import { FOOD_ITEM_FIELDS, type FoodItem } from './nutrition';
-import { WIDGETS, manualWidgetValue } from './widgets';
+import { WIDGETS } from './widgets';
+import { manualWidgetValue } from './widget-data';
 
 export type ApiRequest = {
 	url: string;
@@ -16,25 +17,48 @@ const widgetSections = [
 	'automated'
 ] as const;
 
+function patchObject<K extends string>(
+	fields: readonly K[],
+	read: (field: K) => unknown,
+	changed: (field: K) => boolean
+) {
+	const entries = fields.filter(changed).map((field) => [field, read(field)]);
+	return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function diffById<T extends { id: string }>(
+	before: readonly T[],
+	after: readonly T[],
+	onSave: (item: T, previous: T | undefined) => void,
+	onDelete?: (item: T) => void
+): T[] {
+	const previous = new Map(before.map((item) => [item.id, item]));
+	const nextIds = new Set(after.map((item) => item.id));
+	for (const item of after) onSave(item, previous.get(item.id));
+	const removed = before.filter((item) => !nextIds.has(item.id));
+	if (onDelete) for (const item of removed) onDelete(item);
+	return removed;
+}
+
 function nutritionItemRequests(url: string, before: FoodItem[], after: FoodItem[]): ApiRequest[] {
 	const requests: ApiRequest[] = [];
-	const previous = new Map(before.map((item) => [item.id, item]));
-	for (const item of after) {
-		const itemUrl = `${url}/items/${item.id}`;
-		const old = previous.get(item.id);
-		if (!old) requests.push({ url: itemUrl, method: 'PUT', body: item });
-		else {
-			const fields = FOOD_ITEM_FIELDS.filter((field) => old[field] !== item[field]);
-			if (fields.length)
-				requests.push({
-					url: itemUrl,
-					method: 'PATCH',
-					body: Object.fromEntries(fields.map((field) => [field, item[field]]))
-				});
-			previous.delete(item.id);
-		}
-	}
-	for (const id of previous.keys()) requests.push({ url: `${url}/items/${id}`, method: 'DELETE' });
+	diffById(
+		before,
+		after,
+		(item, old) => {
+			const itemUrl = `${url}/items/${item.id}`;
+			if (!old) requests.push({ url: itemUrl, method: 'PUT', body: item });
+			else {
+				const body = patchObject(
+					FOOD_ITEM_FIELDS,
+					(field) => item[field],
+					(field) => old[field] !== item[field]
+				);
+				if (body) requests.push({ url: itemUrl, method: 'PATCH', body });
+			}
+		},
+		({ id }) => requests.push({ url: `${url}/items/${id}`, method: 'DELETE' })
+	);
 	return requests;
 }
 
@@ -45,23 +69,25 @@ export function apiRequests(before: CalendarData, after: CalendarData): ApiReque
 		requests.push({ url, method, body });
 	if (before.timelineColor !== after.timelineColor)
 		add('/api/settings/timeline-color', 'PUT', { color: after.timelineColor });
-	const previousEras = new Map(before.eras.map((era) => [era.id, era]));
 	const nextEraIds = new Set(after.eras.map(({ id }) => id));
-	for (const { id, autoMarkedThrough, ...fields } of after.eras) {
-		const era = previousEras.get(id);
-		const active = autoMarkedThrough !== undefined;
-		if (!era) add(`/api/eras/${id}`, 'PUT', { ...fields, active });
-		else {
-			const patch = Object.fromEntries(
-				ERA_FIELDS.filter((field) => era[field] !== fields[field]).map((field) => [
-					field,
-					fields[field] ?? null
-				])
-			);
-			if (active !== (era.autoMarkedThrough !== undefined)) patch.active = active;
-			if (Object.keys(patch).length) add(`/api/eras/${id}`, 'PATCH', patch);
+	const removedEras = diffById(
+		before.eras,
+		after.eras,
+		({ id, autoMarkedThrough, ...fields }, era) => {
+			const active = autoMarkedThrough !== undefined;
+			if (!era) add(`/api/eras/${id}`, 'PUT', { ...fields, active });
+			else {
+				const patch =
+					patchObject(
+						ERA_FIELDS,
+						(field) => fields[field] ?? null,
+						(field) => era[field] !== fields[field]
+					) ?? {};
+				if (active !== (era.autoMarkedThrough !== undefined)) patch.active = active;
+				if (Object.keys(patch).length) add(`/api/eras/${id}`, 'PATCH', patch);
+			}
 		}
-	}
+	);
 	const marks = new Map<string, { mark: string[]; unmark: string[] }>();
 	for (const date of keys(before.eraDays, after.eraDays)) {
 		const old = before.eraDays[date] ?? {};
@@ -83,21 +109,27 @@ export function apiRequests(before: CalendarData, after: CalendarData): ApiReque
 		}
 	}
 	for (const [id, edits] of marks) add(`/api/eras/${id}/days`, 'PATCH', edits);
-	for (const id of previousEras.keys()) if (!nextEraIds.has(id)) add(`/api/eras/${id}`, 'DELETE');
+	for (const { id } of removedEras) add(`/api/eras/${id}`, 'DELETE');
 	for (const { id } of WIDGETS) {
-		const patch = Object.fromEntries(
-			(['visibility', 'skin'] as const)
-				.filter((field) => before.layout.widgets[id][field] !== after.layout.widgets[id][field])
-				.map((field) => [field, after.layout.widgets[id][field]])
+		const patch = patchObject(
+			['visibility', 'skin'],
+			(field) => after.layout.widgets[id][field],
+			(field) => before.layout.widgets[id][field] !== after.layout.widgets[id][field]
 		);
-		if (Object.keys(patch).length) add(`/api/widgets/${id}`, 'PATCH', patch);
+		if (patch) add(`/api/widgets/${id}`, 'PATCH', patch);
 	}
-	for (const measure of after.measures.definitions) {
-		const previous = before.measures.definitions.find((item) => item.id === measure.id);
-		if (!previous) add('/api/measures', 'POST', measure);
-		else if (!equal(previous, measure))
-			add(`/api/measures/${measure.id}`, 'PATCH', { name: measure.name, palette: measure.palette });
-	}
+	const removedMeasures = diffById(
+		before.measures.definitions,
+		after.measures.definitions,
+		(measure, previous) => {
+			if (!previous) add('/api/measures', 'POST', measure);
+			else if (!equal(previous, measure))
+				add(`/api/measures/${measure.id}`, 'PATCH', {
+					name: measure.name,
+					palette: measure.palette
+				});
+		}
+	);
 	const days = new Set<string>();
 	for (const data of [before, after])
 		for (const section of widgetSections)
@@ -127,12 +159,12 @@ export function apiRequests(before: CalendarData, after: CalendarData): ApiReque
 	for (const day of keys(before.emojis, after.emojis))
 		if (before.emojis[day] !== after.emojis[day])
 			add(`/api/days/${day}/emoji`, 'PUT', { emoji: after.emojis[day] ?? null });
+	const nextMeasureIds = new Set(after.measures.definitions.map(({ id }) => id));
 	for (const day of keys(before.measures.days, after.measures.days)) {
 		const old = before.measures.days[day] ?? {},
 			next = after.measures.days[day] ?? {};
 		for (const id of keys(old, next)) {
-			if (!after.measures.definitions.some((item) => item.id === id) || equal(old[id], next[id]))
-				continue;
+			if (!nextMeasureIds.has(id) || equal(old[id], next[id])) continue;
 			add(
 				`/api/days/${day}/measures/${id}`,
 				next[id] === undefined ? 'DELETE' : 'PUT',
@@ -140,20 +172,14 @@ export function apiRequests(before: CalendarData, after: CalendarData): ApiReque
 			);
 		}
 	}
-	for (const reminder of after.reminders) {
-		if (
-			!equal(
-				before.reminders.find((item) => item.id === reminder.id),
-				reminder
-			)
-		)
-			add(`/api/reminders/${reminder.id}`, 'PUT', reminder);
-	}
-	for (const reminder of before.reminders)
-		if (!after.reminders.some((item) => item.id === reminder.id))
-			add(`/api/reminders/${reminder.id}`, 'DELETE');
-	for (const measure of before.measures.definitions)
-		if (!after.measures.definitions.some((item) => item.id === measure.id))
-			add(`/api/measures/${measure.id}`, 'DELETE');
+	diffById(
+		before.reminders,
+		after.reminders,
+		(reminder, previous) => {
+			if (!equal(previous, reminder)) add(`/api/reminders/${reminder.id}`, 'PUT', reminder);
+		},
+		({ id }) => add(`/api/reminders/${id}`, 'DELETE')
+	);
+	for (const { id } of removedMeasures) add(`/api/measures/${id}`, 'DELETE');
 	return requests;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dismissible } from '../ui-actions';
 	import Chevron from './Chevron.svelte';
 
 	type Option = { id: string; name: string; color: string };
@@ -59,26 +60,22 @@
 		}}
 	>
 		<span class="check" aria-hidden="true">✓</span>
-		<span class="swatch" aria-hidden="true"></span>
+		<span class="era-swatch swatch" aria-hidden="true"></span>
 		<span>{name}</span>
 	</button>
 {/snippet}
 
-<svelte:window
-	onkeydown={(event) => {
-		if (open && event.key === 'Escape') {
+<nav
+	aria-label={accessibleLabel}
+	use:dismissible={{
+		open,
+		targets: () => [trigger, panel],
+		ondismiss: (reason) => {
 			open = false;
-			trigger.focus();
+			if (reason === 'escape') trigger.focus();
 		}
 	}}
-	onclickcapture={(event) => {
-		const target = event.target;
-		if (open && target instanceof Node && !trigger.contains(target) && !panel?.contains(target))
-			open = false;
-	}}
-/>
-
-<nav aria-label={accessibleLabel}>
+>
 	<button
 		class="trigger"
 		type="button"
@@ -150,7 +147,7 @@
 	}
 	button:hover,
 	button[aria-expanded='true'] {
-		background: #e5eae2;
+		background: var(--hover);
 	}
 	button:focus-visible {
 		outline: 2px solid var(--accent);
@@ -197,9 +194,6 @@
 		visibility: visible;
 	}
 	.swatch {
-		flex: 0 0 8px;
-		height: 8px;
-		border-radius: 50%;
 		background: var(--option-color);
 	}
 	.group-label {

@@ -70,6 +70,7 @@ test('full-row sleep edits, pinning and records survive reload', async ({ page }
 	await expect(end).toHaveValue('07:00');
 	await expect(hours).toHaveValue('7');
 	await expect(minutes).toHaveValue('45');
+	await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 	const startBox = (await start.boundingBox())!;
 	const endBox = (await end.boundingBox())!;
 	const durationBox = (await widget.getByRole('group', { name: 'Sleep duration' }).boundingBox())!;

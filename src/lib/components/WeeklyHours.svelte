@@ -5,7 +5,7 @@
 	import type { ComposeOption, EChartsType } from 'echarts/core';
 	import type { BarSeriesOption } from 'echarts/charts';
 	import type { GridComponentOption, TooltipComponentOption } from 'echarts/components';
-	import { addDays, asDate, weekdayOffset, type DateKey } from '../calendar';
+	import { addDays, asDate, monthDayFormat, weekdayOffset, type DateKey } from '../calendar';
 	import { formatDuration } from '../duration';
 	import type { weeklyHours } from '../weekly-hours';
 
@@ -31,11 +31,6 @@
 	const interval = $derived(Math.max(1, Math.ceil(Math.max(...data.totals) / 180)));
 	const ticks = $derived([3 * interval, 2 * interval, interval, 0]);
 	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
-	const dateFormat = new Intl.DateTimeFormat('en-US', {
-		month: 'short',
-		day: 'numeric',
-		timeZone: 'UTC'
-	});
 
 	onMount(() => {
 		let mounted = true;
@@ -82,7 +77,7 @@
 		const tooltip = document.createElement('div');
 		tooltip.style.cssText = 'max-width:min(260px,70vw);white-space:normal;overflow-wrap:anywhere';
 		const heading = document.createElement('strong');
-		heading.textContent = dateFormat.formatRange(asDate(monday), asDate(addDays(monday, 6)));
+		heading.textContent = monthDayFormat.formatRange(asDate(monday), asDate(addDays(monday, 6)));
 		tooltip.append(heading);
 		if (monday === currentMonday) {
 			const status = document.createElement('div');

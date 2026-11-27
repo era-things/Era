@@ -1,7 +1,7 @@
 import {
 	reply,
 	noContent,
-	fail,
+	findOr404,
 	invalid,
 	object,
 	resourceId,
@@ -9,15 +9,15 @@ import {
 	type ApiRoute
 } from './shared';
 import { isDeepStrictEqual } from 'node:util';
+import { upsertById } from '../../records';
 import { normalizeReminders, type Reminder } from '../../reminders';
 function listReminders({ store }: ApiContext) {
 	return reply({ reminders: store.read().reminders });
 }
 function getReminder({ store, params }: ApiContext) {
-	const id = resourceId(params.id);
-	const item = store.read().reminders.find((item) => item.id === id);
-	if (!item) fail(404, 'reminder_not_found', 'Unknown reminder.', 'id');
-	return reply(item);
+	return reply(
+		findOr404(store.read().reminders, resourceId(params.id), 'reminder_not_found', 'Unknown reminder.')
+	);
 }
 function putReminder({ store, body, params }: ApiContext) {
 	const id = resourceId(params.id);
@@ -36,9 +36,7 @@ function putReminder({ store, body, params }: ApiContext) {
 		invalid('Invalid reminder fields.', 'body');
 	store.update((data) => ({
 		...data,
-		reminders: data.reminders.some((item) => item.id === id)
-			? data.reminders.map((item) => (item.id === id ? (reminder as Reminder) : item))
-			: [...data.reminders, reminder as Reminder]
+		reminders: upsertById(data.reminders, reminder as Reminder)
 	}));
 	return reply(reminder);
 }

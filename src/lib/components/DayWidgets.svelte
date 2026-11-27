@@ -1,24 +1,19 @@
 <script lang="ts">
 	import type { DateKey } from '../calendar';
 	import type { CalendarData } from '../data-export';
-	import {
-		WIDGETS,
-		attachWidget,
-		canAttachWidget,
-		dayWidget,
-		isVisible,
-		setWidgetValue,
-		type WidgetId,
-		type WidgetData
-	} from '../widgets';
-	import { nutritionTotals, previousNutritionItems } from '../nutrition';
+	import { buildEraDayEntries } from '../era-day-entries';
+	import { type Era, type EraDay, type EraValueKind, type EraValues } from '../eras';
 	import { paletteFor, setDayMeasure, type MeasureValue } from '../measures';
+	import { nutritionTotals, previousNutritionItems } from '../nutrition';
 	import { highlightRemote, pop, reflow } from '../widget-motion';
+	import { WIDGETS, type WidgetData, type WidgetId } from '../widgets';
+	import { attachWidget, canAttachWidget, dayWidget, isVisible, setWidgetValue } from '../widget-data';
 	import BuiltInWidget from './BuiltInWidget.svelte';
 	import DayMeasures, { type DayMeasure } from './DayMeasures.svelte';
 	import GitHubActivityWidget from './GitHubActivityWidget.svelte';
 	import TimeWidget from './TimeWidget.svelte';
-	import { eraPalette, type Era, type EraDay, type EraValueKind, type EraValues } from '../eras';
+	import WidgetChooser from './WidgetChooser.svelte';
+
 	let {
 		data,
 		day,
@@ -42,30 +37,40 @@
 			value: EraValues[K] | null
 		) => boolean;
 	} = $props();
-	let choosing = $state(false);
+
 	let draftTimers = $state<string[]>([]);
 	let draftNumbers = $state<string[]>([]);
-	const eraTimers = $derived(
-		eras.filter(
-			({ id, linkedValue }) =>
-				linkedValue === 'hours' &&
-				(eraEntries[id]?.values?.hours !== undefined || draftTimers.includes(id))
-		)
+
+	const eraDay = $derived(
+		buildEraDayEntries({
+			eras,
+			eraEntries,
+			draftTimers,
+			draftNumbers,
+			onEraValue,
+			onAddTimerDraft: (id) => (draftTimers = [...draftTimers, id]),
+			onAddNumberDraft: (id) => (draftNumbers = [...draftNumbers, id]),
+			onClearNumberDraft: (id) => (draftNumbers = draftNumbers.filter((draft) => draft !== id))
+		})
 	);
+
 	function changeEraTime(id: string, minutes: number | null) {
 		const accepted = onEraValue(id, 'hours', minutes);
 		if (accepted && draftTimers.includes(id))
 			draftTimers = draftTimers.filter((item) => item !== id);
 		return accepted;
 	}
+
 	function focusDraft(node: HTMLElement, draft: boolean) {
 		if (draft) node.querySelector('input')?.focus();
 	}
+
 	const visible = $derived(WIDGETS.filter(({ id }) => isVisible(data, day, id)));
 	const timeWidgets = $derived(visible.filter(({ placement }) => placement === 'time'));
 	const mainWidgets = $derived(visible.filter(({ placement }) => placement === 'main'));
 	const footerWidgets = $derived(visible.filter(({ placement }) => placement === 'footer'));
 	const gitHubActivity = $derived(data.githubActivity[day]);
+
 	function highlightValue(id: WidgetId) {
 		const widget = dayWidget(data, day, id);
 		switch (widget.kind) {
@@ -80,6 +85,7 @@
 				return undefined;
 		}
 	}
+
 	const history = $derived.by(() => {
 		const nutrition = { ...data.nutrition };
 		for (const [date, values] of Object.entries(data.automated)) {
@@ -87,6 +93,7 @@
 		}
 		return previousNutritionItems(nutrition, day);
 	});
+
 	const measureValues = $derived(data.measures.days[day] ?? {});
 	const attached = $derived<DayMeasure[]>(
 		data.measures.definitions
@@ -99,45 +106,11 @@
 				onremove: () => changeMeasure(measure.id)
 			}))
 	);
+
 	function changeMeasure(id: string, value?: MeasureValue) {
 		onchange({ ...data, measures: setDayMeasure(data.measures, day, id, value) });
 	}
-	const eraMeasures = $derived.by(() => {
-		const cards: DayMeasure[] = [];
-		const choices: { id: string; name: string; color: string; add: () => void }[] = [];
-		for (const { id, linkedValue: kind, name, archived, palette } of eras) {
-			if (kind !== 'boolean' && kind !== 'number') continue;
-			const cardId = 'era-' + kind + '-' + id;
-			const color = eraPalette({ palette });
-			const value = eraEntries[id]?.values?.[kind];
-			if (value !== undefined || (kind === 'number' && draftNumbers.includes(id))) {
-				const change = (next: MeasureValue) => {
-					if (onEraValue(id, kind, next) && kind === 'number' && draftNumbers.includes(id))
-						draftNumbers = draftNumbers.filter((draft) => draft !== id);
-				};
-				cards.push({
-					id: cardId,
-					name,
-					type: kind,
-					palette: color.id,
-					value: value ?? null,
-					onchange: change,
-					onremove: () => change(null)
-				});
-			} else if (!archived) {
-				choices.push({
-					id: cardId,
-					name,
-					color: color.bright,
-					add: () => {
-						if (kind === 'number') draftNumbers = [...draftNumbers, id];
-						else onEraValue(id, 'boolean', false);
-					}
-				});
-			}
-		}
-		return { cards, choices };
-	});
+
 	const choices = $derived([
 		...WIDGETS.filter(({ id }) => canAttachWidget(data, day, id)).map(({ id, name }) => ({
 			id: 'widget-' + id,
@@ -145,15 +118,8 @@
 			color: '',
 			add: () => onchange(attachWidget(data, day, id))
 		})),
-		...eras
-			.filter((era) => era.linkedValue === 'hours' && !era.archived && !eraTimers.includes(era))
-			.map((era) => ({
-				id: 'era-timer-' + era.id,
-				name: era.name + ' timer',
-				color: eraPalette(era).bright,
-				add: () => (draftTimers = [...draftTimers, era.id])
-			})),
-		...eraMeasures.choices,
+		...eraDay.timerChoices,
+		...eraDay.measureChoices,
 		...data.measures.definitions
 			.filter(({ id }) => !Object.hasOwn(measureValues, id))
 			.map((measure) => ({
@@ -196,7 +162,7 @@
 					{@render widget(definition.id)}
 				</div>
 			{/each}
-			{#each eraTimers as era (era.id)}
+			{#each eraDay.timers as era (era.id)}
 				<div
 					class="time-widget-row"
 					use:focusDraft={draftTimers.includes(era.id)}
@@ -226,31 +192,11 @@
 			</div>
 		{/if}
 	</div>
-	<DayMeasures measures={[...attached, ...eraMeasures.cards]} {remoteRevision} />
+	<DayMeasures measures={[...attached, ...eraDay.measureCards]} {remoteRevision} />
 	{#each footerWidgets as definition (definition.id)}
 		<div transition:pop>{@render widget(definition.id)}</div>
 	{/each}
-	{#if choosing}<div class="widget-chooser">
-			{#each choices as choice (choice.id)}<button
-					type="button"
-					onclick={() => {
-						choice.add();
-						choosing = false;
-					}}
-				>
-					{#if choice.color}<span class="swatch" style:background={choice.color}
-						></span>{/if}{choice.name}
-				</button>{/each}
-			{#if !choices.length}<p>All widgets added.</p>{/if}
-			<button type="button" class="manage-button" onclick={onmanage}>Layout settings</button>
-		</div>{/if}
-	<button
-		class="add-button"
-		type="button"
-		aria-label="Add widget"
-		aria-expanded={choosing}
-		onclick={() => (choosing = !choosing)}>+</button
-	>
+	<WidgetChooser {choices} {onmanage} />
 </section>
 
 <style>
@@ -289,51 +235,5 @@
 	.time-widget-row :global(.sleep-widget),
 	.time-widget-row :global(.time-widget) {
 		border-radius: 0;
-	}
-	button {
-		border: 0;
-		background: transparent;
-		border-radius: 3px;
-	}
-	button:hover {
-		background: #dfe7da;
-	}
-	.add-button {
-		width: 100%;
-		height: 28px;
-		border-radius: 3px 3px 10px 10px;
-		font-size: 20px;
-		font-weight: 700;
-		color: color-mix(in srgb, var(--muted) 55%, transparent);
-		background: #e9ede6;
-	}
-	.widget-chooser {
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		padding: 4px;
-	}
-	.widget-chooser button {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		text-align: left;
-		padding: 8px;
-		font-size: 12px;
-		overflow-wrap: anywhere;
-	}
-	.swatch {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-	.widget-chooser p {
-		margin: 8px;
-		font-size: 12px;
-		color: var(--muted);
-	}
-	.manage-button {
-		color: var(--muted);
 	}
 </style>

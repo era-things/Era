@@ -1,7 +1,7 @@
 import type { openCalendar } from '../database';
 import type { CalendarData } from '../../data-export';
 import { isDateKey } from '../../calendar';
-import { isRecord } from '../../validation';
+import { isRecord, isResourceId } from '../../validation';
 import { PALETTES, type Measure } from '../../measures';
 export type Store = ReturnType<typeof openCalendar>;
 export type ApiMethod = 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE';
@@ -51,8 +51,7 @@ export function object(
 }
 
 export function resourceId(value: unknown, field = 'id'): string {
-	if (typeof value !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(value) || value in Object.prototype)
-		invalid('Use 1–80 letters, digits, or hyphens.', field);
+	if (!isResourceId(value)) invalid('Use 1–80 letters, digits, or hyphens.', field);
 	return value;
 }
 
@@ -61,10 +60,20 @@ export function dayKey(value: string) {
 	return value;
 }
 
+export function findOr404<T extends { id: string }>(
+	items: readonly T[],
+	id: string,
+	code: string,
+	message: string,
+	field = 'id'
+): T {
+	const item = items.find((item) => item.id === id);
+	if (!item) fail(404, code, message, field);
+	return item;
+}
+
 export function measureFor(data: CalendarData, id: string) {
-	const measure = data.measures.definitions.find((item) => item.id === id);
-	if (!measure) fail(404, 'measure_not_found', 'Unknown measure.', 'id');
-	return measure;
+	return findOr404(data.measures.definitions, id, 'measure_not_found', 'Unknown measure.');
 }
 
 export function measureName(value: unknown): string {

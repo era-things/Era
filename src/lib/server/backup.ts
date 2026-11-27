@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { changes, decode, emptyCalendar, records } from '../calendar-records';
+import { changes, decode, emptyCalendar, isDailyRecordKind, records } from '../calendar-records';
 import type { BackupPreview, CalendarData } from '../data-export';
 import { isRecord } from '../validation';
 import { validate, type openCalendar } from './database';
@@ -44,7 +44,7 @@ function planImport(current: CalendarData, incoming: Map<string, string>) {
 	let overwritesOtherData = false;
 	for (const [key, value] of incoming) {
 		const [kind, date] = JSON.parse(key) as string[];
-		const daily = !['widget', 'measure', 'reminder', 'era', 'timeline-color'].includes(kind);
+		const daily = isDailyRecordKind(kind);
 		const previous = rows.get(key);
 		const overwrites =
 			previous !== undefined &&

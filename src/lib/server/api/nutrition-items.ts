@@ -1,5 +1,5 @@
 import { FOOD_ITEM_FIELDS, validFoodItem, type FoodItem } from '../../nutrition';
-import { setWidgetValue } from '../../widgets';
+import { setWidgetValue } from '../../widget-data';
 import { invalid, object, resourceId } from './shared';
 import { dayItemRoutes } from './day-items';
 

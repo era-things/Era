@@ -61,7 +61,7 @@
 		min-height: 96px;
 		border: 1px solid transparent;
 		border-radius: 4px;
-		background: #e9ede6;
+		background: var(--surface-subtle);
 		color: var(--ink);
 		font: inherit;
 		font-size: 13px;

@@ -143,20 +143,21 @@
 			{/if}
 		</div>
 		<div class="form-actions">
-			<button type="submit" class="primary" disabled={!dirty}
+			<button type="submit" class="era-btn era-btn-primary" disabled={!dirty}
 				>{reminder ? 'Save changes' : 'Create reminder'}</button
 			>
 			{#if reminder}
-				{#if dirty}<button type="button" onclick={reset}>Reset</button>{/if}
+				{#if dirty}<button type="button" class="era-btn" onclick={reset}>Reset</button>{/if}
 				{#if ondelete}<button
 						type="button"
+						class="era-btn"
 						aria-label={'Delete reminder: ' + reminder.text}
 						onclick={ondelete}>Delete</button
 					>{/if}
-			{:else if oncancel}<button type="button" onclick={oncancel}>Cancel</button>{/if}
+			{:else if oncancel}<button type="button" class="era-btn" onclick={oncancel}>Cancel</button>{/if}
 		</div>
 	</div>
-	{#if error}<p role="alert" class="form-error">{error}</p>{/if}
+	{#if error}<p role="alert" class="era-error">{error}</p>{/if}
 </form>
 
 <style>
@@ -238,30 +239,6 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin-left: auto;
-	}
-	button {
-		min-height: 32px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: transparent;
-		padding: 6px 10px;
-		font-size: 12px;
-	}
-	button:hover:not(:disabled) {
-		background: #e5eae2;
-	}
-	.primary {
-		background: var(--accent);
-		color: white;
-		border-color: var(--accent);
-	}
-	.primary:hover:not(:disabled) {
-		background: #1b574b;
-	}
-	.form-error {
-		margin: 0;
-		font-size: 12px;
-		color: #a02d2d;
 	}
 	.main-fields:not(.one-off) > label:first-child {
 		grid-column: 1/-1;

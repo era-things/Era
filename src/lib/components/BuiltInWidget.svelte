@@ -55,7 +55,7 @@
 	<TimeWidget
 		id={item.id}
 		value={item.value}
-		screenApps={item.id === 'phone' ? item.screenApps : undefined}
+		screenApps={item.screenApps}
 		{readonly}
 		onchange={(value) => onchange(value)}
 	/>

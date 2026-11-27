@@ -99,23 +99,12 @@
 		font-size: 12px;
 		white-space: nowrap;
 	}
-	summary {
-		list-style: none;
-		cursor: pointer;
-	}
-	summary::-webkit-details-marker {
-		display: none;
-	}
 	summary:hover {
 		background: #3e4b56;
 	}
 	summary:focus-visible {
 		outline: 1px solid var(--activity-muted);
 		outline-offset: -1px;
-	}
-	details[open] > summary {
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
 	}
 	.brand,
 	.project-preview,

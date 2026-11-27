@@ -1,23 +1,15 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { NUTRIENTS, type FoodItem } from '../nutrition';
+	import { dismissible } from '../ui-actions';
 	let { items, onselect }: { items: FoodItem[]; onselect: (item: FoodItem) => boolean } = $props();
 	let open = $state(false);
 	let query = $state('');
-	let root: HTMLDivElement;
 	let search = $state<HTMLInputElement>();
 	let toggle: HTMLButtonElement;
 	const matches = $derived(
 		items.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 	);
-	$effect(() => {
-		if (!open) return;
-		const dismiss = (event: PointerEvent) => {
-			if (!root.contains(event.target as Node)) open = false;
-		};
-		document.addEventListener('pointerdown', dismiss);
-		return () => document.removeEventListener('pointerdown', dismiss);
-	});
 	async function show() {
 		open = !open;
 		query = '';
@@ -29,9 +21,13 @@
 </script>
 
 <div
-	bind:this={root}
-	onfocusout={(event) => {
-		if (!root.contains(event.relatedTarget as Node | null)) open = false;
+	use:dismissible={{
+		open,
+		blur: true,
+		ondismiss: (reason) => {
+			open = false;
+			if (reason === 'escape') toggle.focus();
+		}
 	}}
 >
 	<button
@@ -61,13 +57,6 @@
 			role="dialog"
 			tabindex="-1"
 			aria-label="Previous nutrition items"
-			onkeydown={(event) => {
-				if (event.key === 'Escape' && open) {
-					event.preventDefault();
-					open = false;
-					toggle.focus();
-				}
-			}}
 		>
 			<input
 				bind:this={search}

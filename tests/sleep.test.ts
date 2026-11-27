@@ -7,7 +7,7 @@ import {
 	validSleep
 } from '../src/lib/sleep';
 import { emptyCalendar, changes } from '../src/lib/calendar-records';
-import { attachWidget, setWidgetValue } from '../src/lib/widgets';
+import { attachWidget, setWidgetValue } from '../src/lib/widget-data';
 import { openCalendar } from '../src/lib/server/database';
 
 test('new sleep records default to 7 hours 30 minutes and infer either endpoint', () => {

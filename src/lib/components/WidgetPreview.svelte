@@ -121,7 +121,7 @@
 		color: var(--muted);
 	}
 	.skin-arrow:hover {
-		background: #e5eae2;
+		background: var(--hover);
 	}
 	.skin-caption {
 		min-width: 56px;

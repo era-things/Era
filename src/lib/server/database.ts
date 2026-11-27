@@ -5,46 +5,20 @@ import { isDeepStrictEqual } from 'node:util';
 import type { CalendarData } from '../data-export';
 import { addDays, type DateKey } from '../calendar';
 import { isRecord } from '../validation';
-import { changes, decode, records, type Change } from '../calendar-records';
-import { normalizeReminders } from '../reminders';
-import { normalizeMeasures } from '../measures';
-import { normalizeDayEmojis } from '../day-emojis';
-import { normalizeDayNotes } from '../day-notes';
-import { normalizeNutrition } from '../nutrition';
-import { normalizeCounters } from '../counters';
-import { normalizeLayout } from '../layout';
-import { normalizeSleep } from '../sleep';
-import { normalizeTime } from '../time';
-import { normalizeScreenApps } from '../screen-apps';
-import { normalizeGitHubActivity } from '../github-activity';
-import { normalizeAutomatedValues, WIDGETS } from '../widgets';
-import { normalizeEras, normalizeEraDays, type Era } from '../eras';
+import {
+	changes,
+	decode,
+	normalizeCalendarData,
+	records,
+	type Change
+} from '../calendar-records';
+import { WIDGETS } from '../widgets';
+import { type Era } from '../eras';
 import { currentEraDay } from './era-day';
-import { DEFAULT_TIMELINE_COLOR, isTimelineColor } from '../timeline-color';
 
 export function validate(data: unknown): asserts data is CalendarData {
-	if (!isRecord(data)) throw new Error('Invalid calendar data');
-	const eras = normalizeEras(data.eras);
-	const canonical = {
-		timelineColor: isTimelineColor(data.timelineColor)
-			? data.timelineColor
-			: DEFAULT_TIMELINE_COLOR,
-		eras,
-		eraDays: normalizeEraDays(data.eraDays, eras),
-		notes: normalizeDayNotes(data.notes),
-		emojis: normalizeDayEmojis(data.emojis),
-		measures: normalizeMeasures(data.measures),
-		nutrition: normalizeNutrition(data.nutrition),
-		counters: normalizeCounters(data.counters),
-		sleep: normalizeSleep(data.sleep),
-		time: normalizeTime(data.time),
-		screenApps: normalizeScreenApps(data.screenApps),
-		githubActivity: normalizeGitHubActivity(data.githubActivity),
-		automated: normalizeAutomatedValues(data.automated),
-		layout: normalizeLayout(data.layout),
-		reminders: normalizeReminders(data.reminders)
-	};
-	if (!isDeepStrictEqual(canonical, data)) throw new Error('Invalid calendar data');
+	if (!isRecord(data) || !isDeepStrictEqual(normalizeCalendarData(data), data))
+		throw new Error('Invalid calendar data');
 }
 export class Conflict extends Error {}
 

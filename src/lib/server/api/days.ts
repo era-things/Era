@@ -10,19 +10,18 @@ import {
 	type ApiContext,
 	type ApiRoute
 } from './shared';
+import { WIDGETS, widgetFor } from '../../widgets';
 import {
-	WIDGETS,
 	isVisible,
 	clearManualWidgetValue,
 	removeWidgetValue,
 	setAutomatedWidgetValue,
 	setWidgetValue
-} from '../../widgets';
+} from '../../widget-data';
 import { setDayMeasure, validMeasureValue } from '../../measures';
-import type { CalendarData } from '../../data-export';
 import { normalizeEmoji } from '../../day-emojis';
 import { validGitHubActivity } from '../../github-activity';
-import { validScreenApps, type ScreenApp } from '../../screen-apps';
+import type { ScreenApp } from '../../screen-apps';
 import { widgetId, dayWidget, parseWidget } from './widget-values';
 function getDay({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
@@ -50,24 +49,29 @@ function writeDayWidget(
 ) {
 	const date = dayKey(params.date);
 	const id = widgetId(params.id);
-	let apps: ScreenApp[] | undefined;
+	const definition = widgetFor(id);
+	const extra = 'automatedExtra' in definition ? definition.automatedExtra : undefined;
+	let extraValue: ScreenApp[] | undefined;
 	let payload = body;
-	if (source === 'automated' && id === 'phone') {
-		const phone = object(body, ['durationMinutes', 'apps'], ['durationMinutes']);
-		if (Object.hasOwn(phone, 'apps')) {
-			if (!validScreenApps(phone.apps)) invalid('Expected a list of distinct apps with usage minutes.', 'apps');
-			apps = phone.apps;
+	if (source === 'automated' && extra) {
+		const fieldNames = definition.fields.map((field) => field.name);
+		const parsed = object(body, [...fieldNames, extra.field], fieldNames);
+		if (Object.hasOwn(parsed, extra.field)) {
+			if (!extra.valid(parsed[extra.field])) invalid(extra.errorMessage, extra.field);
+			extraValue = parsed[extra.field] as ScreenApp[];
 		}
-		payload = { durationMinutes: phone.durationMinutes };
+		payload = Object.fromEntries(fieldNames.map((field) => [field, parsed[field]]));
 	}
 	const value = parseWidget(id, payload);
 	const data = store.update((current) => {
 		const setValue = source === 'automated' ? setAutomatedWidgetValue : setWidgetValue;
 		const next = setValue(current, date, id, value);
-		return apps === undefined ? next : {
-			...next,
-			screenApps: { ...next.screenApps, [date]: apps }
-		};
+		return extra && extraValue !== undefined
+			? {
+					...next,
+					[extra.section]: { ...next[extra.section], [date]: extraValue }
+				}
+			: next;
 	});
 	return { data, date, id };
 }

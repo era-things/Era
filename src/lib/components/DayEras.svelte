@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { eraPalette, type Era, type EraDay } from '../eras';
+	import { dismissible } from '../ui-actions';
 
 	let {
 		eras,
@@ -25,7 +26,18 @@
 </script>
 
 {#if linked.length || eras.some(({ archived }) => !archived)}
-	<div class="day-eras" role="group" aria-label="Day eras">
+	<div
+		class="day-eras"
+		role="group"
+		aria-label="Day eras"
+		use:dismissible={{
+			open: choosing && choices.length > 0,
+			ondismiss: (reason) => {
+				choosing = false;
+				if (reason === 'escape') addButton?.focus();
+			}
+		}}
+	>
 		<div class="tags">
 			{#each linked as era (era.id)}
 				<span class="tag" style:--era-fill={eraPalette(era).faint}>
@@ -52,7 +64,7 @@
 			<div class="choices">
 				{#each choices as era (era.id)}
 					<button type="button" onclick={() => mark(era.id)}>
-						<span class="swatch" style:background={eraPalette(era).bright} aria-hidden="true"
+						<span class="era-swatch" style:background={eraPalette(era).bright} aria-hidden="true"
 						></span>
 						{era.name}
 					</button>
@@ -102,7 +114,7 @@
 		color: var(--muted);
 	}
 	button:hover {
-		background: #dfe7da;
+		background: var(--hover-soft);
 	}
 	.tag button {
 		flex-shrink: 0;
@@ -124,10 +136,5 @@
 		padding: 6px;
 		text-align: left;
 		overflow-wrap: anywhere;
-	}
-	.swatch {
-		flex: 0 0 8px;
-		height: 8px;
-		border-radius: 50%;
 	}
 </style>

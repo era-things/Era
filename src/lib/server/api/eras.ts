@@ -1,5 +1,6 @@
 import { isDateKey } from '../../calendar';
 import type { CalendarData } from '../../data-export';
+import { removeNestedEntry, upsertById } from '../../records';
 import {
 	ERA_FIELDS,
 	isEraValue,
@@ -10,7 +11,7 @@ import {
 } from '../../eras';
 import {
 	dayKey,
-	fail,
+	findOr404,
 	invalid,
 	noContent,
 	object,
@@ -22,11 +23,8 @@ import {
 } from './shared';
 import { currentEraDay } from '../era-day';
 
-function findEra(data: CalendarData, id: string) {
-	const era = data.eras.find((item) => item.id === id);
-	if (!era) fail(404, 'era_not_found', 'Unknown era.', 'id');
-	return era;
-}
+const findEra = (data: CalendarData, id: string) =>
+	findOr404(data.eras, id, 'era_not_found', 'Unknown era.');
 
 function saveEra({ store, params, body, method }: ApiContext) {
 	const id = resourceId(params.id);
@@ -55,7 +53,7 @@ function saveEra({ store, params, body, method }: ApiContext) {
 			);
 		return {
 			...data,
-			eras: previous ? data.eras.map((item) => (item.id === id ? era : item)) : [...data.eras, era]
+			eras: upsertById(data.eras, era)
 		};
 	});
 	return reply(findEra(next, id));
@@ -63,17 +61,11 @@ function saveEra({ store, params, body, method }: ApiContext) {
 
 function deleteEra({ store, params }: ApiContext) {
 	const id = resourceId(params.id);
-	store.update((data) => {
-		const eraDays = { ...data.eraDays };
-		for (const [day, entries] of Object.entries(eraDays)) {
-			if (!Object.hasOwn(entries, id)) continue;
-			const remaining = { ...entries };
-			delete remaining[id];
-			if (Object.keys(remaining).length) eraDays[day] = remaining;
-			else delete eraDays[day];
-		}
-		return { ...data, eras: data.eras.filter((era) => era.id !== id), eraDays };
-	});
+	store.update((data) => ({
+		...data,
+		eras: data.eras.filter((era) => era.id !== id),
+		eraDays: removeNestedEntry(data.eraDays, id)
+	}));
 	return noContent();
 }
 

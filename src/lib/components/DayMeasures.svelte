@@ -79,6 +79,7 @@
 					<input
 						id={inputId + '-' + measure.id}
 						type="number"
+						class="era-num"
 						class:count={measure.type === 'uint'}
 						min={measure.type === 'uint' ? 0 : undefined}
 						max={measure.type === 'uint' ? Number.MAX_SAFE_INTEGER : undefined}
@@ -196,8 +197,6 @@
 	}
 	input[type='number'] {
 		height: 32px;
-		appearance: textfield;
-		-moz-appearance: textfield;
 		width: 100%;
 		min-width: 0;
 		font: inherit;
@@ -213,17 +212,12 @@
 	input.count {
 		padding-right: 28px;
 	}
-	input[type='number']::-webkit-inner-spin-button,
-	input[type='number']::-webkit-outer-spin-button {
-		-webkit-appearance: none;
-		margin: 0;
-	}
 	input:focus-visible {
 		outline: 2px solid var(--measure-bright);
 		outline-offset: 2px;
 	}
 	input:invalid {
-		border-color: #a02d2d;
+		border-color: var(--danger);
 	}
 	.boolean-value {
 		display: flex;

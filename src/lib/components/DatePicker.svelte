@@ -4,16 +4,19 @@
 		addDays,
 		asDate,
 		formatDate,
-		relativeDay,
-		weekdayOffset,
 		isDateKey,
+		monthYearFormat,
+		relativeDay,
 		type DateKey
 	} from '../calendar';
+	import { calendarGridOffset, monthCells, shiftCalendarMonth } from '../date-picker';
+
 	let {
 		value = $bindable(),
 		today,
 		label
 	}: { value: string; today: DateKey; label: string } = $props();
+
 	const id = $props.id();
 	let month = $state('');
 	let focused = $state('');
@@ -22,24 +25,13 @@
 	let popup: HTMLDivElement;
 	let input = $state<HTMLInputElement>();
 	let trigger: HTMLButtonElement;
-	const monthLabel = new Intl.DateTimeFormat('en-US', {
-		month: 'long',
-		year: 'numeric',
-		timeZone: 'UTC'
-	});
+
 	const first = $derived((month || today.slice(0, 7)) + '-01');
 	$effect(() => {
 		input?.setCustomValidity(!value || isDateKey(value) ? '' : 'Enter a valid date (YYYY-MM-DD).');
 	});
-	const cells = $derived.by(() => {
-		const end = asDate(first);
-		end.setUTCMonth(end.getUTCMonth() + 1, 0);
-		const offset = weekdayOffset(first);
-		return Array.from({ length: Math.ceil((offset + end.getUTCDate()) / 7) * 7 }, (_, i) => {
-			const date = addDays(first, i - offset);
-			return isDateKey(date) ? date : null;
-		});
-	});
+	const cells = $derived(monthCells(first));
+
 	function prepare() {
 		focused = isDateKey(value) ? value : today;
 		month = focused.slice(0, 7);
@@ -47,37 +39,29 @@
 		left = Math.max(8, Math.min(rect.right - 280, window.innerWidth - 288));
 		top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 326));
 	}
+
 	async function focusDate(date: DateKey) {
 		focused = date;
 		month = date.slice(0, 7);
 		await tick();
 		document.getElementById(id + '-' + date)?.focus();
 	}
+
 	function choose(date: DateKey) {
 		value = date;
 		popup.hidePopover();
 		trigger.focus({ preventScroll: true });
 	}
+
 	function shiftMonth(amount: number) {
-		const date = asDate(first);
-		date.setUTCMonth(date.getUTCMonth() + amount);
-		if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) return;
-		month = date.toISOString().slice(0, 7);
-		const last = new Date(date);
-		last.setUTCMonth(last.getUTCMonth() + 1, 0);
-		focused =
-			month +
-			'-' +
-			String(Math.min(Number(focused.slice(8)) || 1, last.getUTCDate())).padStart(2, '0');
+		const shifted = shiftCalendarMonth(first, amount, focused);
+		if (!shifted) return;
+		month = shifted.month;
+		focused = shifted.focused;
 	}
+
 	function navigate(event: KeyboardEvent, date: DateKey) {
-		let offset: number | undefined;
-		if (event.key === 'ArrowLeft') offset = -1;
-		if (event.key === 'ArrowRight') offset = 1;
-		if (event.key === 'ArrowUp') offset = -7;
-		if (event.key === 'ArrowDown') offset = 7;
-		if (event.key === 'Home') offset = -weekdayOffset(date);
-		if (event.key === 'End') offset = 6 - weekdayOffset(date);
+		const offset = calendarGridOffset(event.key, date);
 		if (offset !== undefined) {
 			event.preventDefault();
 			const next = addDays(date, offset);
@@ -95,6 +79,7 @@
 	<div class="date-input">
 		<input
 			bind:this={input}
+			class="era-field"
 			id={id + '-input'}
 			type="text"
 			bind:value
@@ -151,7 +136,7 @@
 			disabled={first <= '0001-01-01'}
 			onclick={() => shiftMonth(-1)}>‹</button
 		>
-		<strong aria-live="polite">{monthLabel.format(asDate(first))}</strong>
+		<strong aria-live="polite">{monthYearFormat.format(asDate(first))}</strong>
 		<button
 			type="button"
 			aria-label="Next month"
@@ -201,18 +186,11 @@
 		position: relative;
 	}
 	input {
-		width: 100%;
-		min-width: 0;
 		height: 32px;
-		font: inherit;
-		color: inherit;
-		border: 1px solid #bdc8bc;
-		border-radius: 3px;
 		padding: 5px 30px 5px 8px;
-		background: var(--paper);
 	}
 	input:invalid:not(:placeholder-shown) {
-		border-color: #a02d2d;
+		border-color: var(--danger);
 	}
 	.calendar-button {
 		position: absolute;
@@ -260,7 +238,7 @@
 		width: 28px;
 		height: 28px;
 		font-size: 20px;
-		background: #e9ede6;
+		background: var(--surface-subtle);
 	}
 	.weekdays,
 	.dates {
@@ -301,7 +279,7 @@
 		color: white;
 	}
 	button:hover:not(:disabled) {
-		background: #dfe7da;
+		background: var(--hover-soft);
 		color: var(--ink);
 	}
 	button:focus-visible {

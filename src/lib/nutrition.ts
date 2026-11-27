@@ -1,5 +1,5 @@
 import type { DateKey } from './calendar.ts';
-import { normalizeDays } from './validation';
+import { isRecord, isResourceId, normalizeDays } from './validation';
 
 export const NUTRIENTS = [
 	{ key: 'kcal', label: 'kcal', shortLabel: 'kcal', color: 'var(--ink)' },
@@ -22,20 +22,18 @@ export function validFoodQuantity(value: unknown): value is number {
 }
 
 export function validFoodItem(value: unknown): value is FoodItem {
-	if (!value || typeof value !== 'object') return false;
-	const item = value as Record<string, unknown>;
+	if (!isRecord(value)) return false;
 	return (
-		typeof item.id === 'string' &&
-		/^[a-zA-Z0-9-]{1,80}$/.test(item.id) &&
-		typeof item.name === 'string' &&
-		item.name.length <= 120 &&
-		validFoodQuantity(item.quantity) &&
+		isResourceId(value.id) &&
+		typeof value.name === 'string' &&
+		value.name.length <= 120 &&
+		validFoodQuantity(value.quantity) &&
 		NUTRIENTS.every(
 			({ key }) =>
-				typeof item[key] === 'number' &&
-				Number.isFinite(item[key]) &&
-				item[key] >= 0 &&
-				item[key] <= Number.MAX_SAFE_INTEGER
+				typeof value[key] === 'number' &&
+				Number.isFinite(value[key]) &&
+				value[key] >= 0 &&
+				value[key] <= Number.MAX_SAFE_INTEGER
 		)
 	);
 }

@@ -1,5 +1,6 @@
 import { isDateKey, type DateKey } from './calendar.ts';
-import { isRecord, normalizeDays } from './validation';
+import { omitDayEntry, removeNestedEntry } from './records';
+import { isRecord, isResourceId, normalizeDays } from './validation';
 
 export const PALETTES = [
 	{ id: 'green', name: 'Green', faint: '#e7efe4', medium: '#9abb8b', bright: '#397440' },
@@ -25,12 +26,10 @@ export function validMeasureValue(type: Measure['type'], value: unknown): value 
 }
 
 export function removeMeasure(state: MeasuresState, id: string): MeasuresState {
-	const days: MeasuresState['days'] = {};
-	for (const [date, values] of Object.entries(state.days)) {
-		const remaining = Object.fromEntries(Object.entries(values).filter(([key]) => key !== id));
-		if (Object.keys(remaining).length) days[date] = remaining;
-	}
-	return { definitions: state.definitions.filter((m) => m.id !== id), days };
+	return {
+		definitions: state.definitions.filter((m) => m.id !== id),
+		days: removeNestedEntry(state.days, id)
+	};
 }
 
 export function setDayMeasure(
@@ -46,36 +45,34 @@ export function setDayMeasure(
 		(value !== undefined && !validMeasureValue(definition.type, value))
 	)
 		return state;
-	const values = { ...state.days[day] },
-		days = { ...state.days };
-	if (value === undefined) delete values[id];
-	else values[id] = value;
-	if (Object.keys(values).length) days[day] = values;
-	else delete days[day];
-	return { ...state, days };
+	if (value === undefined) return { ...state, days: omitDayEntry(state.days, day, id) };
+	return {
+		...state,
+		days: { ...state.days, [day]: { ...state.days[day], [id]: value } }
+	};
 }
 
 export function normalizeMeasures(saved: unknown): MeasuresState {
 	if (!isRecord(saved) || !Array.isArray(saved.definitions)) return emptyMeasures();
 	const definitions: Measure[] = [];
 	for (const item of saved.definitions) {
+		if (!isRecord(item)) continue;
+		const palette = PALETTES.find((p) => p.id === item.palette);
 		if (
-			!item ||
-			typeof item.id !== 'string' ||
-			!/^[a-zA-Z0-9-]{1,80}$/.test(item.id) ||
+			!isResourceId(item.id) ||
 			definitions.some((m) => m.id === item.id) ||
 			typeof item.name !== 'string' ||
 			!item.name.trim() ||
 			item.name.trim().length > 80 ||
-			!['uint', 'boolean'].includes(item.type) ||
-			!PALETTES.some((p) => p.id === item.palette)
+			(item.type !== 'uint' && item.type !== 'boolean') ||
+			!palette
 		)
 			continue;
 		definitions.push({
 			id: item.id,
 			name: item.name.trim(),
 			type: item.type,
-			palette: item.palette
+			palette: palette.id
 		});
 	}
 	const days = normalizeDays(saved.days, (values) => {

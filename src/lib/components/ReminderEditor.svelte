@@ -2,6 +2,7 @@
 	import type { DateKey } from '../calendar';
 	import { PERIODIC_PERIODS, type Reminder } from '../reminders';
 	import { pop } from '../widget-motion';
+	import DeleteConfirm from './DeleteConfirm.svelte';
 	import ReminderForm from './ReminderForm.svelte';
 	let {
 		reminder,
@@ -33,14 +34,16 @@
 		{onsave}
 		ondelete={() => (deleting = true)}
 	/>
-	{#if deleting}<div class="delete-confirm">
-			<span>Delete this reminder?</span><button
-				type="button"
-				onclick={() => {
-					if (ondelete(reminder.id)) deleting = false;
-				}}>Delete reminder</button
-			><button type="button" onclick={() => (deleting = false)}>Cancel</button>
-		</div>{/if}
+	{#if deleting}
+		<DeleteConfirm
+			message="Delete this reminder?"
+			confirmLabel="Delete reminder"
+			onconfirm={() => {
+				if (ondelete(reminder.id)) deleting = false;
+			}}
+			oncancel={() => (deleting = false)}
+		/>
+	{/if}
 </details>
 
 <style>
@@ -49,17 +52,6 @@
 		flex-shrink: 0;
 		color: var(--muted);
 		font-size: 11px;
-	}
-	button {
-		min-height: 32px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: transparent;
-		padding: 6px 10px;
-		font-size: 12px;
-	}
-	button:hover:not(:disabled) {
-		background: #e5eae2;
 	}
 	.reminder-drawer {
 		border: 1px solid var(--line);
@@ -96,14 +88,5 @@
 	summary:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
-	}
-	.delete-confirm {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		align-items: center;
-		padding: 12px;
-		font-size: 12px;
-		background: #f5e5e8;
 	}
 </style>
