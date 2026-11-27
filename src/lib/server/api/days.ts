@@ -1,28 +1,35 @@
+import * as v from 'valibot';
+import { normalizeEmoji, setDayEmoji } from '../../day-emojis';
+import { gitHubActivitySchema } from '../../github-activity';
+import { setDayMeasure, validMeasureValue } from '../../measures';
+import type { ScreenApp } from '../../screen-apps';
 import {
-	reply,
-	noContent,
-	fail,
-	invalid,
-	object,
-	resourceId,
-	dayKey,
-	measureFor,
-	type ApiContext,
-	type ApiRoute
-} from './shared';
-import { WIDGETS, widgetFor } from '../../widgets';
-import {
-	isVisible,
 	clearManualWidgetValue,
+	isVisible,
 	removeWidgetValue,
 	setAutomatedWidgetValue,
 	setWidgetValue
 } from '../../widget-data';
-import { setDayMeasure, validMeasureValue } from '../../measures';
-import { normalizeEmoji } from '../../day-emojis';
-import { validGitHubActivity } from '../../github-activity';
-import type { ScreenApp } from '../../screen-apps';
-import { widgetId, dayWidget, parseWidget } from './widget-values';
+import { WIDGETS, automatedExtraFor, widgetFor } from '../../widgets';
+import {
+	dayKey,
+	invalid,
+	measureFor,
+	noContent,
+	object,
+	parseBody,
+	reply,
+	resourceId,
+	type ApiContext,
+	type ApiRoute
+} from './shared';
+import { dayWidget, parseWidget, widgetId } from './widget-values';
+
+const measureValueBody = v.strictObject({ value: v.unknown() });
+const emojiBody = v.strictObject({
+	emoji: v.nullable(v.string('Expected one emoji, or null.'))
+});
+
 function getDay({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const data = store.read();
@@ -38,27 +45,25 @@ function getDay({ store, params }: ApiContext) {
 		}))
 	});
 }
+
 function getDayWidget({ store, params }: ApiContext) {
-	const date = dayKey(params.date);
-	const id = widgetId(params.id);
-	return reply(dayWidget(store.read(), date, id));
+	return reply(dayWidget(store.read(), dayKey(params.date), widgetId(params.id)));
 }
+
 function writeDayWidget(
 	{ store, body, params }: ApiContext,
 	source: 'manual' | 'automated'
 ) {
 	const date = dayKey(params.date);
 	const id = widgetId(params.id);
-	const definition = widgetFor(id);
-	const extra = 'automatedExtra' in definition ? definition.automatedExtra : undefined;
+	const extra = automatedExtraFor(id);
 	let extraValue: ScreenApp[] | undefined;
 	let payload = body;
 	if (source === 'automated' && extra) {
-		const fieldNames = definition.fields.map((field) => field.name);
+		const fieldNames = widgetFor(id).fields.map((field) => field.name);
 		const parsed = object(body, [...fieldNames, extra.field], fieldNames);
 		if (Object.hasOwn(parsed, extra.field)) {
-			if (!extra.valid(parsed[extra.field])) invalid(extra.errorMessage, extra.field);
-			extraValue = parsed[extra.field] as ScreenApp[];
+			extraValue = parseBody(extra.schema, parsed[extra.field], extra.errorMessage, extra.field);
 		}
 		payload = Object.fromEntries(fieldNames.map((field) => [field, parsed[field]]));
 	}
@@ -75,26 +80,31 @@ function writeDayWidget(
 	});
 	return { data, date, id };
 }
+
 function putDayWidget(context: ApiContext) {
 	const { data, date, id } = writeDayWidget(context, 'manual');
 	return reply(dayWidget(data, date, id));
 }
+
 function putAutomatedDayWidget(context: ApiContext) {
 	writeDayWidget(context, 'automated');
 	return noContent();
 }
+
 function deleteManualDayWidget({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = widgetId(params.id);
 	store.update((data) => clearManualWidgetValue(data, date, id));
 	return noContent();
 }
+
 function deleteDayWidget({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = widgetId(params.id);
 	store.update((data) => removeWidgetValue(data, date, id));
 	return noContent();
 }
+
 function getDayMeasure({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = resourceId(params.id);
@@ -107,10 +117,11 @@ function getDayMeasure({ store, params }: ApiContext) {
 		value: data.measures.days[date]?.[id] ?? null
 	});
 }
+
 function changeDayMeasure({ store, body, params, method }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = resourceId(params.id);
-	const payload = method === 'PUT' ? object(body, ['value'], ['value']) : undefined;
+	const payload = method === 'PUT' ? parseBody(measureValueBody, body) : undefined;
 	const data = store.update((current) => {
 		const measure = measureFor(current, id);
 		if (payload && !validMeasureValue(measure.type, payload.value))
@@ -134,25 +145,21 @@ function changeDayMeasure({ store, body, params, method }: ApiContext) {
 		? noContent()
 		: reply({ date, id, attached: true, value: data.measures.days[date][id] });
 }
+
 function getEmoji({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	return reply({ date, emoji: store.read().emojis[date] ?? null });
 }
+
 function putEmoji({ store, body, params }: ApiContext) {
 	const date = dayKey(params.date);
-	const payload = object(body, ['emoji'], ['emoji']);
-	if (payload.emoji !== null && typeof payload.emoji !== 'string')
-		invalid('Expected one emoji, or null.', 'emoji');
-	const emoji = payload.emoji === null ? '' : normalizeEmoji(payload.emoji as string);
+	const payload = parseBody(emojiBody, body, 'Expected one emoji, or null.', 'emoji');
+	const emoji = payload.emoji === null ? '' : normalizeEmoji(payload.emoji);
 	if (emoji === null) invalid('Expected one emoji, or null.', 'emoji');
-	store.update((data) => {
-		const emojis = { ...data.emojis };
-		if (emoji) emojis[date] = emoji;
-		else delete emojis[date];
-		return { ...data, emojis };
-	});
+	store.update((data) => ({ ...data, emojis: setDayEmoji(data.emojis, date, emoji) }));
 	return reply({ date, emoji: emoji || null });
 }
+
 function getGitHubActivity({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	return reply({ date, value: store.read().githubActivity[date] ?? null });
@@ -160,14 +167,15 @@ function getGitHubActivity({ store, params }: ApiContext) {
 
 function putGitHubActivity({ store, params, body }: ApiContext) {
 	const date = dayKey(params.date);
-	if (!validGitHubActivity(body))
-		invalid(
-			'Use non-negative whole counts, distinct repository names, and absolute HTTP or HTTPS repository URLs.',
-			'body'
-		);
+	const activity = parseBody(
+		gitHubActivitySchema,
+		body,
+		'Use non-negative whole counts, distinct repository names, and absolute HTTP or HTTPS repository URLs.',
+		'body'
+	);
 	store.update((data) => ({
 		...data,
-		githubActivity: { ...data.githubActivity, [date]: body }
+		githubActivity: { ...data.githubActivity, [date]: activity }
 	}));
 	return noContent();
 }

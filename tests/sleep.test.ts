@@ -6,7 +6,7 @@ import {
 	parseSleepTime,
 	validSleep
 } from '../src/lib/sleep';
-import { emptyCalendar, changes } from '../src/lib/calendar-records';
+import { emptyCalendar } from '../src/lib/calendar-records';
 import { attachWidget, setWidgetValue } from '../src/lib/widget-data';
 import { openCalendar } from '../src/lib/server/database';
 
@@ -70,14 +70,13 @@ test('24-hour parsing and validation reject invalid or inconsistent intervals', 
 test('sleep persists per day and invalid writes roll back atomically', () => {
 	const store = openCalendar(':memory:');
 	try {
-		const initial = emptyCalendar();
-		let data = attachWidget(initial, '2026-11-15', 'sleep');
+		let data = attachWidget(emptyCalendar(), '2026-11-15', 'sleep');
 		data = setWidgetValue(data, '2026-11-16', 'sleep', { start: 1395, end: 420, duration: 465 });
-		store.apply(changes(initial, data));
+		store.update(() => data);
 		expect(store.read()).toEqual(data);
 		const invalid = structuredClone(data);
 		invalid.sleep['2026-11-16'].duration = 999;
-		expect(() => store.apply(changes(data, invalid))).toThrow('Invalid calendar data');
+		expect(() => store.update(() => invalid)).toThrow('Invalid calendar data');
 		expect(store.read()).toEqual(data);
 		expect(setWidgetValue(data, '2026-11-16', 'sleep', invalid.sleep['2026-11-16'])).toBe(data);
 	} finally {

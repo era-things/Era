@@ -1,6 +1,13 @@
-import { isDateKey, type DateKey } from './calendar.ts';
+import * as v from 'valibot';
+import type { DateKey } from './calendar';
 import { omitDayEntry, removeNestedEntry } from './records';
-import { isRecord, isResourceId, normalizeDays } from './validation';
+import {
+	dateKeySchema,
+	nonNegIntSchema,
+	plainRecordSchema,
+	resourceIdSchema,
+	storedTrimmedString
+} from './validation';
 
 export const PALETTES = [
 	{ id: 'green', name: 'Green', faint: '#e7efe4', medium: '#9abb8b', bright: '#397440' },
@@ -11,19 +18,56 @@ export const PALETTES = [
 	{ id: 'teal', name: 'Teal', faint: '#e0efed', medium: '#84bdb6', bright: '#287c73' }
 ] as const;
 export type PaletteId = (typeof PALETTES)[number]['id'];
-export type Measure = { id: string; name: string; type: 'uint' | 'boolean'; palette: PaletteId };
+
+export const paletteIdSchema = v.picklist(
+	PALETTES.map((p) => p.id) as [PaletteId, ...PaletteId[]],
+	'Unknown color palette.'
+);
+export const measureTypeSchema = v.picklist(['uint', 'boolean'], 'Use uint or boolean.');
+export const measureSchema = v.strictObject({
+	id: resourceIdSchema,
+	name: storedTrimmedString(1, 80, 'Use a name of 1–80 characters.'),
+	type: measureTypeSchema,
+	palette: paletteIdSchema
+});
+export type Measure = v.InferOutput<typeof measureSchema>;
 export type MeasureValue = number | boolean | null;
+
+export function validMeasureValue(type: Measure['type'], value: unknown): value is MeasureValue {
+	return type === 'boolean' ? typeof value === 'boolean' : value === null || v.is(nonNegIntSchema, value);
+}
+
+export const measuresStateSchema = v.pipe(
+	v.strictObject({
+		definitions: v.pipe(
+			v.array(measureSchema),
+			v.check((defs) => new Set(defs.map((d) => d.id)).size === defs.length)
+		),
+		days: plainRecordSchema(
+			dateKeySchema,
+			v.pipe(
+				plainRecordSchema(resourceIdSchema, v.union([v.boolean(), v.nullable(nonNegIntSchema)])),
+				v.check((day) => Object.keys(day).length > 0)
+			)
+		)
+	}),
+	v.check(({ definitions, days }) => {
+		const byId = new Map(definitions.map((d) => [d.id, d]));
+		return Object.values(days).every((entries) =>
+			Object.entries(entries).every(([id, value]) => {
+				const def = byId.get(id);
+				return def !== undefined && validMeasureValue(def.type, value);
+			})
+		);
+	})
+);
+
 export type MeasuresState = {
 	definitions: Measure[];
 	days: Record<DateKey, Record<string, MeasureValue>>;
 };
 export const emptyMeasures = (): MeasuresState => ({ definitions: [], days: {} });
 export const paletteFor = (id: PaletteId) => PALETTES.find((p) => p.id === id)!;
-export function validMeasureValue(type: Measure['type'], value: unknown): value is MeasureValue {
-	return type === 'boolean'
-		? typeof value === 'boolean'
-		: value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
-}
 
 export function removeMeasure(state: MeasuresState, id: string): MeasuresState {
 	return {
@@ -41,7 +85,7 @@ export function setDayMeasure(
 	const definition = state.definitions.find((measure) => measure.id === id);
 	if (
 		!definition ||
-		!isDateKey(day) ||
+		!v.is(dateKeySchema, day) ||
 		(value !== undefined && !validMeasureValue(definition.type, value))
 	)
 		return state;
@@ -50,40 +94,4 @@ export function setDayMeasure(
 		...state,
 		days: { ...state.days, [day]: { ...state.days[day], [id]: value } }
 	};
-}
-
-export function normalizeMeasures(saved: unknown): MeasuresState {
-	if (!isRecord(saved) || !Array.isArray(saved.definitions)) return emptyMeasures();
-	const definitions: Measure[] = [];
-	for (const item of saved.definitions) {
-		if (!isRecord(item)) continue;
-		const palette = PALETTES.find((p) => p.id === item.palette);
-		if (
-			!isResourceId(item.id) ||
-			definitions.some((m) => m.id === item.id) ||
-			typeof item.name !== 'string' ||
-			!item.name.trim() ||
-			item.name.trim().length > 80 ||
-			(item.type !== 'uint' && item.type !== 'boolean') ||
-			!palette
-		)
-			continue;
-		definitions.push({
-			id: item.id,
-			name: item.name.trim(),
-			type: item.type,
-			palette: palette.id
-		});
-	}
-	const days = normalizeDays(saved.days, (values) => {
-		if (!isRecord(values)) return;
-		const valid: Record<string, MeasureValue> = {};
-		for (const measure of definitions) {
-			const value = values[measure.id];
-			if (Object.hasOwn(values, measure.id) && validMeasureValue(measure.type, value))
-				valid[measure.id] = value;
-		}
-		return Object.keys(valid).length ? valid : undefined;
-	});
-	return { definitions, days };
 }

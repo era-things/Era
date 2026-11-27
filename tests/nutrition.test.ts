@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as v from 'valibot';
 import {
+	nutritionDaysSchema,
 	nutritionTotals,
 	previousNutritionItems,
-	normalizeNutrition,
 	validFoodItem,
 	type FoodItem
 } from '../src/lib/nutrition.ts';
@@ -97,21 +98,22 @@ test('food values must be finite and non-negative; blank names, zero and decimal
 	assert.equal(validFoodItem({ ...lunch, name: '' }), true);
 });
 
-test('nutrition normalization preserves empty days, blank rows and quantities, filtering invalid entries', () => {
-	assert.deepEqual(normalizeNutrition(null), {});
-	assert.deepEqual(
-		normalizeNutrition({
-			'2026-02-30': [lunch],
-			'2026-11-05': [lunch, lunch, { ...snack, kcal: -1 }, snack, blank],
-			'2026-11-06': [{ ...lunch, quantity: 2 }],
-			'2026-11-07': []
-		}),
-		{
+test('nutrition schema accepts empty days and quantities while rejecting invalid entries', () => {
+	assert.equal(
+		v.safeParse(nutritionDaysSchema, {
 			'2026-11-05': [lunch, snack, blank],
 			'2026-11-06': [{ ...lunch, quantity: 2 }],
 			'2026-11-07': []
-		}
+		}).success,
+		true
 	);
+	for (const bad of [
+		null,
+		{ '2026-02-30': [lunch] },
+		{ '2026-11-05': [lunch, lunch] },
+		{ '2026-11-05': [{ ...snack, kcal: -1 }] }
+	])
+		assert.equal(v.safeParse(nutritionDaysSchema, bad).success, false);
 });
 
 test('previous items exclude current/future days and blank rows, deduplicating recipes regardless of quantity', () => {

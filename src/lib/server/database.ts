@@ -1,26 +1,16 @@
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import * as v from 'valibot';
 import type { CalendarData } from '../data-export';
 import { addDays, type DateKey } from '../calendar';
-import { isRecord } from '../validation';
-import {
-	changes,
-	decode,
-	normalizeCalendarData,
-	records,
-	type Change
-} from '../calendar-records';
-import { WIDGETS } from '../widgets';
-import { type Era } from '../eras';
+import { calendarDataSchema, decode, records } from '../calendar-records';
+import type { Era } from '../eras';
 import { currentEraDay } from './era-day';
 
 export function validate(data: unknown): asserts data is CalendarData {
-	if (!isRecord(data) || !isDeepStrictEqual(normalizeCalendarData(data), data))
-		throw new Error('Invalid calendar data');
+	if (!v.safeParse(calendarDataSchema, data).success) throw new Error('Invalid calendar data');
 }
-export class Conflict extends Error {}
 
 export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	if (dirname(path) !== '.') mkdirSync(dirname(path), { recursive: true });
@@ -34,46 +24,12 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			db.exec(
 				'CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value))); PRAGMA user_version=4'
 			);
-		} else if (version === 2) {
-			const get = db.query<{ value: string }, [string]>('SELECT value FROM records WHERE key=?');
-			const remove = db.query('DELETE FROM records WHERE key IN (?, ?)');
-			const insert = db.query('INSERT INTO records(key,value) VALUES (?,?)');
-			for (const widget of WIDGETS) {
-				const pinnedKey = JSON.stringify(['widget', widget.id, 'pinned']);
-				const archivedKey = JSON.stringify(['widget', widget.id, 'archived']);
-				// In version 2, Note was the only widget pinned by default.
-				const pinned = get.get(pinnedKey)?.value ?? String(widget.id === 'note');
-				const archived = get.get(archivedKey)?.value === 'true';
-				const visibility = archived ? 'with-data' : pinned === 'true' ? 'pinned' : 'available';
-				if (visibility !== widget.visibility)
-					insert.run(
-						JSON.stringify(['widget', widget.id, 'visibility']),
-						JSON.stringify(visibility)
-					);
-				remove.run(pinnedKey, archivedKey);
-			}
-		} else if (version !== 3 && version !== 4) throw new Error('Unknown database version');
-		if (version === 2 || version === 3) {
-			db.exec(`
-				UPDATE records AS era
-				SET value = json_set(value, '$.linkedValue', CASE WHEN EXISTS (
-					SELECT 1 FROM records AS timer
-					WHERE json_extract(timer.key, '$[0]') = 'era-time'
-					  AND json_extract(timer.key, '$[2]') = json_extract(era.key, '$[1]')
-				) THEN 'hours' ELSE 'none' END)
-				WHERE json_extract(key, '$[0]') = 'era';
-				UPDATE records
-				SET key = json_array('era-value', json_extract(key, '$[1]'), json_extract(key, '$[2]')),
-				    value = json_object('hours', json(value))
-				WHERE json_extract(key, '$[0]') = 'era-time';
-				PRAGMA user_version=4;
-			`);
-		}
+		} else if (version !== 4) throw new Error('Unknown database version');
 	}).immediate();
+
 	const list = db.query<{ key: string; value: string }, []>(
 		'SELECT key,value FROM records ORDER BY rowid'
 	);
-	const lookup = db.query<{ value: string }, [string]>('SELECT value FROM records WHERE key=?');
 	const put = db.query(
 		'INSERT INTO records(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
 	);
@@ -100,31 +56,18 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		return result;
 	}
 
-	const apply = db.transaction((edits: Change[]) => {
-		for (const { key, before, after } of edits) {
-			const path: unknown = JSON.parse(key);
-			if (!Array.isArray(path) || path.some((p) => typeof p !== 'string' || p in Object.prototype))
-				throw new Error('Invalid key');
-			const current = lookup.get(key)?.value ?? null;
-			if (current === after) continue;
-			if (current !== before) throw new Conflict();
-			if (after === null) remove.run(key);
-			else put.run(key, after);
-		}
-		const rows = list.all();
-		const data = decode(rows);
-		validate(data);
-		const expected = records(data);
-		if (rows.some((r) => expected.get(r.key) !== r.value)) throw new Error('Invalid record');
-	});
 	// API callers mutate the latest state under one write lock; no client versions.
 	const update = db.transaction((mutate: (data: CalendarData) => CalendarData) => {
 		const current = read();
+		const before = records(current);
 		const next = mutate(current);
 		validate(next);
-		apply(changes(current, next));
+		const after = records(next);
+		for (const key of before.keys()) if (!after.has(key)) remove.run(key);
+		for (const [key, value] of after) if (before.get(key) !== value) put.run(key, value);
 		return next;
 	});
+
 	const markActiveEraDays = db.transaction((today: DateKey) => {
 		for (const { key, value } of dueEras.all(today)) {
 			const era = JSON.parse(value) as Era;
@@ -136,6 +79,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			put.run(key, JSON.stringify({ ...era, autoMarkedThrough: today }));
 		}
 	});
+
 	return {
 		db,
 		read,
@@ -145,13 +89,13 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 				listeners.delete(listener);
 			};
 		},
-		apply: (edits: Change[]) => commit(() => apply.immediate(edits)),
 		update: (mutate: (data: CalendarData) => CalendarData) =>
 			commit(() => update.immediate(mutate)),
 		markActiveEraDays: (today: DateKey) => commit(() => markActiveEraDays.immediate(today)),
 		transaction: <T>(write: () => T): T => commit(() => db.transaction(write).immediate())
 	};
 }
+
 let connection: ReturnType<typeof openCalendar>;
 let lastEraDay: DateKey | undefined;
 

@@ -1,17 +1,13 @@
+import * as v from 'valibot';
 import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
-import { formatDuration, validTime } from './duration';
-import { PALETTES, paletteFor, type PaletteId } from './measures';
-import { isRecord, isResourceId, normalizeDays } from './validation';
-
-export type Era = {
-	id: string;
-	name: string;
-	description: string;
-	archived: boolean;
-	linkedValue: EraLinkedValue;
-	palette?: PaletteId;
-	autoMarkedThrough?: DateKey;
-};
+import { durationSchema, formatDuration } from './duration';
+import { paletteFor, paletteIdSchema, type PaletteId } from './measures';
+import {
+	dateKeySchema,
+	plainRecordSchema,
+	resourceIdSchema,
+	storedTrimmedString
+} from './validation';
 
 export const ERA_LINKED_VALUES = {
 	none: 'None',
@@ -20,28 +16,67 @@ export const ERA_LINKED_VALUES = {
 	hours: 'Hours'
 } as const;
 export type EraLinkedValue = keyof typeof ERA_LINKED_VALUES;
-export type EraValues = { boolean: boolean; number: number; hours: number };
+export type EraValues = Required<v.InferOutput<typeof eraValuesSchema>>;
 export type EraValueKind = keyof EraValues;
-export type EraDay = { marked?: true; values?: Partial<EraValues> };
 export type EraNumberRange = { min: number; max: number };
-export type EraDays = Record<DateKey, Record<string, EraDay>>;
 export const ERA_NAME_LIMIT = 80;
 export const ERA_DESCRIPTION_LIMIT = 4000;
 export const ERA_FIELDS = ['name', 'description', 'archived', 'palette', 'linkedValue'] as const;
+
+export const eraSchema = v.pipe(
+	v.strictObject({
+		id: resourceIdSchema,
+		name: storedTrimmedString(1, ERA_NAME_LIMIT),
+		description: storedTrimmedString(0, ERA_DESCRIPTION_LIMIT),
+		archived: v.boolean(),
+		linkedValue: v.picklist(['none', 'boolean', 'number', 'hours']),
+		palette: v.exactOptional(paletteIdSchema),
+		autoMarkedThrough: v.exactOptional(dateKeySchema)
+	}),
+	v.check((era) => !era.archived || era.autoMarkedThrough === undefined)
+);
+export type Era = v.InferOutput<typeof eraSchema>;
+
+export const eraValuesSchema = v.pipe(
+	v.strictObject({
+		boolean: v.exactOptional(v.boolean()),
+		number: v.exactOptional(v.pipe(v.number(), v.finite())),
+		hours: v.exactOptional(durationSchema)
+	}),
+	v.check((values) => Object.keys(values).length > 0)
+);
+
+export const eraDaySchema = v.pipe(
+	v.strictObject({
+		marked: v.exactOptional(v.literal(true)),
+		values: v.exactOptional(eraValuesSchema)
+	}),
+	v.check((entry) => entry.marked === true || entry.values !== undefined)
+);
+export type EraDay = v.InferOutput<typeof eraDaySchema>;
+export type EraDays = Record<DateKey, Record<string, EraDay>>;
+
+export const erasSchema = v.pipe(
+	v.array(eraSchema),
+	v.check((eras) => new Set(eras.map((e) => e.id)).size === eras.length)
+);
+
+export const eraDaysSchema = plainRecordSchema(
+	dateKeySchema,
+	v.pipe(
+		plainRecordSchema(resourceIdSchema, eraDaySchema),
+		v.check((day) => Object.keys(day).length > 0)
+	)
+);
+
 export const eraPalette = (era: Pick<Era, 'palette'>) => paletteFor(era.palette ?? 'green');
 
-const valueValidators = {
-	boolean: (value: unknown) => typeof value === 'boolean',
-	number: (value: unknown) => typeof value === 'number' && Number.isFinite(value),
-	hours: validTime
-} satisfies Record<EraValueKind, (value: unknown) => boolean>;
-
-export const ERA_VALUE_KINDS = Object.keys(valueValidators) as EraValueKind[];
+export const ERA_VALUE_KINDS = Object.keys(eraValuesSchema.entries) as EraValueKind[];
 export function isEraValueKind(kind: unknown): kind is EraValueKind {
-	return typeof kind === 'string' && Object.hasOwn(valueValidators, kind);
+	return typeof kind === 'string' && Object.hasOwn(eraValuesSchema.entries, kind);
 }
 export function isEraValue<K extends EraValueKind>(kind: K, value: unknown): value is EraValues[K] {
-	return valueValidators[kind](value);
+	return v.is(eraValuesSchema.entries[kind].wrapped, value);
 }
 
 export function eraValueLabel(kind: EraLinkedValue, entry: EraDay): string {
@@ -109,71 +144,6 @@ export function eraIntensity(kind: EraLinkedValue, entry: EraDay, range?: EraNum
 	return Number.isFinite(width)
 		? (value - range.min) / width
 		: (value / 2 - range.min / 2) / (range.max / 2 - range.min / 2);
-}
-
-export function normalizeEra(value: unknown): Era | undefined {
-	if (!isRecord(value)) return;
-	const { id, name, description, archived, palette, linkedValue, autoMarkedThrough } = value;
-	const color = PALETTES.find(({ id }) => id === palette);
-	if (
-		!isResourceId(id) ||
-		typeof name !== 'string' ||
-		!name.trim() ||
-		name.trim().length > ERA_NAME_LIMIT ||
-		typeof description !== 'string' ||
-		description.trim().length > ERA_DESCRIPTION_LIMIT ||
-		typeof archived !== 'boolean' ||
-		(linkedValue !== 'none' && !isEraValueKind(linkedValue)) ||
-		(palette !== undefined && !color) ||
-		(autoMarkedThrough !== undefined && (archived || !isDateKey(autoMarkedThrough)))
-	)
-		return;
-	return {
-		id,
-		name: name.trim(),
-		description: description.trim(),
-		archived,
-		linkedValue,
-		...(color && { palette: color.id }),
-		...(isDateKey(autoMarkedThrough) && { autoMarkedThrough })
-	};
-}
-
-export function normalizeEras(value: unknown): Era[] {
-	const eras = new Map<string, Era>();
-	if (Array.isArray(value))
-		for (const item of value) {
-			const era = normalizeEra(item);
-			if (era) eras.set(era.id, era);
-		}
-	return [...eras.values()];
-}
-
-export function normalizeEraDays(value: unknown, eras: Era[]): EraDays {
-	const ids = new Set(eras.map(({ id }) => id));
-	return normalizeDays(value, (entries) => {
-		if (!isRecord(entries)) return;
-		const day: Record<string, EraDay> = {};
-		for (const [id, entry] of Object.entries(entries)) {
-			if (!ids.has(id) || !isRecord(entry)) continue;
-			const { marked, values } = entry;
-			const validValues = isRecord(values)
-				? Object.fromEntries(
-						ERA_VALUE_KINDS.filter((kind) => isEraValue(kind, values[kind])).map((kind) => [
-							kind,
-							values[kind]
-						])
-					)
-				: {};
-			const hasValues = Object.keys(validValues).length > 0;
-			if (marked === true || hasValues)
-				day[id] = {
-					...(marked === true ? { marked } : {}),
-					...(hasValues ? { values: validValues as Partial<EraValues> } : {})
-				};
-		}
-		if (Object.keys(day).length) return day;
-	});
 }
 
 function writeEntry(days: EraDays, date: DateKey, id: string, entry: EraDay) {

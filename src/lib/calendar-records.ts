@@ -1,23 +1,19 @@
+import * as v from 'valibot';
 import type { CalendarData } from './data-export';
-import { normalizeCounters } from './counters';
-import { normalizeDayEmojis } from './day-emojis';
-import { normalizeDayNotes } from './day-notes';
-import { normalizeEraDays, normalizeEras, type Era, type EraDay } from './eras';
-import { normalizeGitHubActivity } from './github-activity';
-import { normalizeLayout } from './layout';
-import { emptyMeasures, normalizeMeasures, type Measure, type MeasureValue } from './measures';
-import { normalizeNutrition, type FoodItem } from './nutrition';
-import { normalizeReminders, type Reminder } from './reminders';
-import { normalizeScreenApps } from './screen-apps';
-import { normalizeSleep } from './sleep';
-import { normalizeTime } from './time';
-import { DEFAULT_TIMELINE_COLOR, isTimelineColor } from './timeline-color';
-import { isRecord } from './validation';
-import { normalizeAutomatedValues } from './widget-data';
-import { WIDGETS, emptyLayout, type WidgetId } from './widgets';
+import { dayEmojisSchema } from './day-emojis';
+import { dayNotesSchema } from './day-notes';
+import { eraDaysSchema, erasSchema, type Era, type EraDay } from './eras';
+import { gitHubActivityDaysSchema } from './github-activity';
+import { emptyMeasures, measuresStateSchema, type Measure, type MeasureValue } from './measures';
+import { nutritionDaysSchema, type FoodItem } from './nutrition';
+import { remindersSchema, type Reminder } from './reminders';
+import { screenAppsDaysSchema } from './screen-apps';
+import { sleepDaysSchema } from './sleep';
+import { DEFAULT_TIMELINE_COLOR, timelineColorSchema } from './timeline-color';
+import { widgetMapSchema } from './widget-data';
+import { COUNTERS, TIME_WIDGETS, WIDGETS, emptyLayout, layoutSchema, type WidgetId } from './widgets';
 
 export type Section = keyof CalendarData;
-export type Change = { key: string; before: string | null; after: string | null };
 type RecordOptions = {
 	includeDefaultSettings?: boolean;
 	includeDefaultTimelineColor?: boolean;
@@ -27,7 +23,7 @@ type Decoder = (data: CalendarData, day: string, id: string, value: unknown) => 
 type RecordCodec = { daily: boolean; read: Decoder };
 type SectionCodec<K extends Section = Section> = {
 	empty: () => CalendarData[K];
-	normalize: (value: unknown, resolved: Partial<CalendarData>) => CalendarData[K];
+	schema: v.GenericSchema;
 	write: (data: CalendarData, put: PutRecord, options: RecordOptions) => void;
 	kinds: Record<string, RecordCodec>;
 };
@@ -38,11 +34,11 @@ type NestedDailyMapSection = 'time' | 'automated' | 'counters';
 function daySection<K extends DailyMapSection>(
 	section: K,
 	kind: string,
-	normalize: (value: unknown) => CalendarData[K]
+	schema: v.GenericSchema
 ): SectionCodec<K> {
 	return {
 		empty: () => ({}) as CalendarData[K],
-		normalize,
+		schema,
 		write: (data, put) => {
 			for (const [day, value] of Object.entries(data[section])) put(value, kind, day);
 		},
@@ -60,11 +56,11 @@ function daySection<K extends DailyMapSection>(
 function nestedDaySection<K extends NestedDailyMapSection>(
 	section: K,
 	kind: string,
-	normalize: (value: unknown) => CalendarData[K]
+	schema: v.GenericSchema
 ): SectionCodec<K> {
 	return {
 		empty: () => ({}) as CalendarData[K],
-		normalize,
+		schema,
 		write: (data, put) => {
 			for (const [day, values] of Object.entries(data[section]))
 				for (const [id, value] of Object.entries(values)) put(value, kind, day, id);
@@ -83,7 +79,7 @@ function nestedDaySection<K extends NestedDailyMapSection>(
 const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	timelineColor: {
 		empty: () => DEFAULT_TIMELINE_COLOR,
-		normalize: (value) => (isTimelineColor(value) ? value : DEFAULT_TIMELINE_COLOR),
+		schema: timelineColorSchema,
 		write: (data, put, { includeDefaultTimelineColor = false }) => {
 			if (includeDefaultTimelineColor || data.timelineColor !== DEFAULT_TIMELINE_COLOR)
 				put(data.timelineColor, 'timeline-color');
@@ -99,7 +95,7 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	},
 	eras: {
 		empty: () => [],
-		normalize: normalizeEras,
+		schema: erasSchema,
 		write: (data, put) => {
 			for (const era of data.eras) put(era, 'era', era.id);
 		},
@@ -114,7 +110,7 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	},
 	eraDays: {
 		empty: () => ({}),
-		normalize: (value, resolved) => normalizeEraDays(value, resolved.eras ?? []),
+		schema: eraDaysSchema,
 		write: (data, put) => {
 			for (const [day, entries] of Object.entries(data.eraDays))
 				for (const [id, entry] of Object.entries(entries)) {
@@ -137,11 +133,11 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 			}
 		}
 	},
-	emojis: daySection('emojis', 'emoji', normalizeDayEmojis),
-	notes: daySection('notes', 'note', normalizeDayNotes),
+	emojis: daySection('emojis', 'emoji', dayEmojisSchema),
+	notes: daySection('notes', 'note', dayNotesSchema),
 	measures: {
 		empty: emptyMeasures,
-		normalize: normalizeMeasures,
+		schema: measuresStateSchema,
 		write: (data, put) => {
 			for (const def of data.measures.definitions) put(def, 'measure', def.id);
 			for (const [day, values] of Object.entries(data.measures.days))
@@ -164,7 +160,7 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	},
 	nutrition: {
 		empty: () => ({}),
-		normalize: normalizeNutrition,
+		schema: nutritionDaysSchema,
 		write: (data, put) => {
 			for (const [day, items] of Object.entries(data.nutrition)) {
 				put(true, 'nutrition-day', day);
@@ -187,15 +183,15 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 			}
 		}
 	},
-	counters: nestedDaySection('counters', 'counter-value', normalizeCounters),
-	sleep: daySection('sleep', 'sleep', normalizeSleep),
-	time: nestedDaySection('time', 'time-value', normalizeTime),
-	screenApps: daySection('screenApps', 'screen-apps', normalizeScreenApps),
-	githubActivity: daySection('githubActivity', 'github-activity', normalizeGitHubActivity),
-	automated: nestedDaySection('automated', 'automated-value', normalizeAutomatedValues),
+	counters: nestedDaySection('counters', 'counter-value', widgetMapSchema(COUNTERS)),
+	sleep: daySection('sleep', 'sleep', sleepDaysSchema),
+	time: nestedDaySection('time', 'time-value', widgetMapSchema(TIME_WIDGETS)),
+	screenApps: daySection('screenApps', 'screen-apps', screenAppsDaysSchema),
+	githubActivity: daySection('githubActivity', 'github-activity', gitHubActivityDaysSchema),
+	automated: nestedDaySection('automated', 'automated-value', widgetMapSchema(WIDGETS)),
 	layout: {
 		empty: emptyLayout,
-		normalize: normalizeLayout,
+		schema: layoutSchema,
 		write: (data, put, { includeDefaultSettings = false }) => {
 			for (const widget of WIDGETS) {
 				const settings = data.layout.widgets[widget.id];
@@ -215,7 +211,7 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	},
 	reminders: {
 		empty: () => [],
-		normalize: normalizeReminders,
+		schema: remindersSchema,
 		write: (data, put) => {
 			for (const reminder of data.reminders) put(reminder, 'reminder', reminder.id);
 		},
@@ -230,6 +226,18 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	}
 };
 
+export const calendarDataSchema = v.pipe(
+	v.strictObject(
+		Object.fromEntries(Object.entries(SECTIONS).map(([k, codec]) => [k, codec.schema])) as {
+			[K in Section]: v.GenericSchema<CalendarData[K]>;
+		}
+	),
+	v.check(({ eras, eraDays }) => {
+		const eraIds = new Set(eras.map(({ id }) => id));
+		return Object.values(eraDays).every((entries) => Object.keys(entries).every((id) => eraIds.has(id)));
+	}, 'Unknown era reference in eraDays.')
+);
+
 const recordKinds = new Map<string, RecordCodec>(
 	Object.values(SECTIONS).flatMap((codec) => Object.entries(codec.kinds))
 );
@@ -241,28 +249,12 @@ export const emptyCalendar = (): CalendarData =>
 		Object.entries(SECTIONS).map(([key, codec]) => [key, codec.empty()])
 	) as CalendarData;
 
-export function normalizeCalendarData(raw: Record<string, unknown>): CalendarData {
-	if (!isRecord(raw)) throw new Error('Invalid calendar data');
-	const canonical: Record<string, unknown> = {};
-	for (const [key, codec] of Object.entries(SECTIONS))
-		canonical[key] = codec.normalize(raw[key], canonical as Partial<CalendarData>);
-	return canonical as CalendarData;
-}
-
 // Keys identify independently editable records. Missing rows differ from stored JSON null.
 export function records(data: CalendarData, options: RecordOptions = {}) {
 	const rows = new Map<string, string>();
 	const put: PutRecord = (value, ...path) => rows.set(JSON.stringify(path), JSON.stringify(value));
 	for (const codec of Object.values(SECTIONS)) codec.write(data, put, options);
 	return rows;
-}
-
-export function changes(before: CalendarData, after: CalendarData): Change[] {
-	const old = records(before),
-		next = records(after);
-	return [...new Set([...old.keys(), ...next.keys()])]
-		.filter((key) => old.get(key) !== next.get(key))
-		.map((key) => ({ key, before: old.get(key) ?? null, after: next.get(key) ?? null }));
 }
 
 export function decode(rows: { key: string; value: string }[]): CalendarData {

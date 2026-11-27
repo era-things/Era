@@ -1,31 +1,51 @@
+import { isDeepStrictEqual } from 'node:util';
+import * as v from 'valibot';
 import {
-	reply,
-	noContent,
+	PALETTES,
+	measureTypeSchema,
+	paletteIdSchema,
+	removeMeasure,
+	type Measure
+} from '../../measures';
+import { createResourceId } from '../../resource-id';
+import { resourceIdSchema, trimmedInputString } from '../../validation';
+import {
 	fail,
-	invalid,
-	object,
-	resourceId,
 	measureFor,
-	measureName,
-	palette,
+	noContent,
+	parseBody,
+	reply,
+	resourceId,
 	uniqueMeasureName,
 	type ApiContext,
 	type ApiRoute
 } from './shared';
-import { isDeepStrictEqual } from 'node:util';
-import { PALETTES, removeMeasure, type Measure } from '../../measures';
+
+const nameSchema = trimmedInputString(1, 80, 'Use a name of 1–80 characters.');
+
+const createMeasureSchema = v.strictObject({
+	id: v.optional(resourceIdSchema),
+	name: nameSchema,
+	type: measureTypeSchema,
+	palette: v.optional(paletteIdSchema)
+});
+
+const patchMeasureSchema = v.strictObject({
+	name: v.optional(nameSchema),
+	palette: v.optional(paletteIdSchema)
+});
+
 function listMeasures({ store }: ApiContext) {
 	return reply({ measures: store.read().measures.definitions, palettes: PALETTES });
 }
+
 function createMeasure({ store, body }: ApiContext) {
-	const payload = object(body, ['id', 'name', 'type', 'palette'], ['name', 'type']);
-	if (payload.type !== 'uint' && payload.type !== 'boolean')
-		invalid('Use uint or boolean.', 'type');
+	const payload = parseBody(createMeasureSchema, body);
 	const measure: Measure = {
-		id: resourceId(payload.id ?? crypto.randomUUID()),
-		name: measureName(payload.name),
+		id: payload.id ?? createResourceId(),
+		name: payload.name,
 		type: payload.type,
-		palette: palette(payload.palette ?? 'green')
+		palette: payload.palette ?? 'green'
 	};
 	let created = true;
 	store.update((data) => {
@@ -44,19 +64,20 @@ function createMeasure({ store, body }: ApiContext) {
 	});
 	return reply(measure, created ? 201 : 200);
 }
+
 function getMeasure({ store, params }: ApiContext) {
-	const id = resourceId(params.id);
-	return reply(measureFor(store.read(), id));
+	return reply(measureFor(store.read(), resourceId(params.id)));
 }
+
 function updateMeasure({ store, body, params }: ApiContext) {
 	const id = resourceId(params.id);
-	const payload = object(body, ['name', 'palette']);
+	const payload = parseBody(patchMeasureSchema, body);
 	let updated!: Measure;
 	store.update((data) => {
 		updated = {
 			...measureFor(data, id),
-			...(Object.hasOwn(payload, 'name') ? { name: measureName(payload.name) } : {}),
-			...(Object.hasOwn(payload, 'palette') ? { palette: palette(payload.palette) } : {})
+			...(payload.name !== undefined ? { name: payload.name } : {}),
+			...(payload.palette !== undefined ? { palette: payload.palette } : {})
 		};
 		uniqueMeasureName(data, updated);
 		return {
@@ -69,11 +90,13 @@ function updateMeasure({ store, body, params }: ApiContext) {
 	});
 	return reply(updated);
 }
+
 function deleteMeasure({ store, params }: ApiContext) {
 	const id = resourceId(params.id);
 	store.update((data) => ({ ...data, measures: removeMeasure(data.measures, id) }));
 	return noContent();
 }
+
 export const measureRoutes = [
 	{ pattern: /^measures$/, methods: { GET: listMeasures, POST: createMeasure } },
 	{

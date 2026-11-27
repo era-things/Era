@@ -1,12 +1,29 @@
-import { isRecord, normalizeDays } from './validation';
+import * as v from 'valibot';
+import { dayRecordSchema, wholeRangeSchema } from './validation';
 
-export type ScreenApp = {
-	package: string;
-	name: string;
-	minutes: number;
-	lastUsed?: string;
-};
+export const screenAppSchema = v.strictObject({
+	package: v.pipe(v.string(), v.check((s) => !!s.trim())),
+	name: v.string(),
+	minutes: wholeRangeSchema(1440),
+	lastUsed: v.exactOptional(
+		v.pipe(
+			v.string(),
+			v.check((s) => Number.isFinite(Date.parse(s)))
+		)
+	)
+});
 
+export const screenAppsSchema = v.pipe(
+	v.array(screenAppSchema),
+	v.check(
+		(apps) => new Set(apps.map((app) => app.package)).size === apps.length,
+		'Expected a list of distinct apps with usage minutes.'
+	)
+);
+
+export const screenAppsDaysSchema = dayRecordSchema(screenAppsSchema);
+
+export type ScreenApp = v.InferOutput<typeof screenAppSchema>;
 export type ScreenAppShare = ScreenApp & { share: number };
 
 export function screenAppShares(
@@ -22,32 +39,3 @@ export function screenAppShares(
 			share: total === 0 ? 0 : (app.minutes / total) * 100
 		}));
 }
-
-export function validScreenApp(app: unknown): app is ScreenApp {
-	return (
-		isRecord(app) &&
-		Object.keys(app).every((key) => ['package', 'name', 'minutes', 'lastUsed'].includes(key)) &&
-		typeof app.package === 'string' &&
-		!!app.package.trim() &&
-		typeof app.name === 'string' &&
-		typeof app.minutes === 'number' &&
-		Number.isInteger(app.minutes) &&
-		app.minutes >= 0 &&
-		app.minutes <= 1440 &&
-		(!Object.hasOwn(app, 'lastUsed') ||
-			(typeof app.lastUsed === 'string' && Number.isFinite(Date.parse(app.lastUsed))))
-	);
-}
-
-export function validScreenApps(value: unknown): value is ScreenApp[] {
-	if (!Array.isArray(value)) return false;
-	const packages = new Set<string>();
-	for (const app of value) {
-		if (!validScreenApp(app) || packages.has(app.package)) return false;
-		packages.add(app.package);
-	}
-	return true;
-}
-
-export const normalizeScreenApps = (value: unknown) =>
-	normalizeDays(value, (apps) => (validScreenApps(apps) ? apps : undefined));

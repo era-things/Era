@@ -1,56 +1,73 @@
-import { isDateKey } from '../../calendar';
+import * as v from 'valibot';
 import type { CalendarData } from '../../data-export';
-import { removeNestedEntry, upsertById } from '../../records';
 import {
-	ERA_FIELDS,
+	ERA_DESCRIPTION_LIMIT,
+	ERA_NAME_LIMIT,
+	eraSchema,
 	isEraValue,
 	isEraValueKind,
-	normalizeEra,
 	setEraMarks,
-	setEraValue
+	setEraValue,
+	type Era
 } from '../../eras';
+import { paletteIdSchema } from '../../measures';
+import { removeNestedEntry, upsertById } from '../../records';
+import { dateKeySchema, trimmedInputString } from '../../validation';
+import { currentEraDay } from '../era-day';
 import {
 	dayKey,
 	findOr404,
 	invalid,
 	noContent,
-	object,
-	palette,
+	parseBody,
 	reply,
 	resourceId,
 	type ApiContext,
 	type ApiRoute
 } from './shared';
-import { currentEraDay } from '../era-day';
+
+const eraInputSchema = v.strictObject({
+	name: trimmedInputString(1, ERA_NAME_LIMIT, `Use 1–${ERA_NAME_LIMIT} characters.`),
+	description: trimmedInputString(0, ERA_DESCRIPTION_LIMIT, `Use up to ${ERA_DESCRIPTION_LIMIT} characters.`),
+	archived: v.boolean(),
+	linkedValue: eraSchema.entries.linkedValue,
+	palette: v.optional(v.nullable(paletteIdSchema)),
+	active: v.optional(v.boolean('Use true or false.'))
+});
+const eraPatchSchema = v.partial(eraInputSchema);
+
+const patchMarksSchema = v.strictObject({
+	mark: v.optional(v.array(dateKeySchema, 'Use a list of calendar dates.')),
+	unmark: v.optional(v.array(dateKeySchema, 'Use a list of calendar dates.'))
+});
 
 const findEra = (data: CalendarData, id: string) =>
 	findOr404(data.eras, id, 'era_not_found', 'Unknown era.');
 
 function saveEra({ store, params, body, method }: ApiContext) {
 	const id = resourceId(params.id);
-	const payload = object(
-		body,
-		[...ERA_FIELDS, 'active'],
-		method === 'PUT' ? ['name', 'description', 'archived', 'linkedValue'] : []
-	);
-	if (Object.hasOwn(payload, 'palette'))
-		payload.palette = payload.palette === null ? undefined : palette(payload.palette);
-	const { active, ...fields } = payload;
-	if (active !== undefined && typeof active !== 'boolean') invalid('Use true or false.', 'active');
+	const payload = parseBody(method === 'PUT' ? eraInputSchema : eraPatchSchema, body);
+	const { active, palette, ...fields } = payload;
 	const next = store.update((data) => {
 		const previous =
 			method === 'PATCH' ? findEra(data, id) : data.eras.find((item) => item.id === id);
-		const archived = fields.archived ?? previous?.archived;
+		const archived = fields.archived ?? previous?.archived ?? false;
 		const autoMarkedThrough =
-			archived === true || active === false
+			archived || active === false
 				? undefined
 				: (previous?.autoMarkedThrough ?? (active ? currentEraDay().date : undefined));
-		const era = normalizeEra({ ...previous, ...fields, id, autoMarkedThrough });
-		if (!era)
-			invalid(
-				'Use a name of 1–80 characters, a description of up to 4000 characters, a boolean archive status, and a valid linked value type.',
-				'body'
-			);
+		const nextPalette = palette === undefined ? previous?.palette : (palette ?? undefined);
+		const candidate = {
+			...previous,
+			...fields,
+			id,
+			archived,
+			...(nextPalette !== undefined ? { palette: nextPalette } : {}),
+			...(autoMarkedThrough !== undefined ? { autoMarkedThrough } : {})
+		};
+		if (nextPalette === undefined) delete candidate.palette;
+		if (autoMarkedThrough === undefined) delete candidate.autoMarkedThrough;
+		const era: Era = v.parse(eraSchema, candidate);
 		return {
 			...data,
 			eras: upsertById(data.eras, era)
@@ -69,17 +86,9 @@ function deleteEra({ store, params }: ApiContext) {
 	return noContent();
 }
 
-function dates(value: unknown, field: string): string[] {
-	if (!Array.isArray(value) || !value.every(isDateKey))
-		invalid('Use a list of calendar dates.', field);
-	return value;
-}
-
 function patchMarks({ store, params, body }: ApiContext) {
 	const id = resourceId(params.id);
-	const payload = object(body, ['mark', 'unmark']);
-	const mark = dates(payload.mark ?? [], 'mark');
-	const unmark = dates(payload.unmark ?? [], 'unmark');
+	const { mark = [], unmark = [] } = parseBody(patchMarksSchema, body);
 	const marking = new Set(mark);
 	if (unmark.some((date) => marking.has(date)))
 		invalid('A date can only be marked or unmarked in one request.', 'unmark');
@@ -97,7 +106,7 @@ function updateValue({ store, params, body, method }: ApiContext) {
 	if (!isEraValueKind(kind)) invalid('Choose boolean, number, or hours.', 'kind');
 	let value = null;
 	if (method === 'PUT') {
-		const input = object(body, ['value'], ['value']).value;
+		const input = parseBody(v.strictObject({ value: v.unknown() }), body).value;
 		if (!isEraValue(kind, input)) invalid('Enter a valid linked value.', 'value');
 		value = input;
 	}

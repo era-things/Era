@@ -1,8 +1,9 @@
-import type { openCalendar } from '../database';
+import * as v from 'valibot';
 import type { CalendarData } from '../../data-export';
-import { isDateKey } from '../../calendar';
-import { isRecord, isResourceId } from '../../validation';
-import { PALETTES, type Measure } from '../../measures';
+import type { Measure } from '../../measures';
+import { dateKeySchema, isRecord, resourceIdSchema } from '../../validation';
+import type { openCalendar } from '../database';
+
 export type Store = ReturnType<typeof openCalendar>;
 export type ApiMethod = 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE';
 export type ApiContext = {
@@ -16,6 +17,7 @@ export type ApiHandler = (context: ApiContext) => Response | Promise<Response>;
 export type ApiRoute = { pattern: RegExp; methods: Partial<Record<ApiMethod, ApiHandler>> };
 export const reply = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
 	Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } });
+
 export class ApiError extends Error {
 	constructor(
 		public status: number,
@@ -37,6 +39,35 @@ export function invalid(message: string, field: string): never {
 	return fail(400, 'invalid_value', message, field);
 }
 
+export function parseBody<TSchema extends v.GenericSchema>(
+	schema: TSchema,
+	value: unknown,
+	fallbackMessage?: string,
+	fallbackField = 'body'
+): v.InferOutput<TSchema> {
+	const result = v.safeParse(schema, value);
+	if (result.success) return result.output;
+	if (!isRecord(value) && schema.type === 'strict_object')
+		invalid('Expected a JSON object.', 'body');
+	const unknownField = result.issues.find(
+		(issue) =>
+			issue.type === 'strict_object' &&
+			issue.path?.at(-1)?.origin === 'key' &&
+			issue.expected === 'never'
+	);
+	const issue = unknownField ?? result.issues[0];
+	const dotPath = v.getDotPath(issue);
+	const field = dotPath || fallbackField;
+	if (unknownField) fail(400, 'unknown_field', `Unknown field: ${field}.`, field);
+	if (
+		issue.type === 'strict_object' &&
+		issue.path?.at(-1)?.origin === 'key' &&
+		issue.input === undefined
+	)
+		fail(400, 'required_field', `Missing field: ${field}.`, field);
+	invalid(fallbackMessage ?? issue.message, field);
+}
+
 export function object(
 	value: unknown,
 	allowed: string[],
@@ -51,13 +82,11 @@ export function object(
 }
 
 export function resourceId(value: unknown, field = 'id'): string {
-	if (!isResourceId(value)) invalid('Use 1–80 letters, digits, or hyphens.', field);
-	return value;
+	return parseBody(resourceIdSchema, value, 'Use 1–80 letters, digits, or hyphens.', field);
 }
 
 export function dayKey(value: string) {
-	if (!isDateKey(value)) invalid('Use a real calendar date in YYYY-MM-DD format.', 'date');
-	return value;
+	return parseBody(dateKeySchema, value, 'Use a real calendar date in YYYY-MM-DD format.', 'date');
 }
 
 export function findOr404<T extends { id: string }>(
@@ -74,17 +103,6 @@ export function findOr404<T extends { id: string }>(
 
 export function measureFor(data: CalendarData, id: string) {
 	return findOr404(data.measures.definitions, id, 'measure_not_found', 'Unknown measure.');
-}
-
-export function measureName(value: unknown): string {
-	if (typeof value !== 'string' || !value.trim() || value.trim().length > 80)
-		invalid('Use a name of 1–80 characters.', 'name');
-	return value.trim();
-}
-
-export function palette(value: unknown): Measure['palette'] {
-	if (!PALETTES.some((item) => item.id === value)) invalid('Unknown color palette.', 'palette');
-	return value as Measure['palette'];
 }
 
 export function uniqueMeasureName(data: CalendarData, measure: Measure) {

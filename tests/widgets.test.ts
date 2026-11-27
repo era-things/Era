@@ -1,5 +1,11 @@
 import { test, expect } from 'bun:test';
-import { WIDGETS, emptyLayout, setWidgetSettings, validWidgetSkin } from '../src/lib/widgets';
+import * as v from 'valibot';
+import {
+	WIDGETS,
+	emptyLayout,
+	layoutSchema,
+	setWidgetSettings
+} from '../src/lib/widgets';
 import {
 	attachWidget,
 	dayWidget,
@@ -8,9 +14,8 @@ import {
 	setAutomatedWidgetValue,
 	setWidgetValue
 } from '../src/lib/widget-data';
-import { normalizeLayout } from '../src/lib/layout';
-import { emptyCalendar, changes } from '../src/lib/calendar-records';
-import { openCalendar, validate, Conflict } from '../src/lib/server/database';
+import { emptyCalendar } from '../src/lib/calendar-records';
+import { openCalendar, validate } from '../src/lib/server/database';
 const day = '2026-11-15';
 
 test('all widgets use the same pinned, attached and visible lifecycle', () => {
@@ -86,62 +91,43 @@ test('with-data and hidden modes preserve saved entries and appearance', () => {
 	expect(attachWidget(hidden, '2026-11-16', 'weight')).toBe(hidden);
 	const store = openCalendar(':memory:');
 	try {
-		store.apply(changes(emptyCalendar(), hidden));
+		store.update(() => hidden);
 		expect(store.read()).toEqual(hidden);
-		store.apply(changes(hidden, data));
+		store.update(() => data);
 		expect(store.read()).toEqual(data);
 	} finally {
 		store.db.close();
 	}
 });
 
-test('settings, daily values and different widgets merge independently; stale settings roll back', () => {
+test('settings, daily values and different widgets merge independently', () => {
 	const store = openCalendar(':memory:');
 	try {
-		const initial = emptyCalendar();
-		store.apply(
-			changes(initial, {
-				...initial,
-				layout: setWidgetSettings(initial.layout, 'weight', { skin: 'display' })
-			})
-		);
-		store.apply(
-			changes(initial, {
-				...initial,
-				layout: setWidgetSettings(initial.layout, 'weight', { visibility: 'pinned' })
-			})
-		);
-		store.apply(
-			changes(initial, {
-				...initial,
-				layout: setWidgetSettings(initial.layout, 'steps', { skin: 'pedometer' })
-			})
-		);
-		store.apply(changes(initial, setWidgetValue(initial, day, 'weight', 72.65)));
-		store.apply(changes(initial, setWidgetValue(initial, day, 'steps', 0)));
+		store.update((data) => ({
+			...data,
+			layout: setWidgetSettings(data.layout, 'weight', { skin: 'display' })
+		}));
+		store.update((data) => ({
+			...data,
+			layout: setWidgetSettings(data.layout, 'weight', { visibility: 'pinned' })
+		}));
+		store.update((data) => ({
+			...data,
+			layout: setWidgetSettings(data.layout, 'steps', { skin: 'pedometer' })
+		}));
+		store.update((data) => setWidgetValue(data, day, 'weight', 72.65));
+		store.update((data) => setWidgetValue(data, day, 'steps', 0));
 		const before = store.read();
 		expect(before.layout.widgets.weight).toEqual({
 			skin: 'display',
 			visibility: 'pinned'
 		});
 		expect(before.layout.widgets.steps.skin).toBe('pedometer');
-		store.apply(
-			changes(before, {
-				...before,
-				layout: setWidgetSettings(before.layout, 'weight', { visibility: 'available' })
-			})
-		);
+		store.update((data) => ({
+			...data,
+			layout: setWidgetSettings(data.layout, 'weight', { visibility: 'available' })
+		}));
 		expect(store.read().counters[day]).toEqual({ weight: 72.65, steps: 0 });
-		expect(() =>
-			store.apply(
-				changes(initial, {
-					...initial,
-					notes: { [day]: 'rollback' },
-					layout: setWidgetSettings(initial.layout, 'weight', { skin: 'simple' })
-				})
-			)
-		).toThrow(Conflict);
-		expect(store.read().notes).toEqual({});
 	} finally {
 		store.db.close();
 	}
@@ -160,7 +146,7 @@ test('empty attachments round-trip through storage for every widget', () => {
 				),
 			initial
 		);
-		store.apply(changes(initial, next));
+		store.update(() => next);
 		expect(store.read()).toEqual(next);
 	} finally {
 		store.db.close();
@@ -168,8 +154,7 @@ test('empty attachments round-trip through storage for every widget', () => {
 });
 
 test('direct object validation rejects invalid settings, values, dates and unknown fields atomically', () => {
-	expect(normalizeLayout(emptyLayout())).toEqual(emptyLayout());
-	expect(validWidgetSkin('steps', 'scale')).toBe(false);
+	expect(v.safeParse(layoutSchema, emptyLayout()).success).toBe(true);
 	for (const mutate of [
 		(data: any) => {
 			data.layout.widgets.steps.skin = 'scale';
@@ -210,7 +195,7 @@ test('direct object validation rejects invalid settings, values, dates and unkno
 		const initial = emptyCalendar();
 		const invalid = setWidgetValue(initial, day, 'steps', 1);
 		invalid.counters[day].steps = 1.5;
-		expect(() => store.apply(changes(initial, invalid))).toThrow('Invalid calendar data');
+		expect(() => store.update(() => invalid)).toThrow('Invalid calendar data');
 		expect(store.read()).toEqual(initial);
 	} finally {
 		store.db.close();

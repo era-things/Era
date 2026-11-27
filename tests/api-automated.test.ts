@@ -1,7 +1,8 @@
 import { test, expect } from 'bun:test';
 import { openCalendar } from '../src/lib/server/database';
-import { changes, emptyCalendar } from '../src/lib/calendar-records';
+import { emptyCalendar } from '../src/lib/calendar-records';
 import { serializeDataExport } from '../src/lib/data-export';
+import { restoreBackup } from '../src/lib/server/backup';
 import { apiTestClient } from './api-client-helper';
 
 test('automated writes need no credentials, preserve manual values, and survive export and restore', async () => {
@@ -23,8 +24,7 @@ test('automated writes need no credentials, preserve manual values, and survive 
 			manualValue: { durationMinutes: null },
 			automatedValue: latestReport
 		});
-		const { app, exportedAt, ...backup } = JSON.parse(serializeDataExport(store.read()));
-		restored.apply(changes(emptyCalendar(), backup));
+		restoreBackup(restored, JSON.parse(serializeDataExport(store.read())));
 		expect(restored.read()).toEqual(store.read());
 		for (let attempt = 0; attempt < 2; attempt++) {
 			expect((await call(`${path}/manual`, 'DELETE')).status).toBe(204);
@@ -133,7 +133,13 @@ test('phone app item writes preserve the automated duration and neighboring apps
 		expect(
 			(await call(`${widget}/automated`, 'PUT', { durationMinutes: 40, apps: [other] })).status
 		).toBe(204);
-		expect((await call(app, 'PUT', example)).status).toBe(200);
+		const missing = await call(app, 'PUT', { name: example.name });
+		expect(missing.status).toBe(400);
+		expect(await missing.json()).toMatchObject({ error: { code: 'required_field', field: 'minutes' } });
+		const unknown = await call(app, 'PATCH', { package: 'different.app' });
+		expect(unknown.status).toBe(400);
+		expect(await unknown.json()).toMatchObject({ error: { code: 'unknown_field', field: 'package' } });
+		expect((await call(app, 'PUT', { name: example.name, minutes: example.minutes })).status).toBe(200);
 		expect((await call(app, 'PUT', example)).status).toBe(200);
 		expect((await call(app, 'PATCH', { minutes: 20 })).status).toBe(200);
 		expect((await call(app, 'PATCH', { minutes: 1441 })).status).toBe(400);
@@ -215,8 +221,7 @@ test('automated sleep metrics persist independently of the clock duration', asyn
 		expect(automatedValue).toEqual({ ...clocks, durationMinutes: 480, metrics });
 		const restored = openCalendar(':memory:');
 		try {
-			const { app, exportedAt, ...backup } = JSON.parse(serializeDataExport(store.read()));
-			restored.apply(changes(emptyCalendar(), backup));
+			restoreBackup(restored, JSON.parse(serializeDataExport(store.read())));
 			expect(restored.read().automated[day].sleep?.metrics).toEqual(metrics);
 		} finally {
 			restored.db.close();

@@ -1,16 +1,14 @@
-import type { DayEmojis } from './day-emojis';
-import type { MeasuresState } from './measures';
-import type { Reminder } from './reminders';
-import type { NutritionDays } from './nutrition';
-import type { DayNotes } from './day-notes';
-import type { CounterDays } from './counters';
-import type { LayoutState, WidgetValues } from './widgets';
 import type { DateKey } from './calendar';
-import type { SleepDays } from './sleep';
-import type { TimeDays } from './time';
-import type { ScreenApp } from './screen-apps';
-import type { GitHubActivity } from './github-activity';
+import type { DayEmojis } from './day-emojis';
+import type { DayNotes } from './day-notes';
 import type { Era, EraDays } from './eras';
+import type { GitHubActivity } from './github-activity';
+import type { MeasuresState } from './measures';
+import type { NutritionDays } from './nutrition';
+import type { Reminder } from './reminders';
+import type { ScreenApp } from './screen-apps';
+import type { SleepDays } from './sleep';
+import type { CounterDays, LayoutState, TimeDays, WidgetValues } from './widgets';
 
 export type CalendarData = {
 	timelineColor: string;

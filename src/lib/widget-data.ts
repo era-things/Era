@@ -1,14 +1,16 @@
+import * as v from 'valibot';
 import type { CalendarData } from './data-export';
 import { isDateKey, type DateKey } from './calendar';
 import { omitDayEntry } from './records';
-import { isRecord, normalizeDays } from './validation';
+import { dateKeySchema, plainRecordSchema } from './validation';
 import {
 	WIDGETS,
+	automatedExtraFor,
 	validWidgetValue,
 	widgetFor,
-	type AutomatedExtra,
 	type HourWidget,
 	type HourWidgetData,
+	type Widget,
 	type WidgetData,
 	type WidgetDataContext,
 	type WidgetId,
@@ -17,9 +19,16 @@ import {
 	type WidgetValues
 } from './widgets';
 
-function automatedExtraFor(id: WidgetId): AutomatedExtra | undefined {
-	const definition = widgetFor(id);
-	return 'automatedExtra' in definition ? definition.automatedExtra : undefined;
+export function widgetMapSchema<W extends Widget>(widgets: readonly W[]) {
+	return plainRecordSchema(
+		dateKeySchema,
+		v.pipe(
+			v.strictObject(
+				Object.fromEntries(widgets.map((widget) => [widget.id, v.exactOptional(widget.schema)]))
+			),
+			v.check((day) => Object.keys(day).length > 0)
+		)
+	);
 }
 
 export function manualWidgetValue<K extends WidgetId>(
@@ -51,16 +60,6 @@ export function hourWidgetMinutes(data: HourWidgetData, day: DateKey, widget: Ho
 	const sleep = widgetValue(data, day, widget.id);
 	const automated = data.automated[day]?.[widget.id] !== undefined;
 	return sleep && widget.hasData(sleep, { automated }) ? (sleep.duration ?? 0) : 0;
-}
-
-export function normalizeAutomatedValues(value: unknown): CalendarData['automated'] {
-	return normalizeDays(value, (entry) => {
-		if (!isRecord(entry)) return;
-		const values = WIDGETS.filter(({ id, valid }) => valid(entry[id])).map(
-			({ id }) => [id, entry[id]] as const
-		);
-		if (values.length) return Object.fromEntries(values);
-	});
 }
 
 export function setAutomatedWidgetValue<K extends WidgetId>(
@@ -122,9 +121,8 @@ export function setWidgetValue<T extends WidgetData, K extends WidgetId>(
 	id: K,
 	value: WidgetValues[K]
 ): T {
-	const definition = widgetFor(id);
-	if (!isDateKey(day) || !definition.valid(value)) return data;
-	const storage = definition.storage;
+	if (!isDateKey(day) || !validWidgetValue(id, value)) return data;
+	const { storage } = widgetFor(id);
 	const daily =
 		'key' in storage ? { ...(data[storage.section][day] as object), [storage.key]: value } : value;
 	return { ...data, [storage.section]: { ...data[storage.section], [day]: daily } };

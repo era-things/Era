@@ -1,12 +1,17 @@
+import * as v from 'valibot';
+import type { DateKey } from './calendar';
 import type { CalendarData } from './data-export';
-import { NUTRIENTS, validFoodItem, type FoodItem } from './nutrition';
-import { emptySleep, validSleep, type Sleep } from './sleep';
-import { validTime } from './duration';
-import { validScreenApps, type ScreenApp } from './screen-apps';
-import { WIDGET_ICONS, type WidgetIcon } from './widget-icons';
+import { durationSchema } from './duration';
 import type { PaletteId } from './measures';
+import { foodItemsSchema, NUTRIENTS, type FoodItem } from './nutrition';
+import { screenAppsSchema, type ScreenApp } from './screen-apps';
+import { emptySleep, sleepSchema, type Sleep } from './sleep';
+import { nonNegIntSchema, nonNegNumSchema } from './validation';
+import { WIDGET_ICONS, type WidgetIcon } from './widget-icons';
 
-export type WidgetKindValues = {
+type WidgetIconId = 'phone' | 'gym' | 'reading' | 'movie' | 'steam' | 'weight' | 'steps';
+
+type WidgetKindValues = {
 	sleep: Sleep;
 	nutrition: FoodItem[];
 	counter: number | null;
@@ -16,13 +21,14 @@ export type WidgetKindValues = {
 export type WidgetKind = keyof WidgetKindValues;
 export const WIDGET_VISIBILITIES = ['pinned', 'available', 'with-data', 'hidden'] as const;
 export type WidgetVisibility = (typeof WIDGET_VISIBILITIES)[number];
+const widgetVisibilitySchema = v.picklist(WIDGET_VISIBILITIES, 'Unknown widget visibility.');
 
 export type WidgetDataContext = { automated: boolean; screenApps?: readonly ScreenApp[] };
-export type TimeTheme = { ink: string; muted: string; accent: string; surface: string };
-export type AutomatedExtra = {
+type TimeTheme = { ink: string; muted: string; accent: string; surface: string };
+type AutomatedExtra = {
 	section: 'screenApps';
 	field: 'apps';
-	valid: (value: unknown) => value is ScreenApp[];
+	schema: typeof screenAppsSchema;
 	errorMessage: string;
 };
 
@@ -36,9 +42,8 @@ type WidgetContract = {
 		kind: K;
 		placement: 'main' | 'time' | 'footer';
 		storage: { section: string; key?: string };
-		valid: (value: unknown) => value is WidgetKindValues[K];
+		schema: v.GenericSchema<WidgetKindValues[K]>;
 		hasData: (value: WidgetKindValues[K], context: WidgetDataContext) => boolean;
-		fields: readonly WidgetField[];
 		compact: boolean;
 		visibility: WidgetVisibility;
 		skin: string;
@@ -48,11 +53,14 @@ type WidgetContract = {
 		integer?: boolean;
 		initial: Readonly<WidgetKindValues[K]>;
 		sample: Readonly<WidgetKindValues[K]>;
-	} & (K extends 'sleep' | 'time' ? { chartPalette: PaletteId } : object) &
+	} & (K extends 'sleep'
+		? { fields: readonly WidgetField[] }
+		: { fields: readonly [WidgetField]; inputMessage: string }) &
+		(K extends 'sleep' | 'time' ? { chartPalette: PaletteId } : object) &
 		(K extends 'time' ? { theme: TimeTheme; automatedExtra?: AutomatedExtra } : object);
 }[WidgetKind];
 
-export type WidgetField = {
+type WidgetField = {
 	name: string;
 	type: 'integer' | 'number' | 'time' | 'string' | 'array';
 	nullable?: boolean;
@@ -60,34 +68,28 @@ export type WidgetField = {
 	max?: number;
 };
 
-const validNumber = (value: unknown, integer: boolean): value is number =>
-	typeof value === 'number' &&
-	Number.isFinite(value) &&
-	value >= 0 &&
-	value <= Number.MAX_SAFE_INTEGER &&
-	(!integer || Number.isSafeInteger(value));
+const counterBehavior = (integer: boolean) => {
+	return {
+		integer,
+		schema: v.nullable(integer ? nonNegIntSchema : nonNegNumSchema),
+		inputMessage: integer
+			? 'Use a non-negative whole number, or null.'
+			: 'Use a non-negative number, or null.',
+		fields: [
+			{
+				name: 'value',
+				type: integer ? 'integer' : 'number',
+				nullable: true,
+				min: 0,
+				max: Number.MAX_SAFE_INTEGER
+			}
+		] as const
+	};
+};
 
-const counterFields = (integer: boolean): WidgetField[] => [
-	{
-		name: 'value',
-		type: integer ? 'integer' : 'number',
-		nullable: true,
-		min: 0,
-		max: Number.MAX_SAFE_INTEGER
-	}
-];
+const timeValueSchema = v.nullable(durationSchema);
 
-const counterBehavior = (integer: boolean) => ({
-	integer,
-	fields: counterFields(integer),
-	valid: (value: unknown): value is number | null => value === null || validNumber(value, integer)
-});
-
-const durationFields = [
-	{ name: 'durationMinutes', type: 'integer', nullable: true, min: 0, max: 1440 }
-] as const;
-
-const timeWidget = <K extends keyof typeof WIDGET_ICONS>(
+const timeWidget = <K extends Extract<WidgetIconId, 'phone' | 'gym' | 'reading' | 'movie' | 'steam'>>(
 	id: K,
 	name: string,
 	sample: number,
@@ -102,10 +104,11 @@ const timeWidget = <K extends keyof typeof WIDGET_ICONS>(
 	kind: 'time' as const,
 	placement: 'time' as const,
 	storage: { section: 'time', key: id } as const,
-	valid: (value: unknown): value is number | null => value === null || validTime(value),
+	schema: timeValueSchema,
+	inputMessage: 'Use whole minutes from 0 through 1440, or null.',
 	hasData: hasPositiveValue,
 	icon: WIDGET_ICONS[id],
-	fields: durationFields,
+	fields: [{ name: 'durationMinutes', type: 'integer', nullable: true, min: 0, max: 1440 }] as const,
 	compact: false,
 	visibility: 'available' as const,
 	skin: 'simple' as const,
@@ -120,10 +123,8 @@ export const WIDGETS = [
 		kind: 'nutrition',
 		placement: 'main',
 		storage: { section: 'nutrition' },
-		valid: (value: unknown): value is FoodItem[] =>
-			Array.isArray(value) &&
-			value.every(validFoodItem) &&
-			new Set(value.map(({ id }) => id)).size === value.length,
+		schema: foodItemsSchema,
+		inputMessage: 'Invalid food item.',
 		hasData: (items) =>
 			items.some((item) => item.name.trim() !== '' || NUTRIENTS.some(({ key }) => item[key] > 0)),
 		fields: [{ name: 'items', type: 'array' }],
@@ -184,7 +185,7 @@ export const WIDGETS = [
 		chartPalette: 'violet',
 		placement: 'time',
 		storage: { section: 'sleep' },
-		valid: validSleep,
+		schema: sleepSchema,
 		hasData: (value, { automated }) =>
 			value.start !== null ||
 			value.end !== null ||
@@ -215,7 +216,7 @@ export const WIDGETS = [
 		automatedExtra: {
 			section: 'screenApps',
 			field: 'apps',
-			valid: validScreenApps,
+			schema: screenAppsSchema,
 			errorMessage: 'Expected a list of distinct apps with usage minutes.'
 		} satisfies AutomatedExtra,
 		hasData: (value: number | null, { screenApps }: WidgetDataContext) =>
@@ -251,7 +252,8 @@ export const WIDGETS = [
 		kind: 'note',
 		placement: 'footer',
 		storage: { section: 'notes' },
-		valid: (value: unknown) => typeof value === 'string',
+		schema: v.string(),
+		inputMessage: 'Expected a string.',
 		hasData: (value) => value.trim() !== '',
 		fields: [{ name: 'text', type: 'string' }],
 		compact: false,
@@ -265,8 +267,7 @@ export const WIDGETS = [
 
 export type Widget = (typeof WIDGETS)[number];
 export type WidgetId = Widget['id'];
-export type WidgetOfKind<K extends WidgetKind> = Extract<Widget, { kind: K }>;
-export type WidgetIdOfKind<K extends WidgetKind> = WidgetOfKind<K>['id'];
+type WidgetOfKind<K extends WidgetKind> = Extract<Widget, { kind: K }>;
 export type TimeWidget = Extract<Widget, { kind: 'time' }>;
 export type TimeId = TimeWidget['id'];
 export type HourWidget = WidgetOfKind<'sleep' | 'time'>;
@@ -279,14 +280,19 @@ export const TIME_WIDGETS = WIDGETS.filter(
 );
 export type Counter = Extract<Widget, { kind: 'counter' }>;
 export type CounterId = Counter['id'];
+export type TimeDays = Record<DateKey, Partial<Record<TimeId, number | null>>>;
+export type CounterDays = Record<DateKey, Partial<Record<CounterId, number | null>>>;
 export type WidgetSkin<K extends WidgetId = WidgetId> = Extract<
 	Widget,
 	{ id: K }
 >['skins'][number]['id'];
-export type WidgetSettings = { visibility: WidgetVisibility; skin: WidgetSkin };
+export type WidgetSettings<Skin extends WidgetSkin = WidgetSkin> = {
+	visibility: WidgetVisibility;
+	skin: Skin;
+};
 export const COUNTERS = WIDGETS.filter((widget): widget is Counter => widget.kind === 'counter');
 export type LayoutState = {
-	widgets: { [K in WidgetId]: { visibility: WidgetVisibility; skin: WidgetSkin<K> } };
+	widgets: { [K in WidgetId]: WidgetSettings<WidgetSkin<K>> };
 };
 export type WidgetValues = {
 	[K in WidgetId]: WidgetKindValues[Extract<Widget, { id: K }>['kind']];
@@ -314,6 +320,26 @@ export function widgetHandler<R>(widget: WidgetInstance, handlers: WidgetHandler
 	return handlers[widget.kind] as (widget: WidgetInstance) => R;
 }
 
+export function widgetSettingsSchema<K extends WidgetId>(widget: Extract<Widget, { id: K }>) {
+	return v.strictObject({
+		visibility: widgetVisibilitySchema,
+		skin: v.picklist(
+			widget.skins.map(({ id }) => id) as WidgetSkin<K>[],
+			'Unknown skin for this widget.'
+		)
+	});
+}
+
+export const layoutSchema = v.strictObject({
+	widgets: v.strictObject(
+		Object.fromEntries(
+			WIDGETS.map((widget) => [widget.id, widgetSettingsSchema(widget)])
+		) as unknown as {
+			[K in WidgetId]: v.GenericSchema<WidgetSettings<WidgetSkin<K>>>;
+		}
+	)
+});
+
 export type WidgetData = Pick<
 	CalendarData,
 	| 'nutrition'
@@ -335,33 +361,32 @@ export type HourWidgetData = WidgetStorageData<HourWidgetId> & Pick<WidgetData, 
 export const widgetFor = <K extends WidgetId>(id: K) =>
 	WIDGETS.find((widget) => widget.id === id)! as Extract<Widget, { id: K }>;
 
+export function automatedExtraFor(id: WidgetId): AutomatedExtra | undefined {
+	const widget = widgetFor(id);
+	return 'automatedExtra' in widget ? widget.automatedExtra : undefined;
+}
+
 export const emptyLayout = (): LayoutState => ({
 	widgets: Object.fromEntries(
 		WIDGETS.map(({ id, visibility, skin }) => [id, { visibility, skin }])
 	) as LayoutState['widgets']
 });
 
-export const validWidgetVisibility = (value: unknown): value is WidgetVisibility =>
-	WIDGET_VISIBILITIES.some((visibility) => visibility === value);
-
-export const validWidgetSkin = (id: WidgetId, skin: unknown): skin is WidgetSkin =>
-	widgetFor(id).skins.some((option) => option.id === skin);
-
 export function validWidgetValue<K extends WidgetId>(
 	id: K,
 	value: unknown
 ): value is WidgetValues[K] {
-	return widgetFor(id).valid(value);
+	return v.is(widgetFor(id).schema, value);
 }
 
 export function validCounterValue(id: CounterId, value: unknown): value is number {
-	return value !== null && widgetFor(id).valid(value);
+	return value !== null && validWidgetValue(id, value);
 }
 
 export function setWidgetSettings<K extends WidgetId>(
 	layout: LayoutState,
 	id: K,
-	patch: Partial<LayoutState['widgets'][K]>
+	patch: Partial<WidgetSettings<WidgetSkin<NoInfer<K>>>>
 ): LayoutState {
 	const next = { ...layout.widgets[id], ...patch };
 	return { widgets: { ...layout.widgets, [id]: next } };

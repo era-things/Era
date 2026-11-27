@@ -1,6 +1,6 @@
 // Compile-time contracts: svelte-check must reject mismatched kinds and values.
-import { widgetBody, type WidgetEncoders } from '../src/lib/api-values';
-import { parseWidget, type WidgetParsers } from '../src/lib/server/api/widget-values';
+import { widgetBody } from '../src/lib/api-values';
+import { parseWidget } from '../src/lib/server/api/widget-values';
 import type { WidgetHandlers, WidgetInstanceOfKind } from '../src/lib/widgets';
 
 function widgetTypeContracts() {
@@ -12,14 +12,12 @@ function widgetTypeContracts() {
 	widgetBody('sleep', 60);
 	// @ts-expect-error Note accepts text, never a duration.
 	widgetBody('note', 60);
-	// @ts-expect-error Sleep encoding must accept sleep records.
-	const encoder: WidgetEncoders['sleep'] = (value: number) => ({ durationMinutes: value });
-	// @ts-expect-error A note parser must return text.
-	const parser: WidgetParsers['note'] = () => 60;
-	// @ts-expect-error A note parser cannot require a sleep widget ID.
-	const wrongId: WidgetParsers['note'] = (_id: 'sleep') => '';
+	// @ts-expect-error Counters use the value field.
+	widgetBody('steps', 60).durationMinutes;
+	// @ts-expect-error A note parser returns text.
+	const parsed: number = parseWidget('note', {});
 	// @ts-expect-error Render handlers cannot accept another kind's instance.
 	const renderer: WidgetHandlers<void>['sleep'] = (_widget: WidgetInstanceOfKind<'counter'>) => {};
-	return { encoder, parser, renderer, wrongId };
+	return { parsed, renderer };
 }
 void widgetTypeContracts;

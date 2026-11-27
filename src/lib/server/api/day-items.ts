@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import type { DateKey } from '../../calendar';
 import type { CalendarData } from '../../data-export';
 import {
@@ -17,9 +18,7 @@ type DayItems<Item extends object> = {
 	idField: keyof Item & string;
 	parseId: (value: unknown, field?: string) => string;
 	normalizeId?: (id: string) => string;
-	required: readonly (keyof Item & string)[];
-	optional?: readonly (keyof Item & string)[];
-	valid: (value: unknown) => value is Item;
+	schema: v.GenericSchema<Item> & { entries: Record<keyof Item & string, v.GenericSchema> };
 	label: string;
 	notFoundCode: string;
 	read: (data: CalendarData, date: DateKey) => Item[] | undefined;
@@ -33,7 +32,13 @@ export function nonBlankItemId(value: unknown, field = 'id'): string {
 
 export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiRoute[] {
 	const { idField, read, write } = config;
-	const editable = [...config.required, ...(config.optional ?? [])];
+	const fields = Object.entries<v.GenericSchema>(config.schema.entries).filter(
+		([key]) => key !== idField
+	);
+	const editable = fields.map(([key]) => key);
+	const required = fields
+		.filter(([, schema]) => schema.type !== 'optional' && schema.type !== 'exact_optional')
+		.map(([key]) => key);
 	const normalizeId = config.normalizeId ?? ((id) => id);
 	const matches = (item: Item, id: string) => normalizeId(String(item[idField])) === normalizeId(id);
 	const missingItem = () =>
@@ -55,7 +60,7 @@ export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiR
 		const patch = method === 'PATCH';
 		const payload = patch
 			? object(body, editable)
-			: object(body, [idField, ...editable], [...config.required]);
+			: object(body, [idField, ...editable], required);
 		if (Object.hasOwn(payload, idField)) {
 			const supplied = config.parseId(payload[idField], idField);
 			if (normalizeId(supplied) !== normalizeId(id))
@@ -66,12 +71,13 @@ export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiR
 			const index = items.findIndex((item) => matches(item, id));
 			if (patch && index === -1) missingItem();
 			const storedId = items[index]?.[idField];
-			const value = patch
+			const candidate = patch
 				? { ...items[index], ...payload }
 				: { ...payload, [idField]: payload[idField] ?? storedId ?? id };
-			if (!config.valid(value)) invalid(`Invalid ${config.label}.`, 'body');
-			if (index === -1) items.push(value);
-			else items[index] = value;
+			const parsed = v.safeParse(config.schema, candidate);
+			if (!parsed.success) invalid(`Invalid ${config.label}.`, 'body');
+			if (index === -1) items.push(parsed.output);
+			else items[index] = parsed.output;
 			return write(data, date, items);
 		});
 		return reply(read(saved, date)?.find((item) => matches(item, id)));

@@ -1,30 +1,41 @@
-import { calendar } from './database';
-import { currentEraDay } from './era-day';
-import { BackupChanged, InvalidBackup, previewBackup, restoreBackup } from './backup';
+import * as v from 'valibot';
+import { timelineColorSchema } from '../timeline-color';
+import { activityItemRoutes } from './api/activity-items';
+import { dayRoutes } from './api/days';
+import { eraRoutes } from './api/eras';
+import { measureRoutes } from './api/measures';
+import { nutritionItemRoutes } from './api/nutrition-items';
+import { reminderRoutes } from './api/reminders';
 import {
 	ApiError,
 	fail,
-	invalid,
-	object,
+	parseBody,
 	reply,
 	type ApiContext,
-	type ApiRoute,
 	type ApiMethod,
+	type ApiRoute,
 	type Store
 } from './api/shared';
 import { widgetRoutes } from './api/widgets';
-import { dayRoutes } from './api/days';
-import { measureRoutes } from './api/measures';
-import { reminderRoutes } from './api/reminders';
-import { nutritionItemRoutes } from './api/nutrition-items';
-import { activityItemRoutes } from './api/activity-items';
-import { eraRoutes } from './api/eras';
-import { isTimelineColor } from '../timeline-color';
+import { BackupChanged, InvalidBackup, previewBackup, restoreBackup } from './backup';
+import { calendar } from './database';
+import { currentEraDay } from './era-day';
+
+const timelineColorBody = v.strictObject({
+	color: v.pipe(
+		v.string('Use a six-digit hex color.'),
+		v.transform((s) => s.toLowerCase()),
+		timelineColorSchema
+	)
+});
 
 function setTimelineColor({ store, body }: ApiContext) {
-	const { color } = object(body, ['color'], ['color']);
-	const timelineColor = typeof color === 'string' ? color.toLowerCase() : color;
-	if (!isTimelineColor(timelineColor)) invalid('Use a six-digit hex color.', 'color');
+	const { color: timelineColor } = parseBody(
+		timelineColorBody,
+		body,
+		'Use a six-digit hex color.',
+		'color'
+	);
 	store.update((data) => ({ ...data, timelineColor }));
 	return reply({ color: timelineColor });
 }
@@ -76,6 +87,7 @@ const routes: ApiRoute[] = [
 	...reminderRoutes,
 	...eraRoutes
 ];
+
 export async function handleApi(
 	request: Request,
 	path: string,
