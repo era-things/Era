@@ -9,6 +9,7 @@ export type ApiMethod = 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE';
 export type ApiContext = {
 	store: Store;
 	headers: Headers;
+	url: URL;
 	body: unknown;
 	params: Record<string, string>;
 	method: string;
@@ -85,7 +86,7 @@ export function resourceId(value: unknown, field = 'id'): string {
 	return parseBody(resourceIdSchema, value, 'Use 1–80 letters, digits, or hyphens.', field);
 }
 
-export function dayKey(value: string) {
+export function dayKey(value: string | null) {
 	return parseBody(dateKeySchema, value, 'Use a real calendar date in YYYY-MM-DD format.', 'date');
 }
 

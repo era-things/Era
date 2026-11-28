@@ -18,7 +18,7 @@ export function apiTestClient() {
 					...headers
 				}
 			}),
-			path,
+			path.split('?')[0],
 			store
 		);
 	return { store, call };

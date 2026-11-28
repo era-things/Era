@@ -1,37 +1,68 @@
 <script lang="ts">
+	import { getAppState } from '../app-state.svelte';
+	import type { EraHistoryPage, EraHistoryRow } from '../calendar-view';
 	import {
 		asDate,
 		monthYearFormat,
 		weekdayDateFormat,
 		type DateKey
 	} from '../calendar';
-	import type { DayEmojis } from '../day-emojis';
-	import type { DayNotes } from '../day-notes';
-	import { eraValueLabel, type Era, type EraDay } from '../eras';
-	import { notePreview } from '../note-preview';
+	import { eraValueLabel, type Era } from '../eras';
 
 	const dateColumns = ['weekday', 'month', 'day', 'year'];
 
 	let {
 		era,
-		history,
-		emojis,
-		notes,
 		idPrefix,
 		onunmark
 	}: {
 		era: Era;
-		history: [DateKey, EraDay][];
-		emojis: DayEmojis;
-		notes: DayNotes;
 		idPrefix: string;
 		onunmark: (date: DateKey) => void;
 	} = $props();
+	const app = getAppState();
+	let page = $state.raw<EraHistoryPage>({ rows: [] });
+	let cursors = $state.raw<DateKey[]>([]);
+	let pending = $state(true);
+	let error = $state(false);
+	let retry = $state(0);
+	let list = $state<HTMLUListElement>();
+
+	$effect(() => {
+		app.revision;
+		retry;
+		const query = new URLSearchParams();
+		const cursor = cursors.at(-1);
+		if (cursor) query.set('before', cursor);
+		const controller = new AbortController();
+		pending = true;
+		error = false;
+		void fetch(`/api/eras/${era.id}/history?${query}`, { signal: controller.signal })
+			.then((response) => {
+				if (!response.ok) throw new Error('History unavailable');
+				return response.json() as Promise<EraHistoryPage>;
+			})
+			.then((result) => {
+				if (!controller.signal.aborted) page = result;
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) error = true;
+			})
+			.finally(() => {
+				if (!controller.signal.aborted) pending = false;
+			});
+		return () => controller.abort();
+	});
+
+	function showPage(next: DateKey[]) {
+		cursors = next;
+		list?.scrollTo(0, 0);
+	}
 
 	const historyMonths = $derived.by(() => {
-		const months = new Map<string, [DateKey, EraDay][]>();
-		for (const entry of history) {
-			const month = entry[0].slice(0, 7);
+		const months = new Map<string, EraHistoryRow[]>();
+		for (const entry of page.rows) {
+			const month = entry.date.slice(0, 7);
 			if (!months.has(month)) months.set(month, []);
 			months.get(month)!.push(entry);
 		}
@@ -39,16 +70,14 @@
 	});
 </script>
 
-<ul class="history-list" aria-label="Linked days">
+<ul class="history-list" aria-label="Linked days" aria-busy={pending} bind:this={list}>
 	{#each historyMonths as [month, entries] (month)}
 		<li class="history-month">
-			<h3>{monthYearFormat.format(asDate(entries[0][0]))}</h3>
+			<h3>{monthYearFormat.format(asDate(entries[0].date))}</h3>
 			<ul>
-				{#each entries as [date, entry] (date)}
+				{#each entries as { date, entry, emoji, preview } (date)}
 					{@const day = asDate(date)}
 					{@const parts = weekdayDateFormat.formatToParts(day)}
-					{@const emoji = emojis[date]}
-					{@const preview = notes[date] ? notePreview(notes[date]) : ''}
 					<li class="history-day">
 						<a
 							href={'/eras?era=' + era.id + '&day=' + date}
@@ -82,6 +111,15 @@
 		</li>
 	{/each}
 </ul>
+{#if error}
+	<p role="alert">Could not load linked days. <button type="button" class="era-btn" onclick={() => retry++}>Retry</button></p>
+{/if}
+{#if cursors.length || page.before}
+	<nav class="history-pages" aria-label="Linked day pages">
+		<button class="era-btn" type="button" disabled={pending || !cursors.length} onclick={() => showPage(cursors.slice(0, -1))}>Newer</button>
+		<button class="era-btn" type="button" disabled={pending || !page.before} onclick={() => { if (page.before) showPage([...cursors, page.before]); }}>Older</button>
+	</nav>
+{/if}
 
 <style>
 	ul {
@@ -175,5 +213,10 @@
 	}
 	.history-list button:hover {
 		background: var(--hover);
+	}
+	.history-pages {
+		display: flex;
+		justify-content: space-between;
+		margin-top: 4px;
 	}
 </style>

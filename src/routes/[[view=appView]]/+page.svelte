@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { appViewForPath } from '../../lib/app-views';
 	import { createAppState, setAppState } from '../../lib/app-state.svelte';
+	import { daysAround, decadeRange, type CalendarScope } from '../../lib/calendar-view';
 	import {
 		addDays,
 		daysInRange,
@@ -15,6 +16,7 @@
 	import { reminderOverridesEmoji } from '../../lib/reminders';
 	import { readStorage } from '../../lib/storage';
 	import { createTimelineController, gridDayTarget } from '../../lib/timeline-controller.svelte';
+	import { TIMELINE_GAP } from '../../lib/timeline-grid';
 	import type { Era } from '../../lib/eras';
 	import { WEEKLY_HOURS_WIDGETS_KEY } from '../../lib/weekly-hours';
 	import type { HourWidget } from '../../lib/widgets';
@@ -22,6 +24,7 @@
 	import BuiltInWidgetsSection from '../../lib/components/BuiltInWidgetsSection.svelte';
 	import CustomMeasuresManager from '../../lib/components/CustomMeasuresManager.svelte';
 	import DayPanel from '../../lib/components/DayPanel.svelte';
+	import EmojiPickerDialog, { setEmojiPicker } from '../../lib/components/EmojiPickerDialog.svelte';
 	import EraWorkspace from '../../lib/components/EraWorkspace.svelte';
 	import RemindersManager from '../../lib/components/RemindersManager.svelte';
 	import SettingsPanel from '../../lib/components/SettingsPanel.svelte';
@@ -30,9 +33,12 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+	const emojiDialogId = $props.id();
+	let emojiDialog: EmojiPickerDialog;
+	setEmojiPicker({ id: emojiDialogId, open: (value, change) => emojiDialog.open(value, change) });
 
 	const app = createAppState(
-		untrack(() => data.calendar),
+		untrack(() => data.initial),
 		untrack(() => data.today)
 	);
 	setAppState(app);
@@ -43,14 +49,7 @@
 	const routeEra = $derived(
 		activeView.id === 'eras' ? app.data.eras.find(({ id }) => id === eraId) : undefined
 	);
-	const latestEraDay = $derived.by(() => {
-		if (!routeEra) return;
-		let latest: DateKey | undefined;
-		for (const [date, eras] of Object.entries(app.data.eraDays)) {
-			if (eras[routeEra.id] && (latest === undefined || date > latest)) latest = date;
-		}
-		return latest;
-	});
+	const latestEraDay = $derived(routeEra && app.eraSummaries[routeEra.id]?.latest);
 
 	const tl = createTimelineController({
 		initialMode: untrack(() => (activeView.section === 'calendar' ? activeView.mode : 'vertical')),
@@ -88,6 +87,21 @@
 	});
 	const displayedEmojis = $derived(emojiOverrides ? { ...emojis, ...emojiOverrides } : emojis);
 
+	$effect(() => {
+		if (!tl.restored) return;
+		const scope: CalendarScope = { days: [] };
+		if (section === 'today') scope.days = daysAround(app.today, 1);
+		if (section === 'calendar') {
+			const desired = app.desiredScope;
+			const [first, last] = decadeRange(tl.firstYear);
+			scope.timeline = [first, last];
+			scope.days = desired.timeline?.[0] === first && desired.days.includes(tl.selected)
+				? desired.days
+				: daysAround(tl.selected, 2);
+		}
+		app.setScope(scope);
+	});
+
 	snapshot({
 		id: 'timeline-v5',
 		capture: tl.captureSnapshot,
@@ -95,7 +109,10 @@
 		reset: tl.activateRoute
 	});
 
-	beforeNavigate(tl.handleBeforeNavigate);
+	beforeNavigate((navigation) => {
+		emojiDialog?.close();
+		tl.handleBeforeNavigate(navigation);
+	});
 	onNavigate(({ to }) => (to?.url.pathname === '/eras' ? prepareEras() : undefined));
 
 	onMount(() => {
@@ -129,23 +146,23 @@
 		aria-label="Timeline grid"
 		bind:this={tl.viewport}
 		onscroll={tl.scheduleSave}
-		onfocusin={(event) => {
-			if (tl.mode === 'horizontal') tl.focusedDay = gridDayTarget(event.target);
-		}}
+		onfocusin={(event) => (tl.focusedDay = gridDayTarget(event.target))}
 		onfocusout={(event) => (tl.focusedDay = gridDayTarget(event.relatedTarget))}
 	>
 		<TimelineGrid
+			bind:this={tl.grid}
 			firstYear={tl.firstYear}
-			lastYear={tl.lastYear}
 			dayLimit={data.timelineDayLimit}
 			today={app.today}
 			selected={tl.selected}
+			focusedDay={tl.focusedDay}
 			hoveredDay={tl.hoveredDay}
 			mode={tl.mode}
 			cellSize={tl.cellSize}
 			emojis={displayedEmojis}
 			{eras}
 			eraDays={app.data.eraDays}
+			eraSummaries={app.eraSummaries}
 			widgetData={app.data}
 			{hourWidgets}
 			{markRange}
@@ -175,6 +192,7 @@
 	aria-label="Era timeline"
 	aria-busy={!tl.restored}
 	style:--cell={tl.cellSize + 'px'}
+	style:--gap={TIMELINE_GAP + 'px'}
 	style:--timeline-color={app.data.timelineColor}
 >
 	<AppToolbar
@@ -252,3 +270,4 @@
 		<SettingsPanel />
 	{/if}
 </main>
+<EmojiPickerDialog bind:this={emojiDialog} id={emojiDialogId} />

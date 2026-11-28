@@ -1,4 +1,5 @@
 import type { DateKey } from './calendar';
+import type { EraSummary } from './calendar-view';
 import {
 	eraIntensity,
 	eraNumberRange,
@@ -11,7 +12,7 @@ import {
 
 export type EraDayColor = { color: string; detail: string; intensity: number };
 
-export function timelineEraColors(eras: Era[], days: EraDays) {
+export function timelineEraColors(eras: Era[], days: EraDays, summaries?: Record<string, EraSummary>) {
 	const entries = new Map(eras.map((era) => [era.id, { era, days: new Map<DateKey, EraDay>() }]));
 	for (const [date, day] of Object.entries(days)) {
 		for (const [id, entry] of Object.entries(day)) entries.get(id)?.days.set(date, entry);
@@ -21,7 +22,9 @@ export function timelineEraColors(eras: Era[], days: EraDays) {
 	for (const { era, days: eraEntries } of entries.values()) {
 		const { medium, bright } = eraPalette(era);
 		const kind = era.linkedValue;
-		const range = kind === 'number' ? eraNumberRange(eraEntries.values()) : undefined;
+		const range = kind === 'number'
+			? summaries?.[era.id]?.numberRange ?? eraNumberRange(eraEntries.values())
+			: undefined;
 		for (const [date, entry] of eraEntries) {
 			const intensity = eraIntensity(kind, entry, range);
 			const color =

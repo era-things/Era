@@ -14,7 +14,7 @@
 		onchange
 	}: {
 		items: FoodItem[];
-		getNutritionHistory?: () => FoodItem[];
+		getNutritionHistory?: (signal: AbortSignal) => Promise<FoodItem[]>;
 		readonly?: boolean;
 		onchange: (change: FoodItemChange) => boolean;
 	} = $props();
@@ -121,7 +121,7 @@
 						<button class="flex h-(--nutrition-row-height) w-7 items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-[20px] text-ink hover:bg-(--nutrition-hover)" type="button" aria-label="Add item" onclick={() => add()}
 							><Plus size={16} strokeWidth={1.7} aria-hidden="true" /></button
 						>
-						<NutritionHistory items={getNutritionHistory?.() ?? []} onselect={add} />
+						{#if getNutritionHistory}<NutritionHistory load={getNutritionHistory} onselect={add} />{/if}
 					</div>{/if}
 			</div>
 		{/if}

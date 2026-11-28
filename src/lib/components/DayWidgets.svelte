@@ -4,7 +4,7 @@
 	import { buildEraDayEntries } from '../era-day-entries';
 	import { type EraValueKind, type EraValues } from '../eras';
 	import { paletteFor, type MeasureValue } from '../measures';
-	import { previousNutritionItems, nutritionTotals } from '../nutrition';
+	import { nutritionTotals, type FoodItem } from '../nutrition';
 	import { highlightRemote, pop, reflow } from '../widget-motion';
 	import { WIDGETS, type WidgetId } from '../widgets';
 	import { canAttachWidget, dayWidget, isVisible } from '../widget-data';
@@ -77,16 +77,11 @@
 		}
 	}
 
-	const manualNutrition = $derived(data.nutrition);
-	const automated = $derived(data.automated);
-	const nutritionHistory = $derived.by(() => {
-		const days = { ...manualNutrition };
-		for (const [date, values] of Object.entries(automated)) {
-			if (values.nutrition !== undefined) days[date] = values.nutrition;
-		}
-		return previousNutritionItems(days, day);
-	});
-	const getNutritionHistory = () => nutritionHistory;
+	async function getNutritionHistory(signal: AbortSignal): Promise<FoodItem[]> {
+		const response = await fetch('/api/nutrition-history?before=' + day, { signal });
+		if (!response.ok) throw new Error('Could not load previous items.');
+		return response.json();
+	}
 
 	const measureValues = $derived(data.measures.days[day] ?? {});
 	const attached = $derived<DayMeasure[]>(

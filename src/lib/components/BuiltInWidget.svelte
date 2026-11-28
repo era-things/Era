@@ -22,7 +22,7 @@
 		onchange = () => {}
 	}: {
 		widget: WidgetInstance;
-		getNutritionHistory?: () => FoodItem[];
+		getNutritionHistory?: (signal: AbortSignal) => Promise<FoodItem[]>;
 		onnutritionchange?: (change: FoodItemChange) => boolean;
 		readonly?: boolean;
 		onchange?: (value: WidgetValues[WidgetId]) => boolean | void;

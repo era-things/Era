@@ -1,26 +1,11 @@
 <script module lang="ts">
-	let chartLibrary: Promise<typeof import('echarts/core')> | undefined;
+	let chartLibrary: Promise<typeof import('../weekly-hours-chart')> | undefined;
 
 	export function loadWeeklyHoursChart() {
-		return (chartLibrary ??= Promise.all([
-			import('echarts/core'),
-			import('echarts/charts'),
-			import('echarts/components'),
-			import('echarts/renderers')
-		])
-			.then(([core, charts, components, renderers]) => {
-				core.use([
-					charts.BarChart,
-					components.GridComponent,
-					components.TooltipComponent,
-					renderers.SVGRenderer
-				]);
-				return core;
-			})
-			.catch((error) => {
-				chartLibrary = undefined;
-				throw error;
-			}));
+		return (chartLibrary ??= import('../weekly-hours-chart').catch((error) => {
+			chartLibrary = undefined;
+			throw error;
+		}));
 	}
 </script>
 
@@ -68,10 +53,10 @@
 		};
 		viewport?.addEventListener('scroll', hideTooltip, { passive: true });
 		void loadWeeklyHoursChart()
-			.then((core) => {
+			.then(({ createWeeklyHoursChart }) => {
 				if (!mounted) return;
 				width = plot.clientWidth;
-				chart = core.init(plot, undefined, { renderer: 'svg' });
+				chart = createWeeklyHoursChart(plot);
 			})
 			.catch((error) => console.error('Could not initialize the weekly hours chart.', error));
 		return () => {

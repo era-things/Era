@@ -46,13 +46,14 @@ export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiR
 		fail(404, config.notFoundCode, `Unknown ${config.label}.`, idField);
 
 	function listItems({ store, params }: ApiContext) {
-		return reply({ items: read(store.read(), dayKey(params.date)) ?? [] });
+		const date = dayKey(params.date);
+		return reply({ items: read(store.readDay(date), date) ?? [] });
 	}
 
 	function getItem({ store, params }: ApiContext) {
 		const date = dayKey(params.date);
 		const id = config.parseId(params.id, idField);
-		return reply(read(store.read(), date)?.find((item) => matches(item, id)) ?? missingItem());
+		return reply(read(store.readDay(date), date)?.find((item) => matches(item, id)) ?? missingItem());
 	}
 
 	function writeItem({ store, params, body, method }: ApiContext) {
@@ -67,7 +68,7 @@ export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiR
 			if (normalizeId(supplied) !== normalizeId(id))
 				invalid('Identifier must match the URL.', idField);
 		}
-		const saved = store.update((data) => {
+		const saved = store.updateDay(date, (data) => {
 			const items = [...(read(data, date) ?? [])];
 			const index = items.findIndex((item) => matches(item, id));
 			if (patch && index === -1) missingItem();
@@ -87,7 +88,7 @@ export function dayItemRoutes<Item extends object>(config: DayItems<Item>): ApiR
 	function deleteItem({ store, params }: ApiContext) {
 		const date = dayKey(params.date);
 		const id = config.parseId(params.id, idField);
-		store.update((data) => {
+		store.updateDay(date, (data) => {
 			const items = read(data, date);
 			if (!items?.some((item) => matches(item, id))) return data;
 			return write(data, date, items.filter((item) => !matches(item, id)));

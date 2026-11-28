@@ -244,6 +244,9 @@ const recordKinds = new Map<string, RecordCodec>(
 
 export const isDailyRecordKind = (kind: string) => recordKinds.get(kind)?.daily ?? false;
 
+export const dailyRecordKinds = [...recordKinds.keys()].filter(isDailyRecordKind);
+export const globalRecordKinds = [...recordKinds.keys()].filter((kind) => !isDailyRecordKind(kind));
+
 export const emptyCalendar = (): CalendarData =>
 	Object.fromEntries(
 		Object.entries(SECTIONS).map(([key, codec]) => [key, codec.empty()])

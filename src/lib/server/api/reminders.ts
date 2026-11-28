@@ -24,12 +24,12 @@ const putReminderSchema = v.strictObject({
 });
 
 function listReminders({ store }: ApiContext) {
-	return reply({ reminders: store.read().reminders });
+	return reply({ reminders: store.readGlobals().reminders });
 }
 
 function getReminder({ store, params }: ApiContext) {
 	return reply(
-		findOr404(store.read().reminders, resourceId(params.id), 'reminder_not_found', 'Unknown reminder.')
+		findOr404(store.readGlobals().reminders, resourceId(params.id), 'reminder_not_found', 'Unknown reminder.')
 	);
 }
 
@@ -38,7 +38,7 @@ function putReminder({ store, body, params }: ApiContext) {
 	const payload = parseBody(putReminderSchema, body);
 	if (payload.id !== undefined && payload.id !== id) invalid('ID must match the URL.', 'id');
 	const reminder: Reminder = { ...payload, id };
-	store.update((data) => ({
+	store.updateGlobals((data) => ({
 		...data,
 		reminders: upsertById(data.reminders, reminder)
 	}));
@@ -47,7 +47,7 @@ function putReminder({ store, body, params }: ApiContext) {
 
 function deleteReminder({ store, params }: ApiContext) {
 	const id = resourceId(params.id);
-	store.update((data) => ({
+	store.updateGlobals((data) => ({
 		...data,
 		reminders: data.reminders.filter((item) => item.id !== id)
 	}));

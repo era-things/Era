@@ -3,7 +3,6 @@ import type { RequestHandler } from './$types';
 
 const encoder = new TextEncoder();
 const heartbeat = encoder.encode(': keep-alive\n\n');
-const changed = encoder.encode('data: changed\n\n');
 const headers = { 'content-type': 'text/event-stream', 'cache-control': 'no-store' };
 
 export const HEAD: RequestHandler = () => new Response(null, { headers });
@@ -17,10 +16,12 @@ export const GET: RequestHandler = ({ request }) => {
 				controller.close();
 				return;
 			}
-			const unsubscribe = calendar().subscribe(() => {
+			const store = calendar();
+			const sendRevision = () => {
 				if ((controller.desiredSize ?? 0) < 0) abort();
-				else controller.enqueue(changed);
-			});
+				else controller.enqueue(encoder.encode(`data: ${store.revision()}\n\n`));
+			};
+			const unsubscribe = store.subscribe(sendRevision);
 			const timer = setInterval(() => {
 				if ((controller.desiredSize ?? 0) > 0) controller.enqueue(heartbeat);
 			}, 15_000);
@@ -34,7 +35,7 @@ export const GET: RequestHandler = ({ request }) => {
 				signal.removeEventListener('abort', abort);
 			};
 			signal.addEventListener('abort', abort, { once: true });
-			controller.enqueue(heartbeat);
+			sendRevision();
 		},
 		cancel() {
 			cleanup?.();

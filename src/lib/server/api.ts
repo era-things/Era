@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { timelineColorSchema } from '../timeline-color';
 import { activityItemRoutes } from './api/activity-items';
+import { calendarViewRoutes } from './api/calendar-view';
 import { dayRoutes } from './api/days';
 import { eraRoutes } from './api/eras';
 import { measureRoutes } from './api/measures';
@@ -36,7 +37,7 @@ function setTimelineColor({ store, body }: ApiContext) {
 		'Use a six-digit hex color.',
 		'color'
 	);
-	store.update((data) => ({ ...data, timelineColor }));
+	store.updateGlobals((data) => ({ ...data, timelineColor }));
 	return reply({ color: timelineColor });
 }
 
@@ -80,6 +81,7 @@ const routes: ApiRoute[] = [
 		methods: { POST: ({ store, body }) => backupResponse(() => previewBackup(store, body)) }
 	},
 	...widgetRoutes,
+	...calendarViewRoutes,
 	...dayRoutes,
 	...nutritionItemRoutes,
 	...activityItemRoutes,
@@ -131,6 +133,7 @@ export async function handleApi(
 		return await handler({
 			store,
 			headers: request.headers,
+			url: new URL(request.url),
 			body,
 			params: matched.match.groups ?? {},
 			method

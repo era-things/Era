@@ -32,7 +32,7 @@ const emojiBody = v.strictObject({
 
 function getDay({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
-	const data = store.read();
+	const data = store.readDay(date);
 	return reply({
 		date,
 		emoji: data.emojis[date] ?? null,
@@ -47,7 +47,8 @@ function getDay({ store, params }: ApiContext) {
 }
 
 function getDayWidget({ store, params }: ApiContext) {
-	return reply(dayWidget(store.read(), dayKey(params.date), widgetId(params.id)));
+	const date = dayKey(params.date);
+	return reply(dayWidget(store.readDay(date), date, widgetId(params.id)));
 }
 
 function writeDayWidget(
@@ -68,7 +69,7 @@ function writeDayWidget(
 		payload = Object.fromEntries(fieldNames.map((field) => [field, parsed[field]]));
 	}
 	const value = parseWidget(id, payload);
-	const data = store.update((current) => {
+	const data = store.updateDay(date, (current) => {
 		const setValue = source === 'automated' ? setAutomatedWidgetValue : setWidgetValue;
 		const next = setValue(current, date, id, value);
 		return extra && extraValue !== undefined
@@ -94,21 +95,21 @@ function putAutomatedDayWidget(context: ApiContext) {
 function deleteManualDayWidget({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = widgetId(params.id);
-	store.update((data) => clearManualWidgetValue(data, date, id));
+	store.updateDay(date, (data) => clearManualWidgetValue(data, date, id));
 	return noContent();
 }
 
 function deleteDayWidget({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = widgetId(params.id);
-	store.update((data) => removeWidgetValue(data, date, id));
+	store.updateDay(date, (data) => removeWidgetValue(data, date, id));
 	return noContent();
 }
 
 function getDayMeasure({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = resourceId(params.id);
-	const data = store.read();
+	const data = store.readDay(date);
 	measureFor(data, id);
 	return reply({
 		date,
@@ -122,7 +123,7 @@ function changeDayMeasure({ store, body, params, method }: ApiContext) {
 	const date = dayKey(params.date);
 	const id = resourceId(params.id);
 	const payload = method === 'PUT' ? parseBody(measureValueBody, body) : undefined;
-	const data = store.update((current) => {
+	const data = store.updateDay(date, (current) => {
 		const measure = measureFor(current, id);
 		if (payload && !validMeasureValue(measure.type, payload.value))
 			invalid(
@@ -148,7 +149,7 @@ function changeDayMeasure({ store, body, params, method }: ApiContext) {
 
 function getEmoji({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
-	return reply({ date, emoji: store.read().emojis[date] ?? null });
+	return reply({ date, emoji: store.readDay(date).emojis[date] ?? null });
 }
 
 function putEmoji({ store, body, params }: ApiContext) {
@@ -156,13 +157,13 @@ function putEmoji({ store, body, params }: ApiContext) {
 	const payload = parseBody(emojiBody, body, 'Expected one emoji, or null.', 'emoji');
 	const emoji = payload.emoji === null ? '' : normalizeEmoji(payload.emoji);
 	if (emoji === null) invalid('Expected one emoji, or null.', 'emoji');
-	store.update((data) => ({ ...data, emojis: setDayEmoji(data.emojis, date, emoji) }));
+	store.updateDay(date, (data) => ({ ...data, emojis: setDayEmoji(data.emojis, date, emoji) }));
 	return reply({ date, emoji: emoji || null });
 }
 
 function getGitHubActivity({ store, params }: ApiContext) {
 	const date = dayKey(params.date);
-	return reply({ date, value: store.read().githubActivity[date] ?? null });
+	return reply({ date, value: store.readDay(date).githubActivity[date] ?? null });
 }
 
 function putGitHubActivity({ store, params, body }: ApiContext) {
@@ -173,7 +174,7 @@ function putGitHubActivity({ store, params, body }: ApiContext) {
 		'Use non-negative whole counts, distinct repository names, and absolute HTTP or HTTPS repository URLs.',
 		'body'
 	);
-	store.update((data) => ({
+	store.updateDay(date, (data) => ({
 		...data,
 		githubActivity: { ...data.githubActivity, [date]: activity }
 	}));

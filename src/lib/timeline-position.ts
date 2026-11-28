@@ -1,110 +1,60 @@
 import type { DateKey } from './calendar';
+import type { TimelineLayout } from './timeline-grid';
 import type { TimelinePosition } from './view-state';
 
-/** Record a day near the viewport's center, including its offset from that center. */
-export function capturePosition(viewport: HTMLElement): TimelinePosition | null {
-	const grid = viewport.querySelector<HTMLElement>('.vertical-days, .horizontal-days');
-	if (!grid || !viewport.clientWidth || !viewport.clientHeight) return null;
+export type TimelineGeometry = { grid: HTMLElement; layout: TimelineLayout };
+
+export function timelineOffset(viewport: HTMLElement, grid: HTMLElement) {
 	const bounds = viewport.getBoundingClientRect();
 	const rect = grid.getBoundingClientRect();
-	const style = getComputedStyle(grid);
-	const columns = style.gridTemplateColumns.split(' ').length;
-	const rows = style.gridTemplateRows.split(' ').length;
-	const cell = grid.querySelector<HTMLElement>('.day');
-	if (!cell) return null;
-	const column = Math.max(
-		0,
-		Math.min(
-			columns - 1,
-			Math.floor(
-				(bounds.left + viewport.clientWidth / 2 - rect.left) /
-					(cell.offsetWidth + parseFloat(style.columnGap))
-			)
-		)
-	);
-	const row = Math.max(
-		0,
-		Math.min(
-			rows - 1,
-			Math.floor(
-				(bounds.top + viewport.clientHeight / 2 - rect.top) /
-					(cell.offsetHeight + parseFloat(style.rowGap))
-			)
-		)
-	);
-	const index = style.gridAutoFlow === 'column' ? column * rows + row : row * columns + column;
-	const day = grid.children[Math.min(index, grid.children.length - 1)] as HTMLElement;
-	if (!day?.classList.contains('day')) return null;
-	const anchor = day.getBoundingClientRect();
-	return {
-		day: day.id.slice(4),
-		x: anchor.left - bounds.left - viewport.clientWidth / 2,
-		y: anchor.top - bounds.top - viewport.clientHeight / 2
-	};
+	return { x: rect.left - bounds.left, y: rect.top - bounds.top };
 }
 
-/** Scroll only the timeline, leaving the document and day editor untouched. */
-export function restorePosition(viewport: HTMLElement, position: TimelinePosition) {
-	const day = viewport.querySelector<HTMLElement>('#day-' + position.day);
-	if (!day) return;
-	const bounds = viewport.getBoundingClientRect();
-	const anchor = day.getBoundingClientRect();
-	viewport.scrollLeft += anchor.left - bounds.left - viewport.clientWidth / 2 - position.x;
-	viewport.scrollTop += anchor.top - bounds.top - viewport.clientHeight / 2 - position.y;
-}
-
-/** Find a visible day cell near the viewport center to anchor scroll across zoom changes. */
-export function findCenterDay(viewport: HTMLElement): Element | null {
-	const grid = viewport.querySelector('.vertical-days, .horizontal-days')?.getBoundingClientRect();
-	if (!grid) return null;
-	const bounds = viewport.getBoundingClientRect();
-	const x = Math.max(
-		grid.left + 6,
-		Math.min(bounds.left + viewport.clientWidth / 2, grid.right - 6)
-	);
-	const y = Math.max(
-		grid.top + 6,
-		Math.min(bounds.top + viewport.clientHeight / 2, grid.bottom - 6)
-	);
-	for (const [dx, dy] of [
-		[0, 0],
-		[4, 0],
-		[0, 4],
-		[4, 4],
-		[-4, -4]
-	]) {
-		const candidate = document.elementFromPoint(x + dx, y + dy)?.closest('.day');
-		if (candidate?.classList.contains('day') && viewport.contains(candidate)) return candidate;
-	}
-	return null;
-}
-
-/** Focus and scroll a rendered day square into view without shifting outer containers unnecessarily. */
-export function scrollDayIntoView(key: DateKey, center = false, focus = true): void {
-	const element = document.getElementById('day-' + key);
-	if (focus) element?.focus({ preventScroll: true });
-	// Nearest leaves the viewport untouched while the destination is visible.
-	element?.scrollIntoView({
-		block: center ? 'center' : 'nearest',
-		inline: center ? 'center' : 'nearest',
-		behavior: 'instant'
-	});
-}
-
-/** Keep the day nearest the viewport center pinned across an async zoom update. */
-export async function zoomViewport(
+/** Record the calendar cell at the viewport's center and its position relative to that center. */
+export function capturePosition(
 	viewport: HTMLElement,
-	isActive: () => boolean,
-	applyZoom: () => Promise<void>
-): Promise<boolean> {
-	const anchor = findCenterDay(viewport);
-	const before = anchor?.getBoundingClientRect();
-	await applyZoom();
-	if (!isActive()) return false;
-	if (anchor && before) {
-		const after = anchor.getBoundingClientRect();
-		viewport.scrollTop += after.top - before.top;
-		viewport.scrollLeft += after.left - before.left;
-	}
-	return true;
+	{ grid, layout }: TimelineGeometry,
+	offset = timelineOffset(viewport, grid)
+): TimelinePosition | null {
+	if (!viewport.clientWidth || !viewport.clientHeight) return null;
+	const { x, y } = offset;
+	const centerX = viewport.clientWidth / 2;
+	const centerY = viewport.clientHeight / 2;
+	const col = Math.max(0, Math.min(layout.cols - 1, Math.floor((centerX - x) / layout.pitch)));
+	const row = Math.max(0, Math.min(layout.rows - 1, Math.floor((centerY - y) / layout.pitch)));
+	const index = layout.indexAt(col, row);
+	const cell = layout.cellAt(index);
+	return { day: layout.dayAt(index), x: x + cell.column * layout.pitch - centerX, y: y + cell.row * layout.pitch - centerY };
+}
+
+export function restorePosition(viewport: HTMLElement, geometry: TimelineGeometry, position: TimelinePosition) {
+	const cell = dayOffset(viewport, geometry, position.day);
+	if (!cell) return;
+	viewport.scrollLeft += cell.x - viewport.clientWidth / 2 - position.x;
+	viewport.scrollTop += cell.y - viewport.clientHeight / 2 - position.y;
+}
+
+function dayOffset(viewport: HTMLElement, { grid, layout }: TimelineGeometry, day: DateKey) {
+	if (day < layout.first || day > layout.last) return;
+	const { column, row } = layout.cellAt(layout.indexOf(day));
+	const offset = timelineOffset(viewport, grid);
+	return { x: offset.x + column * layout.pitch, y: offset.y + row * layout.pitch };
+}
+
+export function scrollDayIntoView(viewport: HTMLElement, geometry: TimelineGeometry, day: DateKey, center: boolean) {
+	const offset = dayOffset(viewport, geometry, day);
+	if (!offset) return;
+	const { cell } = geometry.layout;
+	const style = getComputedStyle(viewport);
+	const left = parseFloat(style.scrollPaddingLeft);
+	const right = viewport.clientWidth - parseFloat(style.scrollPaddingRight);
+	const top = parseFloat(style.scrollPaddingTop);
+	const bottom = viewport.clientHeight - parseFloat(style.scrollPaddingBottom);
+	const delta = (start: number, leading: number, trailing: number) => {
+		if (center) return start + cell / 2 - (leading + trailing) / 2;
+		if (start < leading) return start - leading;
+		return Math.max(0, start + cell - trailing);
+	};
+	viewport.scrollLeft += delta(offset.x, left, right);
+	viewport.scrollTop += delta(offset.y, top, bottom);
 }

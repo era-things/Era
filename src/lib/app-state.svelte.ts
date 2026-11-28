@@ -2,6 +2,7 @@ import { getContext, setContext } from 'svelte';
 import { goto } from '$app/navigation';
 import { APP_VIEWS, type AppViewId } from './app-views';
 import { type DateKey } from './calendar';
+import type { CalendarSnapshot } from './calendar-view';
 import {
 	mutateAttachWidget,
 	mutateCompleteReminder,
@@ -25,17 +26,20 @@ import type { CalendarData } from './data-export';
 
 const APP_CONTEXT_KEY = Symbol('era-app-state');
 
-export function createAppState(initialData: CalendarData, initialToday: DateKey) {
+export function createAppState(initial: CalendarSnapshot, initialToday: DateKey) {
 	// Sync replaces snapshots and reuses unchanged sections between local edits.
 	let syncState = $state.raw<SyncState>({
-		data: initialData,
+		data: initial.data,
+		scope: initial.scope,
+		revision: initial.revision,
+		eraSummaries: initial.eraSummaries,
 		error: '',
 		retryable: false,
 		remoteRevision: 0
 	});
 	let today = $state<DateKey>(initialToday);
 
-	const sync = createCalendarSync(initialData, (state) => {
+	const sync = createCalendarSync(initial, (state) => {
 		syncState = state;
 	});
 	function bindMutation<Args extends unknown[]>(
@@ -53,6 +57,19 @@ export function createAppState(initialData: CalendarData, initialToday: DateKey)
 		get data() {
 			return syncState.data;
 		},
+		get scope() {
+			return syncState.scope;
+		},
+		get eraSummaries() {
+			return syncState.eraSummaries;
+		},
+		get revision() {
+			return syncState.revision;
+		},
+		get desiredScope() {
+			return sync.desiredScope;
+		},
+		setScope: sync.setScope,
 		get error() {
 			return syncState.error;
 		},

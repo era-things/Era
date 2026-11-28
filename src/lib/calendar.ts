@@ -8,6 +8,12 @@ export interface CalendarDay {
 
 const DAY_MS = 86_400_000;
 
+function utcMs(key: DateKey): number {
+	const year = Number(key.slice(0, 4));
+	if (year >= 100) return Date.UTC(year, Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)));
+	return asDate(key).getTime();
+}
+
 export const utcDateFormat = (options: Intl.DateTimeFormatOptions) =>
 	new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' });
 
@@ -60,8 +66,15 @@ export function yearOf(key: DateKey): number {
 	return Number(key.slice(0, 4));
 }
 
+let cachedFromKey: DateKey | undefined;
+let cachedFromMs = 0;
+
 export function daysBetween(from: DateKey, to: DateKey): number {
-	return Math.round((asDate(to).getTime() - asDate(from).getTime()) / DAY_MS);
+	if (from !== cachedFromKey) {
+		cachedFromKey = from;
+		cachedFromMs = utcMs(from);
+	}
+	return Math.round((utcMs(to) - cachedFromMs) / DAY_MS);
 }
 
 export function addDays(key: DateKey, amount: number): DateKey {
@@ -91,8 +104,15 @@ export function daysInRange(firstYear: number, lastYear: number): CalendarDay[] 
 	).flat();
 }
 
+const formattedDates = new Map<DateKey, string>();
+
 export function formatDate(key: DateKey): string {
-	return fullDate.format(asDate(key));
+	let label = formattedDates.get(key);
+	if (label !== undefined) return label;
+	if (formattedDates.size >= 10_000) formattedDates.clear();
+	label = fullDate.format(asDate(key));
+	formattedDates.set(key, label);
+	return label;
 }
 
 export function relativeDay(key: DateKey, today: DateKey): string {
@@ -100,7 +120,13 @@ export function relativeDay(key: DateKey, today: DateKey): string {
 	if (distance === 0) return 'Today';
 	if (distance === -1) return 'Yesterday';
 	if (distance === 1) return 'Tomorrow';
-	const count = Math.abs(distance).toLocaleString('en-US');
+	const abs = Math.abs(distance);
+	const count =
+		abs < 1000
+			? String(abs)
+			: abs < 1_000_000
+				? `${Math.floor(abs / 1000)},${String(abs % 1000).padStart(3, '0')}`
+				: abs.toLocaleString('en-US');
 	return distance < 0 ? `${count} days ago` : `In ${count} days`;
 }
 

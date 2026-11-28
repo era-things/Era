@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { getAppState } from '../app-state.svelte';
-	import type { DateKey } from '../calendar';
-	import { activeSortedEras, type Era, type EraDay } from '../eras';
+	import { activeSortedEras, type Era } from '../eras';
 	import EraCard from './EraCard.svelte';
 	import EraEditor from './EraEditor.svelte';
 
@@ -16,23 +15,11 @@
 
 	const app = getAppState();
 	const eras = $derived(app.data.eras);
-	const eraDays = $derived(app.data.eraDays);
-	const emojis = $derived(app.data.emojis);
-	const notes = $derived(app.data.notes);
 	const today = $derived(app.today);
 	let creating = $state(false);
 	let archivedOpen = $state(false);
 	const orderedEras = $derived(activeSortedEras(eras));
 	const archivedEras = $derived(eras.filter(({ archived }) => archived));
-	const histories = $derived.by(() => {
-		const entries = new Map(eras.map(({ id }) => [id, [] as [DateKey, EraDay][]]));
-		if (!entries.size) return entries;
-		for (const [date, day] of Object.entries(eraDays)) {
-			for (const [id, entry] of Object.entries(day)) entries.get(id)?.push([date, entry]);
-		}
-		for (const history of entries.values()) history.sort(([a], [b]) => b.localeCompare(a));
-		return entries;
-	});
 
 	function create(era: Era) {
 		if (!app.saveEra(era)) return;
@@ -44,9 +31,7 @@
 {#snippet card(era: Era)}
 	<EraCard
 		{era}
-		history={histories.get(era.id) ?? []}
-		{emojis}
-		{notes}
+		summary={app.eraSummaries[era.id]}
 		{today}
 		onsave={app.saveEra}
 		onmark={app.changeEraMarks}

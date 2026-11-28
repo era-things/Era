@@ -142,11 +142,17 @@ test('resizing and reloading with a different width preserves the visible date',
 }) => {
 	await page.goto('/');
 	await ready(page);
-	const anchor = page.locator(`#day-${addDays(eraToday(), -730)}`);
-	await anchor.evaluate(async (day) => {
-		day.scrollIntoView({ block: 'center', inline: 'center' });
-		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+	const anchorId = await page.locator('#timeline-panel').evaluate(async (panel) => {
+		panel.scrollTop -= 760;
+		await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+		const bounds = panel.getBoundingClientRect();
+		const center = bounds.top + bounds.height / 2;
+		return Array.from(panel.querySelectorAll('.day')).find((day) => {
+			const row = day.getBoundingClientRect().top;
+			return row >= center && row < center + 27;
+		})!.id;
 	});
+	const anchor = page.locator('#' + anchorId);
 	await expect(anchor).toBeInViewport();
 	await expect(page.locator('.day.today')).not.toBeInViewport();
 	await page.setViewportSize({ width: 1000, height: 650 });
@@ -231,5 +237,69 @@ test('initial positioning still works when browser storage is unavailable', asyn
 	await page.goto('/');
 	await ready(page);
 	await expect(page.locator('.day.today')).toBeInViewport();
-	expect(await page.locator('.vertical-days .day').count()).toBeGreaterThanOrEqual(3650);
+	expect(await page.locator('.vertical-days .day').count()).toBeLessThan(1600);
+});
+
+test('keyboard navigation mounts and focuses a day outside the visible weeks', async ({ page }) => {
+	const year = eraToday().slice(0, 4);
+	await page.goto(`/eras?day=${year}-12-31`);
+	await ready(page);
+	const start = page.locator(`#day-${year}-01-01`);
+	await expect(start).toHaveCount(0);
+	await page.locator(`#day-${year}-12-31`).press('Home');
+	await expect(start).toBeFocused();
+	await expect(start).toBeInViewport();
+	await expect(start).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('active wheel scrolling keeps visible grid rows and week columns mounted', async ({ page }) => {
+	for (const { url, selector, horizontal } of [
+		{ url: '/', selector: '.vertical-days', horizontal: false },
+		{ url: '/eras', selector: '.horizontal-days', horizontal: true }
+	]) {
+		await page.goto(url);
+		await ready(page);
+		const box = await page.locator('#timeline-panel').boundingBox();
+		expect(box).not.toBeNull();
+		await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+
+		await page.evaluate((isHoriz) => {
+			const panel = document.getElementById('timeline-panel')!;
+			const grid = panel.querySelector(isHoriz ? '.horizontal-days' : '.vertical-days')!;
+			(window as unknown as { __missingFrames: number }).__missingFrames = 0;
+			panel.addEventListener(
+				'scroll',
+				() => {
+					const vp = panel.getBoundingClientRect();
+					const buckets = new Map<number, number>();
+					for (const day of grid.querySelectorAll('.day')) {
+						const rect = day.getBoundingClientRect();
+						const key = Math.round(isHoriz ? rect.left : rect.top);
+						buckets.set(key, (buckets.get(key) ?? 0) + 1);
+					}
+					let covered = 0;
+					const startEdge = isHoriz ? vp.left : vp.top;
+					const endEdge = isHoriz ? vp.right : vp.bottom;
+					for (const [pos, count] of buckets) {
+						if (count >= (isHoriz ? 5 : 10) && pos + 24 > startEdge && pos < endEdge) covered++;
+					}
+					const expected = Math.floor((isHoriz ? vp.width - 30 : vp.height) / 27);
+					if (covered < expected) {
+						(window as unknown as { __missingFrames: number }).__missingFrames++;
+					}
+				},
+				true
+			);
+		}, horizontal);
+
+		for (let i = 0; i < 6; i++) {
+			await page.mouse.wheel(horizontal ? -200 : 0, horizontal ? 0 : -200);
+			await page.waitForTimeout(20);
+		}
+		await page.waitForTimeout(100);
+		const missing = await page.evaluate(
+			() => (window as unknown as { __missingFrames: number }).__missingFrames
+		);
+		expect(missing, `missing frames on ${url} (${selector})`).toBe(0);
+	}
 });

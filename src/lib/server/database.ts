@@ -1,11 +1,14 @@
 import { Database } from 'bun:sqlite';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as v from 'valibot';
 import type { CalendarData } from '../data-export';
 import { addDays, type DateKey } from '../calendar';
-import { calendarDataSchema, decode, records } from '../calendar-records';
-import type { Era } from '../eras';
+import type { CalendarScope } from '../calendar-view';
+import { calendarDataSchema, dailyRecordKinds, decode, globalRecordKinds, records } from '../calendar-records';
+import { HOUR_WIDGETS } from '../widgets';
+import type { Era, EraDay } from '../eras';
 import { currentEraDay } from './era-day';
 
 export function validate(data: unknown): asserts data is CalendarData {
@@ -30,6 +33,20 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const list = db.query<{ key: string; value: string }, []>(
 		'SELECT key,value FROM records ORDER BY rowid'
 	);
+	const byPrefix = db.query<{ key: string; value: string }, [string, string]>(
+		'SELECT key,value FROM records WHERE key >= ? AND key < ? ORDER BY rowid'
+	);
+	const byPrefixAndId = db.query<{ key: string; value: string }, [string, string, string]>(
+		`SELECT key,value FROM records WHERE key >= ? AND key < ?
+		 AND json_extract(key, '$[2]') IN (SELECT value FROM json_each(?)) ORDER BY rowid`
+	);
+	// Leave off the closing bracket to include both exact keys and nested records.
+	const keyPrefix = (...path: string[]) => JSON.stringify(path).slice(0, -1);
+	function rowsFor(kind: string, first?: DateKey, last = first, ids?: string) {
+		const start = first ? keyPrefix(kind, first) : keyPrefix(kind);
+		const end = last ? keyPrefix(kind, last) : keyPrefix(kind);
+		return ids === undefined ? byPrefix.all(start, end + '\uffff') : byPrefixAndId.all(start, end + '\uffff', ids);
+	}
 	const put = db.query(
 		'INSERT INTO records(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
 	);
@@ -42,8 +59,61 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		'INSERT INTO records(key,value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING'
 	);
 	const read = () => decode(list.all());
+	const globalRows = () => globalRecordKinds.flatMap((kind) => rowsFor(kind));
+	const readGlobals = () => decode(globalRows());
+	const dayRows = (date: DateKey) => dailyRecordKinds.flatMap((kind) => rowsFor(kind, date));
+	const readDay = (date: DateKey) => decode([...globalRows(), ...dayRows(date)]);
+	const eraDayRows = (first?: DateKey, last?: DateKey) => [
+		...rowsFor('era-mark', first, last), ...rowsFor('era-value', first, last)
+	];
+	const hourIds = JSON.stringify(HOUR_WIDGETS.map(({ id }) => id));
+	function readCalendarScope({ days, timeline }: CalendarScope) {
+		const rows = globalRows();
+		const details = new Set(days);
+		for (const date of details) rows.push(...dayRows(date));
+		if (timeline) {
+			const [first, last] = timeline;
+			const timelineRows = [
+				...eraDayRows(first, last),
+				...rowsFor('emoji', first, last),
+				...rowsFor('sleep', first, last),
+				...rowsFor('time-value', first, last),
+				...rowsFor('automated-value', first, last, hourIds)
+			];
+			for (const row of timelineRows) {
+				const [, date] = JSON.parse(row.key);
+				if (!details.has(date)) rows.push(row);
+			}
+		}
+		return decode(rows);
+	}
 	const listeners = new Set<() => void>();
 	const totalChanges = db.query<{ count: number }, []>('SELECT total_changes() AS count');
+	const dataVersion = db.query<{ data_version: number }, []>('PRAGMA data_version');
+	const instance = randomUUID();
+	const revision = () => `"${instance}-${dataVersion.get()!.data_version}-${totalChanges.get()!.count}"`;
+	let changedEras = 0;
+	const eraRevision = () => `${dataVersion.get()!.data_version}-${changedEras}`;
+	const eraRecord = /^\["era(?:-mark|-value)?"/;
+	const history = db.query<{ date: DateKey; marked: number | null; encoded: string | null }, [string, string, string, string, string, string, number]>(
+		`SELECT date, max(marked) AS marked, max(encoded) AS encoded FROM (
+			SELECT json_extract(key, '$[1]') AS date, 1 AS marked, NULL AS encoded FROM records
+			WHERE key >= ? AND key < ? AND json_extract(key, '$[2]') = ?
+			UNION ALL
+			SELECT json_extract(key, '$[1]') AS date, NULL AS marked, value AS encoded FROM records
+			WHERE key >= ? AND key < ? AND json_extract(key, '$[2]') = ?
+		) GROUP BY date ORDER BY date DESC LIMIT ?`
+	);
+	function readEraHistory(id: string, before: DateKey | null, limit: number) {
+		const end = (kind: string) => before ? keyPrefix(kind, before) : keyPrefix(kind) + '\uffff';
+		return history.all(keyPrefix('era-mark'), end('era-mark'), id, keyPrefix('era-value'), end('era-value'), id, limit)
+			.map(({ date, marked, encoded }) => {
+				const entry: EraDay = {};
+				if (marked) entry.marked = true;
+				if (encoded) entry.values = JSON.parse(encoded);
+				return { date, entry };
+			});
+	}
 
 	function commit<T>(write: () => T): T {
 		// A nested write belongs to the outer transaction's notification.
@@ -57,19 +127,38 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	}
 
 	// API callers mutate the latest state under one write lock; no client versions.
-	const update = db.transaction((mutate: (data: CalendarData) => CalendarData) => {
-		const current = read();
+	type Mutation = (data: CalendarData) => CalendarData;
+	function apply(current: CalendarData, mutate: Mutation) {
 		const before = records(current);
 		const next = mutate(current);
 		validate(next);
 		const after = records(next);
-		for (const key of before.keys()) if (!after.has(key)) remove.run(key);
-		for (const [key, value] of after) if (before.get(key) !== value) put.run(key, value);
+		let eraChanged = false;
+		for (const key of before.keys()) {
+			if (after.has(key)) continue;
+			remove.run(key);
+			eraChanged ||= eraRecord.test(key);
+		}
+		for (const [key, value] of after) {
+			if (before.get(key) === value) continue;
+			put.run(key, value);
+			eraChanged ||= eraRecord.test(key);
+		}
+		if (eraChanged) changedEras++;
 		return next;
+	}
+	const update = db.transaction((mutate: Mutation) => apply(read(), mutate));
+	const updateDay = db.transaction((date: DateKey, mutate: Mutation) => apply(readDay(date), mutate));
+	const updateGlobals = db.transaction((mutate: Mutation) => apply(readGlobals(), mutate));
+	const updateEraMarks = db.transaction((days: DateKey[], mutate: Mutation) => {
+		const rows = rowsFor('era');
+		for (const date of new Set(days)) rows.push(...eraDayRows(date, date));
+		return apply(decode(rows), mutate);
 	});
 
 	const markActiveEraDays = db.transaction((today: DateKey) => {
-		for (const { key, value } of dueEras.all(today)) {
+		const due = dueEras.all(today);
+		for (const { key, value } of due) {
 			const era = JSON.parse(value) as Era;
 			let date = era.autoMarkedThrough!;
 			while (date < today) {
@@ -78,19 +167,34 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			}
 			put.run(key, JSON.stringify({ ...era, autoMarkedThrough: today }));
 		}
+		if (due.length) changedEras++;
 	});
 
 	return {
 		db,
 		read,
+		readGlobals: db.transaction(readGlobals),
+		readDay: db.transaction(readDay),
+		readCalendarScope: db.transaction(readCalendarScope),
+		readEraDays: () => decode(eraDayRows()).eraDays,
+		readEraHistory,
+		readDayText: (date: DateKey) => decode([...rowsFor('note', date), ...rowsFor('emoji', date)]),
+		readNutrition: () => decode([
+			...rowsFor('food'),
+			...rowsFor('automated-value', undefined, undefined, '["nutrition"]')
+		]),
+		revision,
+		eraRevision,
 		subscribe(listener: () => void) {
 			listeners.add(listener);
 			return () => {
 				listeners.delete(listener);
 			};
 		},
-		update: (mutate: (data: CalendarData) => CalendarData) =>
-			commit(() => update.immediate(mutate)),
+		update: (mutate: Mutation) => commit(() => update.immediate(mutate)),
+		updateDay: (date: DateKey, mutate: Mutation) => commit(() => updateDay.immediate(date, mutate)),
+		updateGlobals: (mutate: Mutation) => commit(() => updateGlobals.immediate(mutate)),
+		updateEraMarks: (dates: DateKey[], mutate: Mutation) => commit(() => updateEraMarks.immediate(dates, mutate)),
 		markActiveEraDays: (today: DateKey) => commit(() => markActiveEraDays.immediate(today)),
 		transaction: <T>(write: () => T): T => commit(() => db.transaction(write).immediate())
 	};

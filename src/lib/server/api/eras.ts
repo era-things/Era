@@ -48,7 +48,7 @@ function saveEra({ store, params, body, method }: ApiContext) {
 	const id = resourceId(params.id);
 	const payload = parseBody(method === 'PUT' ? eraInputSchema : eraPatchSchema, body);
 	const { active, palette, ...fields } = payload;
-	const next = store.update((data) => {
+	const next = store.updateGlobals((data) => {
 		const previous =
 			method === 'PATCH' ? findEra(data, id) : data.eras.find((item) => item.id === id);
 		const archived = fields.archived ?? previous?.archived ?? false;
@@ -92,7 +92,7 @@ function patchMarks({ store, params, body }: ApiContext) {
 	const marking = new Set(mark);
 	if (unmark.some((date) => marking.has(date)))
 		invalid('A date can only be marked or unmarked in one request.', 'unmark');
-	store.update((data) => {
+	store.updateEraMarks([...mark, ...unmark], (data) => {
 		findEra(data, id);
 		return { ...data, eraDays: setEraMarks(data.eraDays, id, mark, unmark) };
 	});
@@ -110,7 +110,7 @@ function updateValue({ store, params, body, method }: ApiContext) {
 		if (!isEraValue(kind, input)) invalid('Enter a valid linked value.', 'value');
 		value = input;
 	}
-	store.update((data) => {
+	store.updateDay(date, (data) => {
 		findEra(data, id);
 		return { ...data, eraDays: setEraValue(data.eraDays, date, id, kind, value) };
 	});
@@ -118,19 +118,14 @@ function updateValue({ store, params, body, method }: ApiContext) {
 }
 
 export const eraRoutes = [
-	{ pattern: /^eras$/, methods: { GET: ({ store }) => reply({ eras: store.read().eras }) } },
+	{ pattern: /^eras$/, methods: { GET: ({ store }) => reply({ eras: store.readGlobals().eras }) } },
 	{
 		pattern: /^eras\/(?<id>[^/]+)$/,
 		methods: {
 			GET: ({ store, params }) => {
-				const data = store.read();
 				const id = resourceId(params.id);
-				const era = findEra(data, id);
-				const days = Object.fromEntries(
-					Object.entries(data.eraDays).flatMap(([date, entries]) =>
-						entries[id] ? [[date, entries[id]]] : []
-					)
-				);
+				const era = findEra(store.readGlobals(), id);
+				const days = Object.fromEntries(store.readEraHistory(id, null, -1).map(({ date, entry }) => [date, entry]));
 				return reply({ ...era, days });
 			},
 			PUT: saveEra,

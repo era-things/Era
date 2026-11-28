@@ -30,6 +30,40 @@ test('the API reports the current Era date without caching it', async () => {
 	}
 });
 
+test('calendar views return bounded day details and validate unchanged revisions', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		const day = '2026-11-17';
+		const older = '2026-09-17';
+		store.update((data) => ({
+			...data,
+			notes: { [day]: 'Visible', [older]: 'Archive' },
+			emojis: { [older]: '⭐' },
+			eras: [{ id: 'era', name: 'Era', description: '', archived: false, linkedValue: 'number' }],
+			eraDays: { [older]: { era: { marked: true, values: { number: 9 } } } }
+		}));
+		const path = `calendar?days=${day}&timeline=2026-10-01,2026-12-31`;
+		const first = await call(path);
+		expect(first.status).toBe(200);
+		const tag = first.headers.get('etag')!;
+		const { data, eraSummaries } = await first.json();
+		expect(data.notes).toEqual({ [day]: 'Visible' });
+		expect(data.emojis).toEqual({});
+		expect(data.eraDays).toEqual({});
+		expect(eraSummaries.era).toMatchObject({ count: 1, latest: older, numberRange: { min: 9, max: 9 } });
+		expect((await call(path, 'GET', undefined, { 'if-none-match': tag })).status).toBe(304);
+		expect((await call(`days/${day}/emoji`, 'PUT', { emoji: '📖' })).status).toBe(200);
+		const changed = await call(path, 'GET', undefined, { 'if-none-match': tag });
+		expect(changed.status).toBe(200);
+		expect(changed.headers.get('etag')).not.toBe(tag);
+		expect((await changed.json()).data.emojis).toEqual({ [day]: '📖' });
+		expect(store.read().notes[older]).toBe('Archive');
+		expect((await (await call('eras/era/history')).json()).rows).toMatchObject([{ date: older, emoji: '⭐', preview: 'Archive' }]);
+	} finally {
+		store.db.close();
+	}
+});
+
 test('create and update custom measures, use daily values, and delete without orphaned records', async () => {
 	const { store, call } = apiTestClient();
 	try {

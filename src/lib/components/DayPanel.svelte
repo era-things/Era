@@ -31,12 +31,14 @@
 <aside
 	class="day-panel min-w-0 overflow-auto border-l border-[var(--line)] p-5 max-[560px]:p-3"
 	aria-label={label}
+	aria-busy={!app.scope.days.includes(selected)}
 	use:reflow
 >
 	<div class="mb-4 flex flex-wrap items-start gap-3">
 		<EmojiSelector
+			day={selected}
 			value={app.data.emojis[selected] ?? ''}
-			onchange={(emoji) => app.setEmoji(selected, emoji)}
+			onchange={app.setEmoji}
 		/>
 		<div class="panel-date min-w-0 flex-[1_1_140px]" aria-live="polite" aria-atomic="true">
 			<h2><time datetime={selected}>{formatDate(selected)}</time></h2>
@@ -65,11 +67,13 @@
 			<span class="panel-relative" aria-live="polite">{relativeDay(selected, app.today)}</span>
 		</nav>
 	{/if}
-	{#key selected}
-		<DayEras day={selected} />
-		<DayWidgets day={selected} {remoteRevision} />
-		<DayReminders {selected} />
-	{/key}
+	{#if app.scope.days.includes(selected)}
+		{#key selected}
+			<DayEras day={selected} />
+			<DayWidgets day={selected} {remoteRevision} />
+			<DayReminders {selected} />
+		{/key}
+	{/if}
 </aside>
 
 <style>

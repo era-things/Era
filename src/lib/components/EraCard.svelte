@@ -2,9 +2,8 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { DateKey } from '../calendar';
-	import type { DayEmojis } from '../day-emojis';
-	import type { DayNotes } from '../day-notes';
-	import { datesToMark, eraPalette, type Era, type EraDay } from '../eras';
+	import type { EraSummary } from '../calendar-view';
+	import { datesToMark, eraPalette, type Era } from '../eras';
 	import DatePicker from './DatePicker.svelte';
 	import EraEditor from './EraEditor.svelte';
 	import EraHistoryList from './EraHistoryList.svelte';
@@ -13,18 +12,14 @@
 
 	let {
 		era,
-		history,
-		emojis,
-		notes,
+		summary,
 		today,
 		onsave,
 		onmark,
 		onshow
 	}: {
 		era: Era;
-		history: [DateKey, EraDay][];
-		emojis: DayEmojis;
-		notes: DayNotes;
+		summary?: EraSummary;
 		today: DateKey;
 		onsave: (era: Era) => boolean;
 		onmark: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
@@ -38,6 +33,7 @@
 	let through = $state('');
 	let rangeError = $state('');
 	let historyOpen = $state(false);
+	const dayCount = $derived(summary?.count ?? 0);
 
 	function toggleArchive() {
 		if (onsave({ ...era, archived: !era.archived, autoMarkedThrough: undefined }))
@@ -110,12 +106,12 @@
 				<button
 					type="button"
 					class="era-btn history-toggle"
-					disabled={!history.length}
-					aria-expanded={historyOpen && history.length > 0}
+					disabled={!dayCount}
+					aria-expanded={historyOpen && dayCount > 0}
 					onclick={() => (historyOpen = !historyOpen)}
 				>
 					{#if historyOpen}<ChevronDown size={14} aria-hidden="true" />{:else}<ChevronRight size={14} aria-hidden="true" />{/if}
-					Days <span>{history.length}</span>
+					Days <span>{dayCount}</span>
 				</button>
 			</div>
 			{#if !era.archived}
@@ -126,8 +122,8 @@
 		</div>
 		<EraStats
 			{era}
-			dayCount={history.length}
-			entries={history.map(([, entry]) => entry)}
+			{dayCount}
+			stats={summary?.stats}
 			idPrefix={titleId}
 		/>
 		{#if rangeOpen}
@@ -138,12 +134,9 @@
 				{#if rangeError}<p role="alert" class="era-error">{rangeError}</p>{/if}
 			</form>
 		{/if}
-		{#if historyOpen && history.length}
+		{#if historyOpen && dayCount}
 			<EraHistoryList
 				{era}
-				{history}
-				{emojis}
-				{notes}
 				idPrefix={titleId}
 				onunmark={(date) => onmark(era.id, [], [date])}
 			/>

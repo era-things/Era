@@ -34,7 +34,6 @@
 	--danger: #a02d2d;
 	--field-border: #bdc8bc;
 	--cell: 24px;
-	--gap: 3px;
 }
 
 @layer base {

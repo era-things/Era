@@ -1,8 +1,10 @@
 import type { ApiRequest, MutationResult } from './calendar-mutations';
+import { calendarViewUrl, type CalendarScope, type CalendarSnapshot, type CalendarView } from './calendar-view';
 import type { BackupPreview, CalendarData } from './data-export';
 
-export type SyncState = {
-	data: CalendarData;
+export type SyncState = CalendarView & {
+	scope: CalendarScope;
+	revision: string | null;
 	error: string;
 	retryable: boolean;
 	remoteRevision: number;
@@ -10,11 +12,15 @@ export type SyncState = {
 export type SyncRequest = (url: string, init?: RequestInit) => Promise<Response>;
 
 export function createCalendarSync(
-	initial: CalendarData,
+	initial: CalendarSnapshot,
 	onchange: (state: SyncState) => void,
 	request: SyncRequest = (...args) => fetch(...args)
 ) {
-	let state: SyncState = { data: initial, error: '', retryable: false, remoteRevision: 0 };
+	let state: SyncState = { ...initial, error: '', retryable: false, remoteRevision: 0 };
+	let desired = initial.scope;
+	let desiredUrl = calendarViewUrl(desired);
+	let loadedUrl = desiredUrl;
+	let revision = initial.revision;
 	const queue: ApiRequest[] = [];
 	let pending: Promise<void> | undefined;
 	let importing = false;
@@ -25,21 +31,42 @@ export function createCalendarSync(
 		onchange(state);
 	};
 
-	async function refresh(remote = true) {
+	async function refresh(remote = true, force = false) {
 		refreshNeeded = true;
 		if (queue.length || importing) return;
 		const ticket = ++generation;
+		const scope = desired;
+		const url = desiredUrl;
 		try {
-			const response = await request('/api/data', { cache: 'no-store' });
+			const conditional = !force && url === loadedUrl && revision;
+			const response = await request(url, {
+				cache: 'no-store',
+				...(conditional ? { headers: { 'if-none-match': conditional } } : {})
+			});
+			if (response.status === 304) {
+				if (ticket === generation) refreshNeeded = false;
+				return;
+			}
 			if (!response.ok) return;
-			const data: CalendarData = await response.json();
+			const view: CalendarView = await response.json();
 			if (ticket === generation) {
 				refreshNeeded = false;
-				publish({ data, remoteRevision: state.remoteRevision + Number(remote) });
+				loadedUrl = url;
+				revision = response.headers.get('etag');
+				publish({ ...view, scope, revision, remoteRevision: state.remoteRevision + Number(remote) });
 			}
 		} catch {
 			/* Retry on the next notification or focus. */
 		}
+	}
+
+	function setScope(scope: CalendarScope) {
+		const url = calendarViewUrl(scope);
+		if (url === desiredUrl) return;
+		desired = scope;
+		desiredUrl = url;
+		generation++;
+		if (url !== loadedUrl || refreshNeeded) void refresh(false);
 	}
 
 	async function send() {
@@ -68,7 +95,10 @@ export function createCalendarSync(
 				queue.shift();
 			}
 			publish({ error: rejected, retryable: false });
-			if (rejected) await refresh(false);
+			if (rejected) {
+				revision = null;
+				await refresh(false, true);
+			}
 			else if (refreshNeeded) void refresh();
 		} catch (error) {
 			publish({
@@ -143,18 +173,22 @@ export function createCalendarSync(
 		try {
 			const response = await postBackup('/api/data/import', body, preview);
 			if (response.status === 409) return (await response.json()).preview;
-			publish({ data: await response.json(), error: '', retryable: false });
+			await response.body?.cancel();
+			revision = null;
+			refreshNeeded = true;
+			publish({ error: '', retryable: false });
 		} finally {
 			importing = false;
-			if (refreshNeeded) void refresh();
+			if (refreshNeeded) await refresh(false);
 		}
 	}
 
 	function connect() {
 		const events = new EventSource('/api/events');
 		const refreshRemote = () => void refresh();
-		events.onopen = refreshRemote;
-		events.onmessage = refreshRemote;
+		events.onmessage = ({ data }) => {
+			if (desiredUrl !== loadedUrl || data !== revision) refreshRemote();
+		};
 		window.addEventListener('focus', refreshRemote);
 		const warn = (event: BeforeUnloadEvent) => {
 			if (queue.length) {
@@ -180,6 +214,10 @@ export function createCalendarSync(
 			return queue.length > 0;
 		},
 		mutate,
+		setScope,
+		get desiredScope() {
+			return desired;
+		},
 		flush,
 		refresh,
 		readExport,

@@ -36,7 +36,7 @@ const patchMeasureSchema = v.strictObject({
 });
 
 function listMeasures({ store }: ApiContext) {
-	return reply({ measures: store.read().measures.definitions, palettes: PALETTES });
+	return reply({ measures: store.readGlobals().measures.definitions, palettes: PALETTES });
 }
 
 function createMeasure({ store, body }: ApiContext) {
@@ -48,7 +48,7 @@ function createMeasure({ store, body }: ApiContext) {
 		palette: payload.palette ?? 'green'
 	};
 	let created = true;
-	store.update((data) => {
+	store.updateGlobals((data) => {
 		const existing = data.measures.definitions.find((item) => item.id === measure.id);
 		if (existing) {
 			if (!isDeepStrictEqual(existing, measure))
@@ -66,14 +66,14 @@ function createMeasure({ store, body }: ApiContext) {
 }
 
 function getMeasure({ store, params }: ApiContext) {
-	return reply(measureFor(store.read(), resourceId(params.id)));
+	return reply(measureFor(store.readGlobals(), resourceId(params.id)));
 }
 
 function updateMeasure({ store, body, params }: ApiContext) {
 	const id = resourceId(params.id);
 	const payload = parseBody(patchMeasureSchema, body);
 	let updated!: Measure;
-	store.update((data) => {
+	store.updateGlobals((data) => {
 		updated = {
 			...measureFor(data, id),
 			...(payload.name !== undefined ? { name: payload.name } : {}),

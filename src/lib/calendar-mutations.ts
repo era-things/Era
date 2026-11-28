@@ -81,7 +81,8 @@ export function mutateEraMarks(
 ): MutationResult {
 	const unmarkedDays = new Set(unmark);
 	const marking = mark.filter((day) => !unmarkedDays.has(day) && !data.eraDays[day]?.[id]?.marked);
-	const unmarking = unmark.filter((day) => data.eraDays[day]?.[id]?.marked);
+	// History can unmark dates outside the timeline range currently cached by the browser.
+	const unmarking = [...unmarkedDays];
 	if (!marking.length && !unmarking.length) return { data, requests: [] };
 	return {
 		data: { ...data, eraDays: setEraMarks(data.eraDays, id, marking, unmarking) },

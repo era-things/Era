@@ -32,5 +32,5 @@ export default defineConfig({
 	},
 	ssr: { external: ['bun:sqlite'] },
 	// The JSON API checks browser origins itself and also accepts bodyless HTTP DELETEs.
-	plugins: [tailwindcss(), sveltekit({ adapter: adapter(), csrf: { trustedOrigins: ['*'] } })]
+	plugins: [tailwindcss(), sveltekit({ adapter: adapter({ precompress: true }), csrf: { trustedOrigins: ['*'] } })]
 });

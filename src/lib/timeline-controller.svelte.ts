@@ -1,15 +1,12 @@
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import type { APP_VIEWS } from './app-views';
 import { addDays, isDateKey, shiftDecadeDate, yearOf, type DateKey } from './calendar';
+import { decadeStart } from './calendar-view';
 import type { SidebarTab } from './components/EraSidebar.svelte';
 import type EraWorkspace from './components/EraWorkspace.svelte';
+import type TimelineGrid from './components/TimelineGrid.svelte';
 import { readStorage, writeStorage } from './storage';
-import {
-	capturePosition,
-	restorePosition,
-	scrollDayIntoView,
-	zoomViewport
-} from './timeline-position';
+import { capturePosition, restorePosition, scrollDayIntoView, timelineOffset } from './timeline-position';
 import {
 	parseSavedView,
 	VIEW_STORAGE_KEY,
@@ -64,6 +61,7 @@ export function createTimelineController({
 	let focusedDay = $state<DateKey>();
 	let eraWorkspace = $state<EraWorkspace>();
 	let viewport = $state<HTMLDivElement>();
+	let grid = $state<TimelineGrid>();
 	let positionedViewport = $state<HTMLDivElement>();
 
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -72,14 +70,15 @@ export function createTimelineController({
 	let historyRestored = false;
 
 	const cellSize = $derived((24 * zoom) / 100);
-	const firstYear = $derived(rangeStart ?? yearOf(getToday()) - 5);
+	const firstYear = $derived(rangeStart ?? decadeStart(getToday()));
 	const lastYear = $derived(firstYear + 9);
 	const selected = $derived(selection ?? getToday());
 	const previewDay = $derived(hoveredDay ?? focusedDay ?? selected);
 
-	function rememberView() {
+	function rememberView(offset?: { x: number; y: number }) {
 		if (!restored || !viewport || getActiveView().section !== 'calendar') return;
-		const position = capturePosition(viewport);
+		const geometry = grid?.geometry();
+		const position = geometry && capturePosition(viewport, geometry, offset);
 		if (position) views[mode] = { version: 4, mode, zoom, firstYear, selected, position };
 	}
 
@@ -102,21 +101,27 @@ export function createTimelineController({
 		restored = false;
 		if (view) applyView(view);
 		await tick();
-		if (ticket !== positioning || !viewport) return;
+		if (ticket !== positioning || !viewport || !grid) return;
+		grid.measure();
+		await tick();
 		const preparation = prepareView();
 		if (preparation) await preparation;
-		if (ticket !== positioning || !viewport) return;
-		restorePosition(
-			viewport,
-			view?.position ?? { day: selected, x: -cellSize / 2, y: -cellSize / 2 }
-		);
+		if (ticket !== positioning || !viewport || !grid) return;
+		const geometry = grid.geometry();
+		if (!geometry) return;
+		restorePosition(viewport, geometry, view?.position ?? { day: selected, x: -cellSize / 2, y: -cellSize / 2 });
+		grid.updateWindow(viewport);
 		positionedViewport = viewport;
 		restored = true;
 		saveView();
 	}
 
 	function scheduleSave() {
-		rememberView();
+		const element = viewport;
+		const geometry = element && grid?.geometry();
+		const offset = element && geometry ? timelineOffset(element, geometry.grid) : undefined;
+		if (element && offset) grid?.updateWindow(element, offset);
+		rememberView(offset);
 		clearTimeout(saveTimer);
 		saveTimer = setTimeout(saveView, 120);
 	}
@@ -130,8 +135,17 @@ export function createTimelineController({
 	}
 
 	async function focusDay(key: DateKey, center = false, focus = true) {
+		const element = viewport;
 		await tick();
-		scrollDayIntoView(key, center, focus);
+		if (!element || viewport !== element || !grid) return;
+		const geometry = grid.geometry();
+		if (!geometry) return;
+		scrollDayIntoView(element, geometry, key, center);
+		grid.updateWindow(element);
+		if (focus) {
+			await tick();
+			element.querySelector<HTMLElement>('#day-' + key)?.focus({ preventScroll: true });
+		}
 		saveView();
 	}
 
@@ -146,12 +160,13 @@ export function createTimelineController({
 		if (viewport !== element) return;
 		element.scrollTop = top;
 		element.scrollLeft = left;
+		grid?.updateWindow(element);
 		saveView();
 	}
 
 	async function goToToday() {
 		const today = getToday();
-		if (yearOf(today) < firstYear || yearOf(today) > lastYear) rangeStart = yearOf(today) - 5;
+		if (yearOf(today) < firstYear || yearOf(today) > lastYear) rangeStart = decadeStart(today);
 		selectDay(today, true);
 		await focusDay(today, true);
 	}
@@ -181,7 +196,7 @@ export function createTimelineController({
 		const day = requestedDay ?? latestEraDay;
 		if (isDateKey(day)) {
 			const year = yearOf(day);
-			if (year < firstYear || year > lastYear) rangeStart = Math.max(1, Math.min(9990, year - 5));
+			if (year < firstYear || year > lastYear) rangeStart = decadeStart(day);
 			if (requestedDay) {
 				selectDay(day, true);
 				if (mode === 'horizontal') eraWorkspace?.scrollDayHeaderIntoView();
@@ -197,17 +212,20 @@ export function createTimelineController({
 
 	async function setZoom(next: ZoomLevel) {
 		const element = viewport;
-		if (zoom === next || !element) return;
+		if (zoom === next || !element || !grid) return;
 		clearTimeout(saveTimer);
-		const kept = await zoomViewport(
-			element,
-			() => viewport === element,
-			async () => {
-				zoom = next;
-				await tick();
-			}
-		);
-		if (kept) saveView();
+		const before = grid.geometry();
+		const anchor = before && capturePosition(element, before);
+		zoom = next;
+		await tick();
+		if (viewport !== element || !grid) return;
+		grid.measure();
+		await tick();
+		if (viewport !== element || !grid) return;
+		const after = grid.geometry();
+		if (anchor && after) restorePosition(element, after, anchor);
+		grid.updateWindow(element);
+		saveView();
 	}
 
 	function captureSnapshot(): TimelineSnapshot {
@@ -266,15 +284,23 @@ export function createTimelineController({
 		selected;
 		mode;
 		zoom;
-		if (restored) saveView();
+		if (restored) untrack(saveView);
 	});
 
 	$effect(() => {
 		const element = viewport;
 		if (!element) return;
-		const observer = new ResizeObserver(() => {
+		const observer = new ResizeObserver(async () => {
 			const view = views[mode];
-			if (restored && viewport === element && view) restorePosition(element, view.position);
+			const ticket = positioning;
+			const currentZoom = zoom;
+			if (!restored || viewport !== element || !grid) return;
+			grid.measure();
+			await tick();
+			if (ticket !== positioning || viewport !== element || zoom !== currentZoom || !grid) return;
+			const geometry = grid.geometry();
+			if (geometry && view) restorePosition(element, geometry, view.position);
+			grid.updateWindow(element);
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
@@ -343,6 +369,12 @@ export function createTimelineController({
 		},
 		set viewport(value: HTMLDivElement | undefined) {
 			viewport = value;
+		},
+		get grid() {
+			return grid;
+		},
+		set grid(value: TimelineGrid | undefined) {
+			grid = value;
 		},
 		mount,
 		scheduleSave,

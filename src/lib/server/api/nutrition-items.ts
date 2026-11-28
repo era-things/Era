@@ -6,7 +6,7 @@ import { dayKey, fail, parseBody, reply, resourceId, type ApiContext } from './s
 function patchItems({ store, params, body }: ApiContext) {
 	const day = dayKey(params.date);
 	const { changes } = parseBody(nutritionBatchSchema, body);
-	const saved = store.update((data) => {
+	const saved = store.updateDay(day, (data) => {
 		const next = applyNutritionChanges(data, day, changes);
 		if (!next) fail(404, 'food_item_not_found', 'Unknown food item.', 'id');
 		return next;

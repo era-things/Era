@@ -7,7 +7,7 @@
 	import MoveHorizontal from '@lucide/svelte/icons/move-horizontal';
 	import Sigma from '@lucide/svelte/icons/sigma';
 	import { formatDuration } from '../duration';
-	import { eraPalette, eraStats, type Era, type EraDay } from '../eras';
+	import { eraPalette, type eraStats, type Era } from '../eras';
 
 	const numberFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 });
 	const averageDetail = (count: number, kind: 'linked' | 'logged') =>
@@ -16,19 +16,18 @@
 	let {
 		era,
 		dayCount,
-		entries,
+		stats,
 		idPrefix
 	}: {
 		era: Era;
 		dayCount: number;
-		entries: EraDay[];
+		stats: ReturnType<typeof eraStats>;
 		idPrefix: string;
 	} = $props();
 
 	let focusedStat = $state('');
 	let pinnedStat = $state('');
 	const visibleStat = $derived(focusedStat || pinnedStat);
-	const stats = $derived(eraStats(era.linkedValue, entries));
 </script>
 
 {#snippet statistic(Icon: typeof Clock, label: string, value: string, detail = label)}

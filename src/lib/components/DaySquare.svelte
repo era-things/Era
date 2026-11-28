@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { formatDate, relativeDay, yearOf, type CalendarDay, type DateKey } from '../calendar';
+	import { formatDate, relativeDay, yearOf, type DateKey } from '../calendar';
 	import { eraOverlapPaint, type EraDayColor } from '../timeline-eras';
 	let {
 		day,
+		x,
+		y,
 		today,
 		selected,
 		emoji = '',
@@ -13,7 +15,9 @@
 		onSelect,
 		onNavigate
 	}: {
-		day: CalendarDay;
+		day: DateKey;
+		x: number;
+		y: number;
 		today: DateKey;
 		selected: DateKey;
 		emoji?: string;
@@ -24,8 +28,7 @@
 		onSelect: (key: DateKey, extend?: boolean) => void;
 		onNavigate: (key: DateKey, offset: number) => void;
 	} = $props();
-	const dateLabel = $derived(formatDate(day.key));
-	const future = $derived(day.key > today);
+	const future = $derived(day > today);
 	const overlap = $derived(eraColors !== undefined && eraColors.length > 1);
 	const eraColor = $derived(eraColors?.[0]);
 	const eraState = $derived(
@@ -39,9 +42,15 @@
 						? 'bold'
 						: 'graded'
 	);
-	const eraDetail = $derived(eraColors?.map(({ detail }) => detail).join(' · '));
 	const overlapPaint = $derived(
 		overlap && eraColors ? eraOverlapPaint(eraColors, future) : undefined
+	);
+	const label = $derived(
+		formatDate(day) +
+			' · ' +
+			relativeDay(day, today) +
+			(emoji ? ' · ' + emoji : '') +
+			(eraColors?.length ? ' · ' + eraColors.map(({ detail }) => detail).join(' · ') : '')
 	);
 
 	function navigate(event: KeyboardEvent) {
@@ -53,40 +62,38 @@
 		};
 		if (event.key in offsets) {
 			event.preventDefault();
-			onNavigate(day.key, offsets[event.key]);
+			onNavigate(day, offsets[event.key]);
 		} else if (event.key === 'Home' || event.key === 'End') {
 			event.preventDefault();
-			onNavigate(yearOf(day.key) + (event.key === 'Home' ? '-01-01' : '-12-31'), 0);
+			onNavigate(day.slice(0, 4) + (event.key === 'Home' ? '-01-01' : '-12-31'), 0);
 		}
 	}
 </script>
 
 <button
 	type="button"
-	id={'day-' + day.key}
+	id={'day-' + day}
 	class={[
 		'day',
 		{
 			future,
-			'dark-year': yearOf(day.key) % 2 === 0,
-			today: day.key === today,
-			selected: day.key === selected,
+			'dark-year': yearOf(day) % 2 === 0,
+			today: day === today,
+			selected: day === selected,
 			'range-day': inRange
 		}
 	]}
 	data-era-state={eraState}
+	style:left={x + 'px'}
+	style:top={y + 'px'}
 	style:--era-fill={overlap ? undefined : eraColor?.color}
 	style:--era-overlap-fill={overlapPaint?.fill}
 	style:--era-overlap-border={overlapPaint?.border}
-	aria-label={dateLabel +
-		' · ' +
-		relativeDay(day.key, today) +
-		(emoji ? ' · ' + emoji : '') +
-		(eraDetail ? ' · ' + eraDetail : '')}
-	aria-pressed={day.key === selected}
-	aria-current={day.key === today ? 'date' : undefined}
-	tabindex={day.key === selected ? 0 : -1}
-	onclick={(event) => onSelect(day.key, event.shiftKey)}
+	aria-label={label}
+	aria-pressed={day === selected}
+	aria-current={day === today ? 'date' : undefined}
+	tabindex={day === selected ? 0 : -1}
+	onclick={(event) => onSelect(day, event.shiftKey)}
 	onkeydown={navigate}
 	>{#if emoji}<span class="day-emoji" aria-hidden="true">{emoji}</span>{/if}</button
 >
@@ -105,7 +112,8 @@
 		border: 1px solid transparent;
 		border-radius: 1px;
 		background: var(--day-shade);
-		position: relative;
+		position: absolute;
+		contain: size layout style;
 	}
 	.day.dark-year {
 		--day-shade: var(--year-dark);

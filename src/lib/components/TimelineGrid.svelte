@@ -1,14 +1,20 @@
 <script lang="ts">
-	import { addDays, daysInRange, weekdayOffset, yearOf, type DateKey } from '../calendar';
+	import { addDays, weekdayOffset, yearOf, type DateKey } from '../calendar';
+	import type { EraSummary } from '../calendar-view';
 	import type { DayEmojis } from '../day-emojis';
 	import type { Era, EraDays } from '../eras';
 	import { timelineEraColors } from '../timeline-eras';
 	import {
-		nearestGridDay,
+		TIMELINE_GAP,
+		limitTimelineRange,
+		timelineLayout,
 		timelineMonths,
+		timelineRange,
 		timelineYears,
-		visibleTimelineDays
+		type TimelineLayout,
+		type TimelineWindow
 	} from '../timeline-grid';
+	import { timelineOffset } from '../timeline-position';
 	import { weeklyHours } from '../weekly-hours';
 	import type { ViewMode } from '../view-state';
 	import type { HourWidget, HourWidgetData } from '../widgets';
@@ -19,16 +25,17 @@
 
 	let {
 		firstYear,
-		lastYear,
 		dayLimit,
 		today,
 		selected,
+		focusedDay,
 		hoveredDay,
 		mode,
 		cellSize,
 		emojis,
 		eras,
 		eraDays,
+		eraSummaries,
 		widgetData,
 		hourWidgets,
 		markRange,
@@ -37,16 +44,17 @@
 		onNavigate
 	}: {
 		firstYear: number;
-		lastYear: number;
 		dayLimit?: number;
 		today: DateKey;
 		selected: DateKey;
+		focusedDay?: DateKey;
 		hoveredDay?: DateKey;
 		mode: ViewMode;
 		cellSize: number;
 		emojis: DayEmojis;
 		eras?: Era[];
 		eraDays: EraDays;
+		eraSummaries: Record<string, EraSummary>;
 		widgetData: HourWidgetData;
 		hourWidgets: HourWidget[];
 		markRange?: readonly [DateKey, DateKey];
@@ -58,15 +66,48 @@
 	let grid = $state<HTMLDivElement>();
 	let verticalColumns = $state(28);
 	const horizontal = $derived(mode === 'horizontal');
-	const range = $derived(daysInRange(firstYear, lastYear));
-	const days = $derived(visibleTimelineDays(range, dayLimit, selected, today));
-
-	const years = $derived(timelineYears(days));
+	const decade = $derived(timelineRange(firstYear));
+	const range = $derived(dayLimit === undefined ? decade : limitTimelineRange(decade, dayLimit, selected, today));
+	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns));
+	let start = $state(0);
+	let end = $state(0);
+	let windowLayout: TimelineLayout | undefined;
+	let currentWindow: TimelineWindow | undefined;
+	function pinnedIndex(day: DateKey | undefined) {
+		if (!day || day < range.first || day > range.last) return;
+		const index = layout.indexOf(day);
+		if (index < start || index >= end) return index;
+	}
+	const selectedIndex = $derived(pinnedIndex(selected));
+	const todayIndex = $derived(pinnedIndex(today));
+	const focusedIndex = $derived(pinnedIndex(focusedDay));
+	const days = $derived.by(() => {
+		const list: { day: DateKey; x: number; y: number }[] = [];
+		const clampedStart = Math.min(start, layout.count);
+		const clampedEnd = Math.min(end, layout.count);
+		const pinned: number[] = [];
+		for (const index of [selectedIndex, todayIndex, focusedIndex]) {
+			if (index !== undefined && !pinned.includes(index)) pinned.push(index);
+		}
+		pinned.sort((a, b) => a - b);
+		const push = (index: number) => {
+			const { column, row } = layout.cellAt(index);
+			list.push({
+				day: layout.dayAt(index),
+				x: column * layout.pitch,
+				y: row * layout.pitch
+			});
+		};
+		let p = 0;
+		while (p < pinned.length && pinned[p] < clampedStart) push(pinned[p++]);
+		for (let i = clampedStart; i < clampedEnd; i++) push(i);
+		while (p < pinned.length) push(pinned[p++]);
+		return list;
+	});
+	const years = $derived(timelineYears(range));
 	let chartWeek = $state<DateKey>();
-	const padding = $derived(weekdayOffset(days[0].key));
-	const weekCount = $derived(Math.ceil((padding + days.length) / 7));
-	const months = $derived(timelineMonths(days, padding));
-	const eraColors = $derived(eras?.length ? timelineEraColors(eras, eraDays) : undefined);
+	const months = $derived(timelineMonths(range, layout.padding));
+	const eraColors = $derived(eras?.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
 	const widgetSleep = $derived(widgetData.sleep);
 	const widgetTime = $derived(widgetData.time);
 	const automatedWidgets = $derived(widgetData.automated);
@@ -79,8 +120,8 @@
 						? { sleep: widgetSleep, time: widgetTime, automated: automatedWidgets }
 						: undefined,
 					hourWidgets,
-					days[0].key,
-					days[days.length - 1].key
+					range.first,
+					range.last
 				)
 			: undefined
 	);
@@ -93,22 +134,14 @@
 		return target instanceof Element ? target.closest<HTMLButtonElement>('.day') : null;
 	}
 
-	function gapDay(event: MouseEvent, padding: number) {
-		return nearestGridDay({
-			clientX: event.clientX,
-			clientY: event.clientY,
-			grid: event.currentTarget as HTMLDivElement,
-			cellSize,
-			horizontal,
-			verticalColumns,
-			padding,
-			days
-		});
+	function gapDay(event: MouseEvent) {
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		return layout.nearest(event.clientX - rect.left, event.clientY - rect.top);
 	}
 
-	function selectGap(event: MouseEvent, padding = 0) {
+	function selectGap(event: MouseEvent) {
 		if (dayButton(event.target)) return;
-		const day = gapDay(event, padding);
+		const day = gapDay(event);
 		if (!day) return;
 		(event.currentTarget as HTMLDivElement)
 			.querySelector<HTMLButtonElement>('#day-' + day)
@@ -116,30 +149,40 @@
 		onSelect(day, event.shiftKey);
 	}
 
-	function hoverGrid(event: PointerEvent, padding: number) {
+	function hoverGrid(event: PointerEvent) {
 		if (!horizontal || event.pointerType !== 'mouse') return;
-		onhoverday(dayButton(event.target)?.id.slice(4) ?? gapDay(event, padding));
+		onhoverday(dayButton(event.target)?.id.slice(4) ?? gapDay(event));
 	}
 
-	$effect(() => {
-		cellSize;
-		if (horizontal || !grid) return;
-		const verticalGrid = grid;
-		const updateColumns = () => {
-			verticalColumns = getComputedStyle(verticalGrid).gridTemplateColumns.split(' ').length;
-		};
-		updateColumns();
-		const observer = new ResizeObserver(updateColumns);
-		observer.observe(verticalGrid);
-		return () => observer.disconnect();
-	});
+	export function measure() {
+		if (!grid || horizontal) return;
+		verticalColumns = Math.max(1, Math.floor((grid.getBoundingClientRect().width + TIMELINE_GAP) / layout.pitch));
+	}
+
+	export function geometry() {
+		return grid && { grid, layout };
+	}
+
+	export function updateWindow(viewport: HTMLElement, offset = timelineOffset(viewport, grid!)) {
+		if (!grid) return;
+		const next = layout.window(
+			horizontal ? -offset.x : -offset.y,
+			horizontal ? viewport.clientWidth : viewport.clientHeight,
+			windowLayout === layout ? currentWindow : undefined
+		);
+		if (windowLayout === layout && next === currentWindow) return;
+		windowLayout = layout;
+		currentWindow = next;
+		start = next.start;
+		end = next.end;
+	}
 </script>
 
 <div class={horizontal ? 'horizontal-timeline' : 'vertical-timeline'}>
 	{#if horizontal}
 		<div
 			class="horizontal-years"
-			style:grid-template-columns={'repeat(' + weekCount + ', var(--cell))'}
+			style:grid-template-columns={'repeat(' + layout.cols + ', var(--cell))'}
 		>
 			{#each months as entry (entry.date)}
 				<div class="horizontal-month-marker" style:grid-column={entry.column}>
@@ -173,24 +216,24 @@
 		bind:this={grid}
 		role="group"
 		aria-label={horizontal ? 'Days aligned by weekday' : 'Days in date order'}
-		style:grid-template-columns={horizontal ? 'repeat(' + weekCount + ', var(--cell))' : undefined}
-		onclick={(event) => selectGap(event, horizontal ? padding : 0)}
-		onpointermove={(event) => hoverGrid(event, padding)}
+		style:width={horizontal ? (layout.cols * layout.pitch - TIMELINE_GAP) + 'px' : undefined}
+		style:height={(layout.rows * layout.pitch - TIMELINE_GAP) + 'px'}
+		onclick={selectGap}
+		onpointermove={hoverGrid}
 		onpointerleave={() => {
 			if (horizontal) onhoverday();
 		}}
 	>
-		{#if horizontal}
-			{#each Array(padding) as _, index (index)}<span aria-hidden="true"></span>{/each}
-		{/if}
-		{#each days as day (day.key)}
+		{#each days as { day, x, y } (day)}
 			<DaySquare
 				{day}
+				{x}
+				{y}
 				{today}
 				{selected}
-				emoji={emojis[day.key] ?? ''}
-				eraColors={horizontal ? eraColors?.[day.key] : undefined}
-				inRange={horizontal && markRange && day.key >= markRange[0] && day.key <= markRange[1]}
+				emoji={emojis[day] ?? ''}
+				eraColors={horizontal ? eraColors?.[day] : undefined}
+				inRange={horizontal && markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
 				{onNavigate}
 				horizontalStep={horizontal ? 7 : 1}
@@ -231,10 +274,8 @@
 		font-weight: 750;
 	}
 	.vertical-days {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, var(--cell));
-		grid-auto-rows: var(--cell);
-		gap: var(--gap);
+		position: relative;
+		contain: layout style;
 	}
 	@media (max-width: 560px) {
 		.vertical-timeline {
@@ -331,10 +372,8 @@
 	.horizontal-days {
 		grid-column: 2;
 		grid-row: 2;
-		display: grid;
-		grid-template-rows: repeat(7, var(--cell));
-		grid-auto-flow: column;
-		gap: var(--gap);
+		position: relative;
+		contain: layout style;
 	}
 	@media (max-width: 560px) {
 		.horizontal-timeline {
