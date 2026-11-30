@@ -16,6 +16,7 @@ import { silkdown } from '@silkdown/core';
 import '@silkdown/core/theme.css';
 
 export type MarkdownEditor = { setValue: (value: string) => void; destroy: () => void };
+export type MarkdownEditorOptions = { label?: string; placeholder?: string };
 
 const highlighting = HighlightStyle.define(
 	defaultHighlightStyle.specs.filter((style) => style.tag !== tags.heading)
@@ -25,7 +26,7 @@ export function createMarkdownEditor(
 	root: HTMLElement,
 	value: string,
 	onchange: (value: string) => void,
-	readonly: boolean
+	{ label = 'Notes', placeholder: hint = 'Note' }: MarkdownEditorOptions = {}
 ): MarkdownEditor {
 	let syncing = false;
 	const view = new EditorView({
@@ -34,11 +35,6 @@ export function createMarkdownEditor(
 			doc: value,
 			extensions: [
 				silkdown(),
-				EditorState.readOnly.of(readonly),
-				EditorView.editable.of(!readonly),
-				EditorState.transactionFilter.of((transaction) =>
-					readonly && transaction.docChanged && !syncing ? [] : transaction
-				),
 				indentUnit.of('  '),
 				Prec.highest(
 					keymap.of([
@@ -49,11 +45,10 @@ export function createMarkdownEditor(
 				keymap.of([...defaultKeymap, indentWithTab]),
 				drawSelection(),
 				syntaxHighlighting(highlighting),
-				placeholder('Note'),
+				...(hint ? [placeholder(hint)] : []),
 				EditorView.contentAttributes.of({
-					'aria-label': 'Notes',
-					'aria-multiline': 'true',
-					'aria-readonly': String(readonly)
+					'aria-label': label,
+					'aria-multiline': 'true'
 				}),
 				EditorView.updateListener.of((update) => {
 					if (update.docChanged && !syncing) onchange(update.state.doc.toString());
@@ -61,12 +56,6 @@ export function createMarkdownEditor(
 			]
 		})
 	});
-	// Silkdown's task widgets handle checkbox clicks independently of the editor.
-	const preventTaskEdit = (event: MouseEvent) => {
-		if (event.target instanceof HTMLInputElement && event.target.type === 'checkbox')
-			event.preventDefault();
-	};
-	if (readonly) view.dom.addEventListener('click', preventTaskEdit, true);
 	return {
 		setValue(value) {
 			const current = view.state.doc.toString();
@@ -91,7 +80,6 @@ export function createMarkdownEditor(
 			}
 		},
 		destroy() {
-			if (readonly) view.dom.removeEventListener('click', preventTaskEdit, true);
 			view.destroy();
 		}
 	};

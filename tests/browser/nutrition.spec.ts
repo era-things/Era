@@ -83,13 +83,15 @@ test('nutrition rows support inline editing, persistence and quantity deletion',
 	const external = { name: 'Snack', quantity: 1, kcal: 125, protein: 0, fat: 0, carbs: 0 };
 	expect((await request.put(`${items}/snack`, { data: external })).ok()).toBe(true);
 	const save = page.waitForResponse((response) =>
-		new URL(response.url()).pathname.startsWith(items + '/') &&
+		new URL(response.url()).pathname === items &&
 		response.request().method() === 'PATCH'
 	);
 	await editQuantity.press('Tab');
 	const saved = await save;
 	expect(saved.ok()).toBe(true);
-	expect(saved.request().postDataJSON()).toEqual({ quantity: 2.35 });
+	expect(saved.request().postDataJSON()).toEqual({
+		changes: [{ op: 'patch', id: expect.any(String), fields: { quantity: 2.35 } }]
+	});
 	await expect(quantity).toHaveText('×2.35');
 	await expect(totals).toContainText('360');
 	await expect(totals).toContainText('29');

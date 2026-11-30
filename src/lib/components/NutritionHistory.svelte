@@ -1,154 +1,96 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import History from '@lucide/svelte/icons/history';
 	import { NUTRIENTS, type FoodItem } from '../nutrition';
-	let { items, onselect }: { items: FoodItem[]; onselect: (item: FoodItem) => boolean } = $props();
+	import { createRemoteQuery } from '../remote-query.svelte';
+	import MenuPopover from './MenuPopover.svelte';
+
+	let { load, onselect }: { load: (signal: AbortSignal) => Promise<FoodItem[]>; onselect: (item: FoodItem) => boolean } = $props();
 	let open = $state(false);
 	let query = $state('');
-	let root: HTMLDivElement;
 	let search = $state<HTMLInputElement>();
-	let toggle: HTMLButtonElement;
-	const matches = $derived(
-		items.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+	const history = createRemoteQuery<FoodItem[]>(
+		[],
+		(signal) => (open ? load(signal) : null),
+		{ clearOnDisable: true }
 	);
-	$effect(() => {
-		if (!open) return;
-		const dismiss = (event: PointerEvent) => {
-			if (!root.contains(event.target as Node)) open = false;
-		};
-		document.addEventListener('pointerdown', dismiss);
-		return () => document.removeEventListener('pointerdown', dismiss);
-	});
-	async function show() {
-		open = !open;
-		query = '';
-		if (open) {
-			await tick();
-			search?.focus();
-		}
-	}
+	const matches = $derived(
+		history.data.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+	);
 </script>
 
-<div
-	bind:this={root}
-	onfocusout={(event) => {
-		if (!root.contains(event.relatedTarget as Node | null)) open = false;
-	}}
->
-	<button
-		class="history-toggle"
-		bind:this={toggle}
-		type="button"
-		aria-label="Add previous item"
-		title="Add previous item"
-		aria-expanded={open}
-		onclick={show}
+<div class="history-root">
+	<MenuPopover
+		bind:open
+		onOpenChange={(next) => {
+			if (next) query = '';
+		}}
+		triggerClass="era-icon-btn history-toggle"
+		triggerAriaLabel="Add previous item"
+		triggerTitle="Add previous item"
+		menuClass="history-menu"
+		menuAriaLabel="Previous nutrition items"
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			search?.focus();
+		}}
 	>
-		<svg
-			width="16"
-			height="16"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="1.7"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7M12 7v5l3 2" /></svg
-		>
-	</button>
-	{#if open}
-		<div
-			class="history-menu"
-			role="dialog"
-			tabindex="-1"
-			aria-label="Previous nutrition items"
-			onkeydown={(event) => {
-				if (event.key === 'Escape' && open) {
-					event.preventDefault();
-					open = false;
-					toggle.focus();
-				}
-			}}
-		>
-			<input
-				bind:this={search}
-				bind:value={query}
-				aria-label="Find previous item"
-				placeholder="Find item"
-				type="search"
-			/>
-			<div class="results">
-				{#each matches as item}
-					<button
-						class="previous-item"
-						type="button"
-						onclick={() => {
-							if (onselect(item)) {
-								open = false;
-								toggle.focus();
-							}
-						}}
+		{#snippet trigger()}
+			<History size={16} strokeWidth={1.7} aria-hidden="true" />
+		{/snippet}
+		<input
+			class="era-field search-input"
+			bind:this={search}
+			bind:value={query}
+			aria-label="Find previous item"
+			placeholder="Find item"
+			type="search"
+		/>
+		<div class="results">
+			{#if history.loading}
+				<p role="status">Loading items…</p>
+			{:else if history.error}
+				<p role="alert">Could not load previous items. <button type="button" onclick={history.retry}>Retry</button></p>
+			{:else}
+			{#each matches as item}
+				<button
+					class="era-menu-item previous-item"
+					type="button"
+					onclick={() => {
+						if (onselect(item)) open = false;
+					}}
+				>
+					<span class="name">{item.name}</span>
+					<span class="nutrients"
+						>{#each NUTRIENTS as nutrient}<span>{Math.round(item[nutrient.key])} {nutrient.shortLabel}</span
+							>{/each}</span
 					>
-						<span class="name">{item.name}</span>
-						<span class="nutrients"
-							>{#each NUTRIENTS as nutrient}<span>{Math.round(item[nutrient.key])} {nutrient.shortLabel}</span
-								>{/each}</span
-						>
-					</button>
-				{:else}<p>{items.length ? 'No matching items' : 'No items from earlier days'}</p>{/each}
-			</div>
+				</button>
+			{:else}<p>{history.data.length ? 'No matching items' : 'No items from earlier days'}</p>{/each}
+			{/if}
 		</div>
-	{/if}
+	</MenuPopover>
 </div>
 
 <style>
-	button {
-		border: 0;
-		border-radius: 3px;
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
-		cursor: pointer;
+	.history-root {
+		--menu-hover: var(--nutrition-hover);
+		--icon-btn-hover: var(--nutrition-hover);
 	}
+	.history-root :global(button:hover),
 	button:hover {
 		background: var(--nutrition-hover);
 	}
-	button:focus-visible,
-	input:focus-visible {
-		outline: 1px solid var(--accent);
-		outline-offset: -1px;
-	}
-	.history-toggle {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 28px;
+	.history-root :global(.history-toggle) {
 		height: var(--nutrition-row-height);
-		padding: 0;
-		color: var(--muted);
 	}
-	.history-menu {
-		position: absolute;
-		z-index: 3;
-		top: 100%;
-		left: 0;
+	.history-root :global(.history-menu) {
 		width: min(320px, calc(100vw - 64px));
 		padding: 6px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
 		background: var(--nutrition-surface);
-		box-shadow: 0 3px 12px rgb(0 0 0 / 10%);
 	}
-	input {
-		width: 100%;
-		min-width: 0;
-		height: 28px;
-		padding: 4px 6px;
-		border: 1px solid var(--line);
-		border-radius: 3px;
+	.search-input {
 		background: transparent;
-		font: inherit;
 		font-size: 12px;
-		color: var(--ink);
 	}
 	.results {
 		max-height: 220px;
@@ -158,9 +100,7 @@
 	.previous-item {
 		display: grid;
 		gap: 3px;
-		width: 100%;
 		padding: 6px;
-		text-align: left;
 	}
 	.name {
 		font-size: 12px;

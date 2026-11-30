@@ -1,0 +1,219 @@
+import { addDays, formatDate, yearOf } from '../../src/lib/calendar';
+import { emptyCalendar } from '../../src/lib/calendar-records';
+import { VIEW_STORAGE_KEY, type SavedView } from '../../src/lib/view-state';
+import { fetchToday, gotoReady, seedData } from './api-helpers';
+import { test, expect } from './fixtures';
+
+const extendedTimelineTest = test.extend({ timelineDays: 300 });
+
+test('the range date picker supports keyboard selection and returns focus to its trigger', async ({
+	page,
+	request
+}) => {
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }]
+	});
+	await gotoReady(page, '/eras');
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
+	const card = page.getByRole('article', { name: 'Project' });
+	await card.getByRole('button', { name: 'Mark date range' }).click();
+	const from = card.getByRole('textbox', { name: 'From', exact: true });
+	await from.fill('2026-06-15');
+	const trigger = card.getByRole('button', { name: 'Choose from' });
+	await trigger.press('Enter');
+	const picker = page.getByRole('dialog', { name: 'Choose from' });
+	const initialDay = picker.getByRole('button', { name: formatDate('2026-06-15') });
+	const nextDay = picker.getByRole('button', { name: formatDate('2026-06-16') });
+	await expect(initialDay).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(nextDay).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(from).toHaveValue('2026-06-16');
+	await expect(picker).toBeHidden();
+	await expect(trigger).toBeFocused();
+});
+
+test('grid range marking can be undone and desktop sidebar width is remembered', async ({
+	page,
+	request
+}) => {
+	const today = await fetchToday(request);
+	const [first, middle, last] = [-2, -1, 0].map((offset) => addDays(today, offset));
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }
+		],
+		eraDays: { [middle]: { project: { marked: true } } }
+	});
+	await gotoReady(page, '/eras');
+	const square = (day: string) => page.locator('#day-' + day);
+	await square(first).click({ modifiers: ['Shift'] });
+	await square(last).click({ modifiers: ['Shift'] });
+	await expect(page.locator('.range-day')).toHaveCount(3);
+	const range = page.getByRole('group', { name: 'Mark grid date range' });
+	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
+	await expect(square(first)).toHaveAttribute('data-era-state', 'marked');
+	await expect(square(last)).toHaveAttribute('data-era-state', 'marked');
+	await expect
+		.poll(async () =>
+			Object.keys((await (await request.get('/api/eras/project')).json()).days).sort()
+		)
+		.toEqual([first, middle, last]);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(square(first)).not.toHaveAttribute('data-era-state');
+	await expect(square(middle)).toHaveAttribute('data-era-state', 'marked');
+	await expect
+		.poll(async () => Object.keys((await (await request.get('/api/eras/project')).json()).days))
+		.toEqual([middle]);
+	await page.getByRole('button', { name: 'Mark range' }).click();
+	await square(last).click();
+	await square(first).click();
+	await expect(page.locator('.range-day')).toHaveCount(3);
+	await range.getByRole('button', { name: 'Unmark days' }).click();
+	await expect(square(middle)).not.toHaveAttribute('data-era-state');
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(square(middle)).toHaveAttribute('data-era-state', 'marked');
+
+	const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
+	const resize = page.getByRole('separator', { name: 'Resize timeline sidebar' });
+	const width = (await sidebar.boundingBox())!.width;
+	const grip = (await resize.boundingBox())!;
+	await page.mouse.move(grip.x + grip.width / 2, grip.y + 40);
+	await page.mouse.down();
+	await page.mouse.move(grip.x - 36, grip.y + 40);
+	await page.mouse.up();
+	const dragged = (await sidebar.boundingBox())!.width;
+	expect(dragged).toBeGreaterThan(width);
+	await resize.press('ArrowLeft');
+	const resized = (await sidebar.boundingBox())!.width;
+	expect(resized).toBeGreaterThan(dragged);
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	expect((await sidebar.boundingBox())!.width).toBeCloseTo(resized);
+});
+
+test('active eras move to the top of the stack and stay active after reload', async ({
+	page,
+	request
+}) => {
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{ id: 'first', name: 'First era', description: '', archived: false, linkedValue: 'none' },
+			{ id: 'second', name: 'Second era', description: '', archived: false, linkedValue: 'none' }
+		]
+	});
+	await gotoReady(page, '/eras');
+	const stackTab = page.getByRole('tab', { name: 'Eras stack' });
+	await stackTab.click();
+	const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
+	const titles = drawer.getByRole('article').getByRole('heading');
+	const active = drawer
+		.getByRole('article', { name: 'Second era' })
+		.getByRole('checkbox', { name: 'Active' });
+	await expect(titles).toHaveText(['First era', 'Second era']);
+	await active.check();
+	await expect(titles).toHaveText(['Second era', 'First era']);
+	await expect
+		.poll(async () => (await (await request.get('/api/eras/second')).json()).autoMarkedThrough)
+		.toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	await stackTab.click();
+	await expect(active).toBeChecked();
+	await expect(titles).toHaveText(['Second era', 'First era']);
+	await active.uncheck();
+	await expect(titles).toHaveText(['First era', 'Second era']);
+	await expect
+		.poll(async () => (await (await request.get('/api/eras/second')).json()).autoMarkedThrough)
+		.toBeUndefined();
+});
+
+extendedTimelineTest(
+	'on desktop the grid sits left of the sidebar and linked days scroll in the Eras tab',
+	async ({ page, request }) => {
+		const today = await fetchToday(request);
+		await seedData(request, {
+			...emptyCalendar(),
+			eras: [
+				{
+					id: 'project',
+					name: 'Pet Project',
+					description: '',
+					archived: false,
+					linkedValue: 'none'
+				}
+			],
+			eraDays: Object.fromEntries(
+				Array.from({ length: 30 }, (_, offset) => [
+					addDays(today, -offset),
+					{ project: { marked: true } }
+				])
+			)
+		});
+		const view: SavedView = {
+			version: 4,
+			mode: 'horizontal',
+			zoom: 200,
+			firstYear: yearOf(today) - 5,
+			selected: today,
+			position: { day: today, x: -24, y: -24 }
+		};
+		await page.setViewportSize({ width: 1280, height: 540 });
+		await page.addInitScript(({ key, view }) => localStorage.setItem(key, JSON.stringify(view)), {
+			key: VIEW_STORAGE_KEY,
+			view
+		});
+		await gotoReady(page, '/eras?era=project');
+		const timeline = page.locator('#timeline-panel');
+		const dimensions = await timeline.evaluate((element) => ({
+			verticalOverflow: element.scrollHeight - element.clientHeight,
+			horizontalOverflow: element.scrollWidth - element.clientWidth
+		}));
+		expect(dimensions.verticalOverflow).toBe(0);
+		expect(dimensions.horizontalOverflow).toBeGreaterThan(0);
+		const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
+		const selectorHeight = await selector.evaluate((element) => ({
+			visible: element.clientHeight,
+			content: element.scrollHeight
+		}));
+		expect(selectorHeight.visible).toBeGreaterThan(0);
+		expect(selectorHeight.content).toBe(selectorHeight.visible);
+		const editor = page.getByRole('complementary', { name: 'Selected day' });
+		const stackTab = page.getByRole('tab', { name: 'Eras stack' });
+		const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
+		const gridBounds = (await timeline.boundingBox())!;
+		const sidebarBounds = (await page
+			.getByRole('complementary', { name: 'Timeline sidebar' })
+			.boundingBox())!;
+		expect(gridBounds.x + gridBounds.width).toBeLessThan(sidebarBounds.x);
+		expect(gridBounds.y).toBeGreaterThan(sidebarBounds.y);
+		await expect(drawer).toHaveCSS('overflow-y', 'auto');
+		await expect(editor).toBeHidden();
+		const list = drawer.getByRole('list', { name: 'Linked days' });
+		const days = drawer.getByRole('button', { name: 'Days 30', exact: true });
+		await expect(days).toHaveAttribute('aria-expanded', 'false');
+		await expect(list).toHaveCount(0);
+		await days.click();
+		await expect(days).toHaveAttribute('aria-expanded', 'true');
+		await expect(list).toHaveCSS('overflow-y', 'auto');
+		const timelineTop = (await timeline.boundingBox())!.y;
+		expect(
+			await list.evaluate((element) => {
+				element.scrollTop = element.scrollHeight;
+				return element.scrollTop;
+			})
+		).toBeGreaterThan(0);
+		expect((await timeline.boundingBox())!.y).toBe(timelineTop);
+		const oldest = list.getByRole('link').last();
+		await oldest.click();
+		await expect(editor.locator('time')).toHaveAttribute('datetime', addDays(today, -29));
+		await expect(editor.locator('time')).toBeInViewport();
+		await expect(stackTab).toHaveAttribute('aria-selected', 'false');
+		await stackTab.click();
+		await days.click();
+		await expect(list).toHaveCount(0);
+	}
+);

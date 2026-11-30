@@ -1,0 +1,407 @@
+import { tick, untrack } from 'svelte';
+import type { APP_VIEWS } from './app-views';
+import { addDays, isDateKey, shiftDecadeDate, yearOf, type DateKey } from './calendar';
+import { decadeStart } from './calendar-view';
+import type { SidebarTab } from './components/EraSidebar.svelte';
+import type EraWorkspace from './components/EraWorkspace.svelte';
+import type TimelineGrid from './components/TimelineGrid.svelte';
+import { readStorage, writeStorage } from './storage';
+import { capturePosition, restorePosition, scrollDayIntoView, timelineOffset } from './timeline-position';
+import {
+	parseSavedView,
+	VIEW_STORAGE_KEY,
+	type SavedView,
+	type ViewMode,
+	type ZoomLevel
+} from './view-state';
+
+export type AppView = (typeof APP_VIEWS)[number];
+
+export interface TimelineSnapshot {
+	views: Partial<Record<ViewMode, SavedView>>;
+	mode: ViewMode;
+	sidebarTab: SidebarTab;
+	visibleEraIds?: string[];
+}
+
+export interface TimelineControllerOptions {
+	initialMode: ViewMode;
+	initialSidebarTab: SidebarTab;
+	getActiveView: () => AppView;
+	getEraId: () => string | null;
+	getRequestedDay: () => string | null;
+	getLatestEraDay: () => DateKey | undefined;
+	getToday: () => DateKey;
+}
+
+export function gridDayTarget(target: EventTarget | null) {
+	const key = target instanceof Element ? target.closest('.day')?.id.slice(4) : undefined;
+	return isDateKey(key) ? key : undefined;
+}
+
+export function createTimelineController({
+	initialMode,
+	initialSidebarTab,
+	getActiveView,
+	getEraId,
+	getRequestedDay,
+	getLatestEraDay,
+	getToday
+}: TimelineControllerOptions) {
+	let rangeStart = $state<number | null>(null);
+	let selection = $state<DateKey | null>(null);
+	let restored = $state(false);
+	let mode = $state<ViewMode>(initialMode);
+	let zoom = $state<ZoomLevel>(100);
+	let sidebarTab = $state<SidebarTab>(initialSidebarTab);
+	let eraVisibility = $state<Set<string>>();
+	let hoveredDay = $state<DateKey>();
+	let focusedDay = $state<DateKey>();
+	let eraWorkspace = $state<EraWorkspace>();
+	let viewport = $state<HTMLDivElement>();
+	let grid = $state<TimelineGrid>();
+	let positionedViewport = $state<HTMLDivElement>();
+
+	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let scrollFrame: number | undefined;
+	let scrollOrigin: { viewport: HTMLElement; grid: HTMLElement; x: number; y: number } | undefined;
+	let views: Partial<Record<ViewMode, SavedView>> = {};
+	let positioning = 0;
+	let historyRestored = false;
+
+	const cellSize = $derived((24 * zoom) / 100);
+	const firstYear = $derived(rangeStart ?? decadeStart(getToday()));
+	const lastYear = $derived(firstYear + 9);
+	const selected = $derived(selection ?? getToday());
+	const previewDay = $derived(hoveredDay ?? focusedDay ?? selected);
+
+	function rememberView(offset?: { x: number; y: number }) {
+		if (!restored || !viewport || getActiveView().section !== 'calendar') return;
+		const geometry = grid?.geometry();
+		const position = geometry && capturePosition(viewport, geometry, offset);
+		if (position) views[mode] = { version: 4, mode, zoom, firstYear, selected, position };
+	}
+
+	function saveView() {
+		rememberView();
+		const view = views[mode];
+		if (view) writeStorage(VIEW_STORAGE_KEY, JSON.stringify(view));
+	}
+
+	function applyView(view: SavedView) {
+		rangeStart = view.firstYear;
+		selection = view.selected;
+		mode = view.mode;
+		zoom = view.zoom;
+	}
+
+	function clearScrollWork() {
+		clearTimeout(saveTimer);
+		if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+		scrollFrame = undefined;
+		scrollOrigin = undefined;
+	}
+
+	async function positionView(view?: SavedView) {
+		const ticket = ++positioning;
+		clearScrollWork();
+		restored = false;
+		if (view) applyView(view);
+		await tick();
+		if (ticket !== positioning || !viewport || !grid) return;
+		grid.measure();
+		await tick();
+		if (ticket !== positioning || !viewport || !grid) return;
+		const geometry = grid.geometry();
+		if (!geometry) return;
+		restorePosition(viewport, geometry, view?.position ?? { day: selected, x: -cellSize / 2, y: -cellSize / 2 });
+		grid.updateWindow(viewport);
+		positionedViewport = viewport;
+		restored = true;
+		saveView();
+	}
+
+	function scheduleSave() {
+		scrollFrame ??= requestAnimationFrame(() => {
+			scrollFrame = undefined;
+			const element = viewport;
+			const geometry = grid?.geometry();
+			if (!element || !geometry) return;
+			const x = element.scrollLeft;
+			const y = element.scrollTop;
+			if (scrollOrigin?.viewport !== element || scrollOrigin.grid !== geometry.grid) {
+				const offset = timelineOffset(element, geometry.grid);
+				scrollOrigin = { viewport: element, grid: geometry.grid, x: offset.x + x, y: offset.y + y };
+			}
+			const offset = { x: scrollOrigin.x - x, y: scrollOrigin.y - y };
+			grid?.updateWindow(element, offset);
+			rememberView(offset);
+		});
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(saveView, 120);
+	}
+
+	function selectDay(day: DateKey, openDay = false) {
+		selection = day;
+		if (mode === 'horizontal') {
+			if (openDay) sidebarTab = 'day';
+			eraWorkspace?.scrollDayToTop();
+		}
+	}
+
+	async function focusDay(key: DateKey, center = false, focus = true) {
+		const element = viewport;
+		await tick();
+		if (!element || viewport !== element || !grid) return;
+		const geometry = grid.geometry();
+		if (!geometry) return;
+		scrollDayIntoView(element, geometry, key, center);
+		grid.updateWindow(element);
+		if (focus) {
+			await tick();
+			element.querySelector<HTMLElement>('#day-' + key)?.focus({ preventScroll: true });
+		}
+		saveView();
+	}
+
+	async function changeRange(direction: number) {
+		const element = viewport;
+		if (!element) return;
+		const top = element.scrollTop;
+		const left = element.scrollLeft;
+		rangeStart = firstYear + direction * 10;
+		selection = shiftDecadeDate(selected, direction);
+		await tick();
+		if (viewport !== element) return;
+		element.scrollTop = top;
+		element.scrollLeft = left;
+		grid?.updateWindow(element);
+		saveView();
+	}
+
+	async function goToToday() {
+		const today = getToday();
+		if (yearOf(today) < firstYear || yearOf(today) > lastYear) rangeStart = decadeStart(today);
+		selectDay(today, true);
+		await focusDay(today, true);
+	}
+
+	async function navigateDay(key: DateKey, offset: number, focus = true) {
+		const next = addDays(key, offset);
+		if (!isDateKey(next) || yearOf(next) < firstYear || yearOf(next) > lastYear) return;
+		hoveredDay = undefined;
+		selectDay(next);
+		await focusDay(next, false, focus);
+	}
+
+	function activateRoute() {
+		const activeView = getActiveView();
+		const eraId = getEraId();
+		const requestedDay = getRequestedDay();
+		const latestEraDay = getLatestEraDay();
+
+		eraVisibility = undefined;
+		eraWorkspace?.cancelMarkRange();
+		if (activeView.section !== 'calendar') {
+			restored = true;
+			return;
+		}
+		mode = activeView.mode;
+		if (mode === 'horizontal' && eraId && !requestedDay) sidebarTab = 'eras';
+		const day = requestedDay ?? latestEraDay;
+		if (isDateKey(day)) {
+			const year = yearOf(day);
+			if (year < firstYear || year > lastYear) rangeStart = decadeStart(day);
+			if (requestedDay) {
+				selectDay(day, true);
+				if (mode === 'horizontal') eraWorkspace?.scrollDayHeaderIntoView();
+			} else selection = day;
+			void positionView();
+			return;
+		}
+		const view = views[mode];
+		void positionView(
+			view && view.firstYear === firstYear && view.zoom === zoom ? { ...view, selected } : undefined
+		);
+	}
+
+	async function setZoom(next: ZoomLevel) {
+		const element = viewport;
+		if (zoom === next || !element || !grid) return;
+		clearScrollWork();
+		const before = grid.geometry();
+		const anchor = before && capturePosition(element, before);
+		zoom = next;
+		await tick();
+		if (viewport !== element || !grid) return;
+		grid.measure();
+		await tick();
+		if (viewport !== element || !grid) return;
+		const after = grid.geometry();
+		if (anchor && after) restorePosition(element, after, anchor);
+		grid.updateWindow(element);
+		saveView();
+	}
+
+	function captureSnapshot(): TimelineSnapshot {
+		saveView();
+		return { views, mode, sidebarTab, visibleEraIds: eraVisibility && [...eraVisibility] };
+	}
+
+	function restoreSnapshot(value: TimelineSnapshot) {
+		historyRestored = true;
+		sidebarTab = value.sidebarTab;
+		eraVisibility = value.visibleEraIds && new Set(value.visibleEraIds);
+		views = value.views;
+		const active = getActiveView();
+		mode = active.section === 'calendar' ? active.mode : value.mode;
+		const view = views[mode];
+		if (active.section === 'calendar') void positionView(view);
+		else {
+			if (view) applyView(view);
+			restored = true;
+		}
+	}
+
+	function handleBeforeNavigate({
+		from,
+		to
+	}: {
+		from: { url: URL } | null;
+		to: { url: URL } | null;
+	}) {
+		saveView();
+		positioning++;
+		clearScrollWork();
+		if (from?.url.pathname !== '/eras' || to?.url.pathname !== '/eras') restored = false;
+	}
+
+	function mount() {
+		const saved = parseSavedView(readStorage(VIEW_STORAGE_KEY));
+		if (!historyRestored) {
+			if (saved) {
+				views[saved.mode] = saved;
+				applyView(saved);
+			}
+			activateRoute();
+		}
+		window.addEventListener('pagehide', saveView);
+		return () => {
+			saveView();
+			positioning++;
+			clearScrollWork();
+			window.removeEventListener('pagehide', saveView);
+		};
+	}
+
+	$effect(() => {
+		firstYear;
+		selected;
+		mode;
+		zoom;
+		if (restored) untrack(saveView);
+	});
+
+	$effect(() => {
+		const element = viewport;
+		if (!element) return;
+		const observer = new ResizeObserver(async () => {
+			scrollOrigin = undefined;
+			const view = views[mode];
+			const ticket = positioning;
+			const currentZoom = zoom;
+			if (!restored || viewport !== element || !grid) return;
+			grid.measure();
+			await tick();
+			if (ticket !== positioning || viewport !== element || zoom !== currentZoom || !grid) return;
+			const geometry = grid.geometry();
+			if (geometry && view) restorePosition(element, geometry, view.position);
+			grid.updateWindow(element);
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	});
+
+	return {
+		get restored() {
+			return restored;
+		},
+		get timelineVisible() {
+			return viewport !== undefined && viewport === positionedViewport;
+		},
+		get mode() {
+			return mode;
+		},
+		get zoom() {
+			return zoom;
+		},
+		get cellSize() {
+			return cellSize;
+		},
+		get firstYear() {
+			return firstYear;
+		},
+		get lastYear() {
+			return lastYear;
+		},
+		get selected() {
+			return selected;
+		},
+		get hoveredDay() {
+			return hoveredDay;
+		},
+		set hoveredDay(value: DateKey | undefined) {
+			hoveredDay = value;
+		},
+		get focusedDay() {
+			return focusedDay;
+		},
+		set focusedDay(value: DateKey | undefined) {
+			focusedDay = value;
+		},
+		get previewDay() {
+			return previewDay;
+		},
+		get sidebarTab() {
+			return sidebarTab;
+		},
+		set sidebarTab(value: SidebarTab) {
+			sidebarTab = value;
+		},
+		get eraVisibility() {
+			return eraVisibility;
+		},
+		set eraVisibility(value: Set<string> | undefined) {
+			eraVisibility = value;
+		},
+		get eraWorkspace() {
+			return eraWorkspace;
+		},
+		set eraWorkspace(value: EraWorkspace | undefined) {
+			eraWorkspace = value;
+		},
+		get viewport() {
+			return viewport;
+		},
+		set viewport(value: HTMLDivElement | undefined) {
+			viewport = value;
+		},
+		get grid() {
+			return grid;
+		},
+		set grid(value: TimelineGrid | undefined) {
+			grid = value;
+		},
+		mount,
+		scheduleSave,
+		selectDay,
+		changeRange,
+		goToToday,
+		navigateDay,
+		activateRoute,
+		setZoom,
+		captureSnapshot,
+		restoreSnapshot,
+		handleBeforeNavigate
+	};
+}

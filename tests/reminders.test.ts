@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as v from 'valibot';
 import {
-	normalizeReminders,
 	createReminder,
 	reminderOccursOn,
 	reminderOverridesEmoji,
+	remindersSchema,
 	setReminderCompleted,
 	type Reminder,
 	type ReminderPeriod
@@ -19,14 +20,16 @@ const reminder = (period: ReminderPeriod, start = '2026-10-31'): Reminder => ({
 	leadDays: 0,
 	completedDates: []
 });
+
 test('new reminders share defaults across quick-add and periodic creation', () => {
 	const once = createReminder('  Remember  ', '2026-11-20');
 	const periodic = createReminder('Repeat', '2026-11-20', 'monthly');
 	assert.deepEqual({ ...once, id: 'test' }, reminder('once', '2026-11-20'));
 	assert.equal(periodic.period, 'monthly');
 	assert.notEqual(once.id, periodic.id);
-	assert.deepEqual(normalizeReminders([once, periodic]), [once, periodic]);
+	assert.equal(v.safeParse(remindersSchema, [once, periodic]).success, true);
 });
+
 test('reminders never occur before their start', () => {
 	for (const period of ['weekly', 'monthly', 'yearly', 'once'] as const) {
 		assert.equal(reminderOccursOn(reminder(period), '2026-10-30'), false);
@@ -44,6 +47,7 @@ test('reminders never occur before their start', () => {
 	assert.equal(reminderOccursOn(reminder('weekly'), '2026-11-08'), false);
 	assert.equal(reminderOccursOn(reminder('once'), '2026-11-01'), false);
 });
+
 test('monthly reminders clamp to the month end without shifting later occurrences', () => {
 	const r = reminder('monthly', '2024-01-31');
 	for (const date of ['2024-02-29', '2024-03-31', '2024-04-30', '2025-02-28'])
@@ -59,37 +63,34 @@ test('yearly leap-day reminders use February 28 in non-leap years', () => {
 	assert.equal(reminderOccursOn(r, '2028-02-28'), false);
 	assert.equal(reminderOccursOn(r, '2025-03-29'), false);
 });
-test('saved reminders round-trip and invalid entries are discarded', () => {
+
+test('saved reminders round-trip and schema rejects invalid entries and duplicates', () => {
 	const r = reminder('once');
-	assert.deepEqual(normalizeReminders([r]), [r]);
-	assert.deepEqual(
-		normalizeReminders([
-			r,
-			r,
-			{ ...r, id: 'bad-date', start: '2026-02-30' },
-			{ ...r, id: 'bad-period', period: 'hourly' },
-			{ ...r, id: 'blank', text: '  ' },
-			{ ...r, id: 'missing-override', overrideEmoji: undefined },
-			{ ...r, id: 'missing-lead', leadDays: undefined },
-			{ ...r, id: 'invalid-lead', leadDays: -1 },
-			{ ...r, id: 'missing-completion', completedDates: undefined }
-		]),
-		[r]
-	);
-	assert.deepEqual(normalizeReminders('{'), []);
+	assert.equal(v.safeParse(remindersSchema, [r]).success, true);
+	assert.equal(v.safeParse(remindersSchema, [r, r]).success, false);
+	for (const bad of [
+		{ ...r, id: 'bad-date', start: '2026-02-30' },
+		{ ...r, id: 'bad-period', period: 'hourly' },
+		{ ...r, id: 'blank', text: '  ' },
+		{ ...r, id: 'missing-override', overrideEmoji: undefined },
+		{ ...r, id: 'missing-lead', leadDays: undefined },
+		{ ...r, id: 'invalid-lead', leadDays: -1 },
+		{ ...r, id: 'missing-completion', completedDates: undefined }
+	])
+		assert.equal(v.safeParse(remindersSchema, [bad]).success, false);
+	assert.equal(v.safeParse(remindersSchema, '{').success, false);
 });
 
 test('completion dates are validated and deduplicated', () => {
 	const r = {
 		...reminder('weekly'),
 		overrideEmoji: true,
-		leadDays: 'always',
-		completedDates: ['2026-10-31', '2026-10-31', 'bad', '2026-02-30']
+		leadDays: 'always' as const,
+		completedDates: ['2026-10-31', '2026-11-07']
 	};
-	assert.deepEqual(normalizeReminders([r])[0], {
-		...r,
-		completedDates: ['2026-10-31']
-	});
+	assert.equal(v.safeParse(remindersSchema, [r]).success, true);
+	for (const completedDates of [['2026-10-31', '2026-10-31'], ['bad'], ['2026-02-30']])
+		assert.equal(v.safeParse(remindersSchema, [{ ...r, completedDates }]).success, false);
 });
 
 test('override starts at the lead-time boundary and stays active when overdue', () => {
@@ -113,5 +114,5 @@ test('Done suppresses just one occurrence; Undo restores its override', () => {
 	assert.deepEqual(setReminderCompleted(done, r.start, false), r);
 	assert.deepEqual(setReminderCompleted(r, '2026-11-01', true), r);
 	assert.deepEqual(r.completedDates, []);
-	assert.deepEqual(normalizeReminders([done]), [done]);
+	assert.equal(v.safeParse(remindersSchema, [done]).success, true);
 });

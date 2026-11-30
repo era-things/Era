@@ -1,5 +1,6 @@
-import type { DateKey } from './calendar.ts';
-import { normalizeDays } from './validation';
+import * as v from 'valibot';
+import type { DateKey } from './calendar';
+import { dayRecordSchema, nonNegNumSchema, resourceIdSchema } from './validation';
 
 export const NUTRIENTS = [
 	{ key: 'kcal', label: 'kcal', shortLabel: 'kcal', color: 'var(--ink)' },
@@ -7,38 +8,65 @@ export const NUTRIENTS = [
 	{ key: 'fat', label: 'Fat', shortLabel: 'F', color: '#38713d' },
 	{ key: 'carbs', label: 'Carbs', shortLabel: 'C', color: '#965015' }
 ] as const;
-export const FOOD_ITEM_FIELDS = ['name', 'quantity', ...NUTRIENTS.map(({ key }) => key)] as const;
+
+export const foodQuantitySchema = v.pipe(
+	v.number('Invalid food quantity.'),
+	v.finite('Invalid food quantity.'),
+	v.minValue(0.01, 'Invalid food quantity.'),
+	v.maxValue(Number.MAX_SAFE_INTEGER, 'Invalid food quantity.'),
+	v.check((n) => n === Number(n.toFixed(2)), 'Invalid food quantity.')
+);
+
+const foodItemFields = {
+	name: v.pipe(v.string(), v.maxLength(120)),
+	quantity: foodQuantitySchema,
+	kcal: nonNegNumSchema,
+	protein: nonNegNumSchema,
+	fat: nonNegNumSchema,
+	carbs: nonNegNumSchema
+};
+export const foodItemSchema = v.strictObject({
+	id: resourceIdSchema,
+	...foodItemFields
+});
+
+const foodItemPatchSchema = v.partial(v.strictObject(foodItemFields));
+const foodItemChangeSchema = v.variant('op', [
+	v.strictObject({ op: v.literal('put'), item: foodItemSchema }),
+	v.strictObject({ op: v.literal('patch'), id: resourceIdSchema, fields: foodItemPatchSchema }),
+	v.strictObject({ op: v.literal('delete'), id: resourceIdSchema })
+]);
+export const nutritionBatchSchema = v.strictObject({
+	changes: v.pipe(
+		v.array(foodItemChangeSchema),
+		v.minLength(1, 'Supply at least one food item change.'),
+		v.check(
+			(changes) =>
+				new Set(changes.map((change) => (change.op === 'put' ? change.item.id : change.id)))
+					.size === changes.length,
+			'Each food item can appear only once in a batch.'
+		)
+	)
+});
+
+export const foodItemsSchema = v.pipe(
+	v.array(foodItemSchema),
+	v.check(
+		(items) => new Set(items.map(({ id }) => id)).size === items.length,
+		'Food item IDs must be unique.'
+	)
+);
+
+export const nutritionDaysSchema = dayRecordSchema(foodItemsSchema);
+
 export type Nutrients = { kcal: number; protein: number; fat: number; carbs: number };
-export type FoodItem = Nutrients & { id: string; name: string; quantity: number };
+export type FoodItem = v.InferOutput<typeof foodItemSchema>;
+export type FoodItemPatch = v.InferOutput<typeof foodItemPatchSchema>;
+export type FoodItemChange = v.InferOutput<typeof foodItemChangeSchema>;
 export type NutritionDays = Record<DateKey, FoodItem[]>;
 
-export function validFoodQuantity(value: unknown): value is number {
-	return (
-		typeof value === 'number' &&
-		value >= 0.01 &&
-		value <= Number.MAX_SAFE_INTEGER &&
-		value === Number(value.toFixed(2))
-	);
-}
-
-export function validFoodItem(value: unknown): value is FoodItem {
-	if (!value || typeof value !== 'object') return false;
-	const item = value as Record<string, unknown>;
-	return (
-		typeof item.id === 'string' &&
-		/^[a-zA-Z0-9-]{1,80}$/.test(item.id) &&
-		typeof item.name === 'string' &&
-		item.name.length <= 120 &&
-		validFoodQuantity(item.quantity) &&
-		NUTRIENTS.every(
-			({ key }) =>
-				typeof item[key] === 'number' &&
-				Number.isFinite(item[key]) &&
-				item[key] >= 0 &&
-				item[key] <= Number.MAX_SAFE_INTEGER
-		)
-	);
-}
+export const validFoodQuantity = (value: unknown): value is number => v.is(foodQuantitySchema, value);
+export const validFoodItem = (value: unknown): value is FoodItem => v.is(foodItemSchema, value);
 
 export function nutritionTotals(items: FoodItem[]): Nutrients {
 	const totals: Nutrients = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
@@ -46,18 +74,6 @@ export function nutritionTotals(items: FoodItem[]): Nutrients {
 		totals[key] = items.reduce((sum, item) => sum + item[key] * item.quantity, 0);
 	}
 	return totals;
-}
-
-export function normalizeNutrition(value: unknown): NutritionDays {
-	return normalizeDays(value, (entries) => {
-		if (!Array.isArray(entries)) return;
-		const ids = new Set<string>();
-		return entries.filter((item): item is FoodItem => {
-			if (!validFoodItem(item) || ids.has(item.id)) return false;
-			ids.add(item.id);
-			return true;
-		});
-	});
 }
 
 /** Most recent unique recipes before this day; quantity does not define a recipe. */

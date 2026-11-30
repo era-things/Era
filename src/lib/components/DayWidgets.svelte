@@ -1,43 +1,109 @@
 <script lang="ts">
+	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
-	import type { CalendarData } from '../data-export';
-	import {
-		WIDGETS,
-		attachWidget,
-		canAttachWidget,
-		dayWidget,
-		isVisible,
-		setWidgetValue,
-		type WidgetId,
-		type WidgetData
-	} from '../widgets';
-	import { nutritionTotals, previousNutritionItems } from '../nutrition';
-	import { paletteFor, setDayMeasure, type MeasureValue } from '../measures';
+	import { buildEraDayEntries } from '../era-day-entries';
+	import { type EraValueKind, type EraValues } from '../eras';
+	import { paletteFor, type MeasureValue } from '../measures';
+	import { nutritionTotals, type FoodItem } from '../nutrition';
 	import { highlightRemote, pop, reflow } from '../widget-motion';
+	import { WIDGETS, type WidgetData, type WidgetId } from '../widgets';
+	import { canAttachWidget, dayWidget, isVisible } from '../widget-data';
 	import BuiltInWidget from './BuiltInWidget.svelte';
-	import DayMeasures from './DayMeasures.svelte';
+	import DayMeasures, { type DayMeasure } from './DayMeasures.svelte';
 	import GitHubActivityWidget from './GitHubActivityWidget.svelte';
+	import TimeWidget from './TimeWidget.svelte';
+	import WidgetChooser from './WidgetChooser.svelte';
+
 	let {
-		data,
 		day,
-		remoteRevision,
-		onchange,
-		onmanage
+		remoteRevision = 0
 	}: {
-		data: WidgetData & Pick<CalendarData, 'githubActivity'>;
 		day: DateKey;
-		remoteRevision: number;
-		onchange: (data: WidgetData) => boolean;
-		onmanage: () => void;
+		remoteRevision?: number;
 	} = $props();
-	let choosing = $state(false);
-	const visible = $derived(WIDGETS.filter(({ id }) => isVisible(data, day, id)));
+
+	const app = getAppState();
+	const data = $derived(app.data);
+	const eras = $derived(data.eras);
+	const eraEntries = $derived(data.eraDays[day]);
+	const layout = $derived(data.layout);
+	const nutrition = $derived(data.nutrition[day]);
+	const notes = $derived(data.notes[day]);
+	const counters = $derived(data.counters[day]);
+	const measures = $derived(data.measures);
+	const sleep = $derived(data.sleep[day]);
+	const time = $derived(data.time[day]);
+	const automated = $derived(data.automated[day]);
+	const screenApps = $derived(data.screenApps[day]);
+	const dayRecord = <T,>(value: T | undefined): Record<DateKey, T> =>
+		value === undefined ? {} : { [day]: value };
+	const widgets: WidgetData = {
+		get layout() {
+			return layout;
+		},
+		get measures() {
+			return measures;
+		},
+		get nutrition() {
+			return dayRecord(nutrition);
+		},
+		get notes() {
+			return dayRecord(notes);
+		},
+		get counters() {
+			return dayRecord(counters);
+		},
+		get sleep() {
+			return dayRecord(sleep);
+		},
+		get time() {
+			return dayRecord(time);
+		},
+		get automated() {
+			return dayRecord(automated);
+		},
+		get screenApps() {
+			return dayRecord(screenApps);
+		}
+	};
+	const onEraValue = <K extends EraValueKind>(id: string, kind: K, value: EraValues[K] | null) =>
+		app.setEraValue(day, id, kind, value);
+
+	let draftTimers = $state<string[]>([]);
+	let draftNumbers = $state<string[]>([]);
+
+	const eraDay = $derived(
+		buildEraDayEntries({
+			eras,
+			eraEntries: eraEntries ?? {},
+			draftTimers,
+			draftNumbers,
+			onEraValue,
+			onAddTimerDraft: (id) => (draftTimers = [...draftTimers, id]),
+			onAddNumberDraft: (id) => (draftNumbers = [...draftNumbers, id]),
+			onClearNumberDraft: (id) => (draftNumbers = draftNumbers.filter((draft) => draft !== id))
+		})
+	);
+
+	function changeEraTime(id: string, minutes: number | null) {
+		const accepted = onEraValue(id, 'hours', minutes);
+		if (accepted && draftTimers.includes(id))
+			draftTimers = draftTimers.filter((item) => item !== id);
+		return accepted;
+	}
+
+	function focusDraft(node: HTMLElement, draft: boolean) {
+		if (draft) node.querySelector('input')?.focus();
+	}
+
+	const visible = $derived(WIDGETS.filter(({ id }) => isVisible(widgets, day, id)));
 	const timeWidgets = $derived(visible.filter(({ placement }) => placement === 'time'));
 	const mainWidgets = $derived(visible.filter(({ placement }) => placement === 'main'));
 	const footerWidgets = $derived(visible.filter(({ placement }) => placement === 'footer'));
 	const gitHubActivity = $derived(data.githubActivity[day]);
+
 	function highlightValue(id: WidgetId) {
-		const widget = dayWidget(data, day, id);
+		const widget = dayWidget(widgets, day, id);
 		switch (widget.kind) {
 			case 'sleep':
 				return JSON.stringify(widget.value);
@@ -50,29 +116,42 @@
 				return undefined;
 		}
 	}
-	const history = $derived.by(() => {
-		const nutrition = { ...data.nutrition };
-		for (const [date, values] of Object.entries(data.automated)) {
-			if (values.nutrition !== undefined) nutrition[date] = values.nutrition;
-		}
-		return previousNutritionItems(nutrition, day);
-	});
-	const measureValues = $derived(data.measures.days[day] ?? {});
-	const attached = $derived(
-		data.measures.definitions.filter(({ id }) => Object.hasOwn(measureValues, id))
-	);
-	function changeMeasure(id: string, value?: MeasureValue) {
-		onchange({ ...data, measures: setDayMeasure(data.measures, day, id, value) });
+
+	async function getNutritionHistory(signal: AbortSignal): Promise<FoodItem[]> {
+		const response = await fetch('/api/nutrition-history?before=' + day, { signal });
+		if (!response.ok) throw new Error('Could not load previous items.');
+		return response.json();
 	}
+
+	const measureValues = $derived(measures.days[day]);
+	const definitions = $derived(measures.definitions);
+	const attached = $derived<DayMeasure[]>(
+		definitions
+			.filter(({ id }) => measureValues && Object.hasOwn(measureValues, id))
+			.map((measure) => ({
+				...measure,
+				id: 'measure-' + measure.id,
+				value: measureValues![measure.id],
+				onchange: (value) => changeMeasure(measure.id, value),
+				onremove: () => changeMeasure(measure.id)
+			}))
+	);
+
+	function changeMeasure(id: string, value?: MeasureValue) {
+		app.setDayMeasure(day, id, value);
+	}
+
 	const choices = $derived([
-		...WIDGETS.filter(({ id }) => canAttachWidget(data, day, id)).map(({ id, name }) => ({
+		...WIDGETS.filter(({ id }) => canAttachWidget(widgets, day, id)).map(({ id, name }) => ({
 			id: 'widget-' + id,
 			name,
 			color: '',
-			add: () => onchange(attachWidget(data, day, id))
+			add: () => app.attachWidget(day, id)
 		})),
-		...data.measures.definitions
-			.filter(({ id }) => !Object.hasOwn(measureValues, id))
+		...eraDay.timerChoices,
+		...eraDay.measureChoices,
+		...definitions
+			.filter(({ id }) => !measureValues || !Object.hasOwn(measureValues, id))
 			.map((measure) => ({
 				...measure,
 				id: 'measure-' + measure.id,
@@ -80,14 +159,19 @@
 				add: () => changeMeasure(measure.id, measure.type === 'boolean' ? false : 0)
 			}))
 	]);
+	const remote = (value: string | number | boolean | null | undefined) => ({
+		revision: remoteRevision,
+		value
+	});
 </script>
 
 {#snippet widget(id: WidgetId)}
 	<BuiltInWidget
-		widget={dayWidget(data, day, id)}
-		{history}
-		readonly={data.automated[day]?.[id] !== undefined}
-		onchange={(value) => onchange(setWidgetValue(data, day, id, value))}
+		widget={dayWidget(widgets, day, id)}
+		{getNutritionHistory}
+		onnutritionchange={(change) => app.editNutrition(day, [change])}
+		readonly={automated?.[id] !== undefined}
+		onchange={(value) => app.setWidgetValue(day, id, value)}
 	/>
 {/snippet}
 
@@ -95,9 +179,8 @@
 	<div class="day-widgets" use:reflow>
 		{#each mainWidgets as definition (definition.id)}
 			<div
-				class:compact-widget={definition.compact}
-				class:full-widget={!definition.compact}
-				use:highlightRemote={{ revision: remoteRevision, value: highlightValue(definition.id) }}
+				class={definition.compact ? 'compact-widget' : 'full-widget'}
+				use:highlightRemote={remote(highlightValue(definition.id))}
 				transition:pop
 			>
 				{@render widget(definition.id)}
@@ -107,62 +190,49 @@
 			{#each timeWidgets as definition (definition.id)}
 				<div
 					class="time-widget-row"
-					use:highlightRemote={{ revision: remoteRevision, value: highlightValue(definition.id) }}
+					use:highlightRemote={remote(highlightValue(definition.id))}
 					transition:pop
 				>
 					{@render widget(definition.id)}
+				</div>
+			{/each}
+			{#each eraDay.timers as era (era.id)}
+				<div
+					class="time-widget-row"
+					use:focusDraft={draftTimers.includes(era.id)}
+					use:highlightRemote={remote(eraEntries?.[era.id]?.values?.hours)}
+				>
+					<TimeWidget
+						era={{ ...era, remove: () => changeEraTime(era.id, null) }}
+						value={eraEntries?.[era.id]?.values?.hours ?? null}
+						onchange={(minutes) => changeEraTime(era.id, minutes)}
+					/>
 				</div>
 			{/each}
 		</div>
 		{#if gitHubActivity}
 			<div
 				class="full-widget"
-				use:highlightRemote={{
-					revision: remoteRevision,
-					value: `${gitHubActivity.commits}/${gitHubActivity.additions}/${gitHubActivity.deletions}`
-				}}
+				use:highlightRemote={remote(
+					`${gitHubActivity.commits}/${gitHubActivity.additions}/${gitHubActivity.deletions}`
+				)}
 				transition:pop
 			>
 				<GitHubActivityWidget activity={gitHubActivity} />
 			</div>
 		{/if}
 	</div>
-	<DayMeasures
-		measures={attached}
-		values={measureValues}
-		{remoteRevision}
-		onchange={changeMeasure}
-		onremove={(id) => changeMeasure(id)}
-	/>
+	<DayMeasures measures={[...attached, ...eraDay.measureCards]} {remoteRevision} />
 	{#each footerWidgets as definition (definition.id)}
 		<div transition:pop>{@render widget(definition.id)}</div>
 	{/each}
-	{#if choosing}<div class="widget-chooser">
-			{#each choices as choice (choice.id)}<button
-					type="button"
-					onclick={() => {
-						choice.add();
-						choosing = false;
-					}}
-				>
-					{#if choice.color}<span class="swatch" style:background={choice.color}
-						></span>{/if}{choice.name}
-				</button>{/each}
-			{#if !choices.length}<p>All widgets added.</p>{/if}
-			<button type="button" class="manage-button" onclick={onmanage}>Layout settings</button>
-		</div>{/if}
-	<button
-		class="add-button"
-		type="button"
-		aria-label="Add widget"
-		aria-expanded={choosing}
-		onclick={() => (choosing = !choosing)}>+</button
-	>
+	<WidgetChooser {choices} onmanage={() => app.showView('layout')} />
 </section>
 
 <style>
 	.day-widget-stack {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
 		margin-top: 10px;
 	}
@@ -171,6 +241,9 @@
 		flex-wrap: wrap;
 		gap: 10px;
 		margin-top: 14px;
+	}
+	:global(.day-eras) + .day-widget-stack .day-widgets {
+		margin-top: 0;
 	}
 	.full-widget,
 	.time-widget-block {
@@ -192,51 +265,5 @@
 	.time-widget-row :global(.sleep-widget),
 	.time-widget-row :global(.time-widget) {
 		border-radius: 0;
-	}
-	button {
-		border: 0;
-		background: transparent;
-		border-radius: 3px;
-	}
-	button:hover {
-		background: #dfe7da;
-	}
-	.add-button {
-		width: 100%;
-		height: 28px;
-		border-radius: 3px 3px 10px 10px;
-		font-size: 20px;
-		font-weight: 700;
-		color: color-mix(in srgb, var(--muted) 55%, transparent);
-		background: #e9ede6;
-	}
-	.widget-chooser {
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		padding: 4px;
-	}
-	.widget-chooser button {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		text-align: left;
-		padding: 8px;
-		font-size: 12px;
-		overflow-wrap: anywhere;
-	}
-	.swatch {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-	.widget-chooser p {
-		margin: 8px;
-		font-size: 12px;
-		color: var(--muted);
-	}
-	.manage-button {
-		color: var(--muted);
 	}
 </style>

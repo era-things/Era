@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { WIDGETS } from '../src/lib/widgets';
+import { WIDGETS, validWidgetValue } from '../src/lib/widgets';
 import { handleApi } from '../src/lib/server/api';
 import { openCalendar } from '../src/lib/server/database';
 import { widgetBody } from '../src/lib/api-values';
@@ -10,8 +10,8 @@ test('every registered widget has valid defaults and a sample that round-trips t
 	const store = openCalendar(':memory:');
 	try {
 		for (const widget of WIDGETS) {
-			expect(widget.valid(widget.initial)).toBe(true);
-			expect(widget.valid(widget.sample)).toBe(true);
+			expect(validWidgetValue(widget.id, widget.initial)).toBe(true);
+			expect(validWidgetValue(widget.id, widget.sample)).toBe(true);
 			const body = widgetBody(widget.id, widget.sample);
 			expect(Object.keys(body)).toEqual(widget.fields.map((field) => field.name));
 			const path = `days/2026-11-17/widgets/${widget.id}`;

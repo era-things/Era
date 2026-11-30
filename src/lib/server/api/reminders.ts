@@ -1,55 +1,59 @@
+import * as v from 'valibot';
+import { upsertById } from '../../records';
+import { reminderSchema, type Reminder } from '../../reminders';
+import { resourceIdSchema, trimmedInputString } from '../../validation';
 import {
-	reply,
-	noContent,
-	fail,
+	findOr404,
 	invalid,
-	object,
+	noContent,
+	parseBody,
+	reply,
 	resourceId,
 	type ApiContext,
 	type ApiRoute
 } from './shared';
-import { isDeepStrictEqual } from 'node:util';
-import { normalizeReminders, type Reminder } from '../../reminders';
+
+const putReminderSchema = v.strictObject({
+	id: v.optional(resourceIdSchema),
+	text: trimmedInputString(1, 500, 'Use reminder text of 1–500 characters.'),
+	period: reminderSchema.entries.period,
+	start: reminderSchema.entries.start,
+	overrideEmoji: reminderSchema.entries.overrideEmoji,
+	leadDays: reminderSchema.entries.leadDays,
+	completedDates: reminderSchema.entries.completedDates
+});
+
 function listReminders({ store }: ApiContext) {
-	return reply({ reminders: store.read().reminders });
+	return reply({ reminders: store.readGlobals().reminders });
 }
+
 function getReminder({ store, params }: ApiContext) {
-	const id = resourceId(params.id);
-	const item = store.read().reminders.find((item) => item.id === id);
-	if (!item) fail(404, 'reminder_not_found', 'Unknown reminder.', 'id');
-	return reply(item);
+	return reply(
+		findOr404(store.readGlobals().reminders, resourceId(params.id), 'reminder_not_found', 'Unknown reminder.')
+	);
 }
+
 function putReminder({ store, body, params }: ApiContext) {
 	const id = resourceId(params.id);
-	const payload = object(
-		body,
-		['id', 'text', 'period', 'start', 'overrideEmoji', 'leadDays', 'completedDates'],
-		['text', 'period', 'start', 'overrideEmoji', 'leadDays', 'completedDates']
-	);
-	if (Object.hasOwn(payload, 'id') && payload.id !== id) invalid('ID must match the URL.', 'id');
-	const reminder = {
-		...payload,
-		id,
-		text: typeof payload.text === 'string' ? payload.text.trim() : payload.text
-	};
-	if (!isDeepStrictEqual(normalizeReminders([reminder]), [reminder]))
-		invalid('Invalid reminder fields.', 'body');
-	store.update((data) => ({
+	const payload = parseBody(putReminderSchema, body);
+	if (payload.id !== undefined && payload.id !== id) invalid('ID must match the URL.', 'id');
+	const reminder: Reminder = { ...payload, id };
+	store.updateGlobals((data) => ({
 		...data,
-		reminders: data.reminders.some((item) => item.id === id)
-			? data.reminders.map((item) => (item.id === id ? (reminder as Reminder) : item))
-			: [...data.reminders, reminder as Reminder]
+		reminders: upsertById(data.reminders, reminder)
 	}));
 	return reply(reminder);
 }
+
 function deleteReminder({ store, params }: ApiContext) {
 	const id = resourceId(params.id);
-	store.update((data) => ({
+	store.updateGlobals((data) => ({
 		...data,
 		reminders: data.reminders.filter((item) => item.id !== id)
 	}));
 	return noContent();
 }
+
 export const reminderRoutes = [
 	{ pattern: /^reminders$/, methods: { GET: listReminders } },
 	{

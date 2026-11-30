@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NumericInput from './NumericInput.svelte';
 	import WidgetIcon from './WidgetIcon.svelte';
 	import { validCounterValue, type Counter, type WidgetSkin } from '../widgets';
 	let {
@@ -14,22 +15,6 @@
 		readonly?: boolean;
 		onchange: (value: number | null) => void;
 	} = $props();
-	function input(event: Event) {
-		const field = event.currentTarget as HTMLInputElement;
-		field.setCustomValidity('');
-		if (field.validity.badInput) return;
-		if (field.value === '') {
-			onchange(null);
-			return;
-		}
-		if (!validCounterValue(counter.id, field.valueAsNumber)) {
-			field.setCustomValidity(
-				counter.integer ? 'Enter a non-negative whole number.' : 'Enter a non-negative number.'
-			);
-			return;
-		}
-		onchange(field.valueAsNumber);
-	}
 </script>
 
 <label
@@ -47,18 +32,14 @@
 			strokeWidth={1.6}
 		/>{/if}
 	<span class="counter-readout" data-lcd={skin === 'scale' || skin === 'pedometer' || undefined}>
-		<input
-			type="number"
-			aria-label={counter.name + (counter.unit ? ' (' + counter.unit + ')' : '')}
-			min="0"
-			max={Number.MAX_SAFE_INTEGER}
-			step={counter.integer ? '1' : 'any'}
-			inputmode={counter.integer ? 'numeric' : 'decimal'}
-			placeholder="—"
+		<NumericInput
+			mode={counter.integer ? 'uint' : 'nonneg'}
+			class="era-inline-input"
+			ariaLabel={counter.name + (counter.unit ? ' (' + counter.unit + ')' : '')}
+			value={value === undefined ? counter.initial : value}
 			{readonly}
-			value={(value === undefined ? counter.initial : value) ?? ''}
-			oninput={input}
-			onchange={(event) => event.currentTarget.reportValidity()}
+			validate={(next) => validCounterValue(counter.id, next)}
+			{onchange}
 		/>
 		{#if counter.unit}<span class="unit" aria-hidden="true">{counter.unit}</span>{/if}
 	</span>
@@ -74,7 +55,7 @@
 		padding: 10px;
 		border: 1px solid var(--line);
 		border-radius: 4px;
-		background: #e9ede6;
+		background: var(--surface-subtle);
 	}
 	.counter-widget:focus-within {
 		border-color: var(--accent);
@@ -121,7 +102,7 @@
 		--lcd-input-height: 38px;
 		padding: 6px 8px;
 	}
-	.lcd input {
+	.lcd :global(input) {
 		height: var(--lcd-input-height);
 		padding: 0;
 		font-family: 'Consolas', 'Liberation Mono', monospace;
@@ -132,9 +113,8 @@
 		color: var(--lcd-ink);
 		text-shadow: 0 1px 0 rgb(255 255 255 / 35%);
 	}
-	.lcd input::placeholder {
+	.lcd :global(input::placeholder) {
 		color: #758268;
-		opacity: 1;
 	}
 	.lcd .unit {
 		font-size: 10px;
@@ -166,42 +146,25 @@
 		flex-shrink: 0;
 		color: var(--muted);
 	}
-	input {
+	.counter-readout :global(input) {
 		width: 100%;
-		min-width: 0;
 		padding: 2px 0;
-		border: 0;
-		border-radius: 2px;
-		background: transparent;
 		color: var(--ink);
-		font: inherit;
 		font-size: 20px;
-		font-variant-numeric: tabular-nums;
-		appearance: textfield;
-		-moz-appearance: textfield;
 	}
-	input::-webkit-inner-spin-button,
-	input::-webkit-outer-spin-button {
-		-webkit-appearance: none;
-		margin: 0;
-	}
-	input:focus-visible {
-		outline: 2px solid var(--accent);
+	.counter-readout :global(input:focus-visible) {
 		outline-offset: 2px;
 	}
-	input:invalid {
-		outline: 2px solid #a02d2d;
-	}
-	.lcd input:focus-visible,
-	.lcd input:invalid {
+	.lcd :global(input:focus-visible),
+	.lcd :global(input:invalid) {
 		outline: none;
 	}
 	[data-lcd]:focus-within {
 		outline: 2px solid var(--accent);
 		outline-offset: 0;
 	}
-	[data-lcd]:has(input:invalid) {
-		outline: 2px solid #a02d2d;
+	[data-lcd]:has(:global(input:invalid)) {
+		outline: 2px solid var(--danger);
 		outline-offset: 0;
 	}
 	.unit {

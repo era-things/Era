@@ -1,7 +1,6 @@
-import type { DateKey } from './calendar.ts';
-import { normalizeDays } from './validation';
+import * as v from 'valibot';
+import type { DateKey } from './calendar';
+import { dayRecordSchema } from './validation';
 
 export type DayNotes = Record<DateKey, string>;
-
-export const normalizeDayNotes = (value: unknown): DayNotes =>
-	normalizeDays(value, (text) => (typeof text === 'string' ? text : undefined));
+export const dayNotesSchema = dayRecordSchema(v.string());

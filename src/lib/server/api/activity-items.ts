@@ -1,9 +1,9 @@
 import {
+	gitHubRepositorySchema,
 	repositoryKey,
-	validGitHubRepository,
 	type GitHubRepository
 } from '../../github-activity';
-import { validScreenApp, type ScreenApp } from '../../screen-apps';
+import { screenAppSchema, type ScreenApp } from '../../screen-apps';
 import { dayItemRoutes, nonBlankItemId } from './day-items';
 import { fail } from './shared';
 
@@ -12,9 +12,7 @@ const phoneAppRoutes = dayItemRoutes<ScreenApp>({
 	itemPath: /^days\/(?<date>[^/]+)\/widgets\/phone\/apps\/(?<id>[\s\S]+)$/,
 	idField: 'package',
 	parseId: nonBlankItemId,
-	required: ['name', 'minutes'],
-	optional: ['lastUsed'],
-	valid: validScreenApp,
+	schema: screenAppSchema,
 	label: 'phone app',
 	notFoundCode: 'phone_app_not_found',
 	read: (data, date) =>
@@ -33,9 +31,7 @@ const gitHubRepositoryRoutes = dayItemRoutes<GitHubRepository>({
 	idField: 'name',
 	parseId: nonBlankItemId,
 	normalizeId: repositoryKey,
-	required: ['commits', 'additions', 'deletions'],
-	optional: ['url'],
-	valid: validGitHubRepository,
+	schema: gitHubRepositorySchema,
 	label: 'GitHub repository',
 	notFoundCode: 'github_repository_not_found',
 	read: (data, date) => data.githubActivity[date]?.repositories,

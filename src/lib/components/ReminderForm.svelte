@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { isDateKey, type DateKey } from '../calendar';
 	import DatePicker from './DatePicker.svelte';
+	import FormActions from './FormActions.svelte';
 	import {
 		PERIODIC_PERIODS,
 		createReminder,
@@ -105,33 +106,33 @@
 			? 'New one-off reminder'
 			: 'New periodic reminder'}
 >
-	<div class="main-fields" class:one-off={kind === 'once'}>
-		<label
-			>Text<textarea bind:this={textInput} bind:value={draft.text} rows="1" maxlength="500" required
+	<div class={['fields', kind]}>
+		<label class={['era-form-label', kind === 'periodic' && 'full-row']}
+			>Text<textarea class="era-field" bind:this={textInput} bind:value={draft.text} rows="1" maxlength="500" required
 			></textarea></label
 		>
-		{#if kind === 'periodic'}<label
-				>Period<select bind:value={draft.period}
+		{#if kind === 'periodic'}<label class="era-form-label"
+				>Period<select class="era-field" bind:value={draft.period}
 					>{#each PERIODIC_PERIODS as p}<option value={p.value}>{p.label}</option>{/each}</select
 				></label
 			>{/if}
 		<DatePicker label="Starting date" bind:value={draft.start} {today} />
 	</div>
-	<div class="form-options">
-		<div class="override-settings">
-			<label class="override-option"
+	<div class="footer-row">
+		<div class="override-controls">
+			<label class="override-toggle"
 				><input type="checkbox" bind:checked={draft.overrideEmoji} /><span
 					>Override emoji with ❗</span
 				></label
 			>
 			{#if draft.overrideEmoji}
-				<div class="lead-settings">
-					<select aria-label="Show override" class="lead-mode" bind:value={draft.leadMode}
+				<div class="lead-inputs">
+					<select aria-label="Show override" class="era-field lead-mode" bind:value={draft.leadMode}
 						><option value="days">Days before</option><option value="always">Always</option></select
 					>
 					{#if draft.leadMode === 'days'}<input
 							aria-label="Days before"
-							class="lead-days"
+							class="era-field lead-days"
 							type="number"
 							min="0"
 							step="1"
@@ -142,21 +143,17 @@
 				</div>
 			{/if}
 		</div>
-		<div class="form-actions">
-			<button type="submit" class="primary" disabled={!dirty}
-				>{reminder ? 'Save changes' : 'Create reminder'}</button
-			>
-			{#if reminder}
-				{#if dirty}<button type="button" onclick={reset}>Reset</button>{/if}
-				{#if ondelete}<button
-						type="button"
-						aria-label={'Delete reminder: ' + reminder.text}
-						onclick={ondelete}>Delete</button
-					>{/if}
-			{:else if oncancel}<button type="button" onclick={oncancel}>Cancel</button>{/if}
-		</div>
+		<FormActions
+			class="actions"
+			submitLabel={reminder ? 'Save changes' : 'Create reminder'}
+			submitDisabled={!dirty}
+			onreset={reminder && dirty ? reset : undefined}
+			ondelete={reminder ? ondelete : undefined}
+			deleteAriaLabel={reminder ? 'Delete reminder: ' + reminder.text : undefined}
+			oncancel={reminder ? undefined : oncancel}
+		/>
 	</div>
-	{#if error}<p role="alert" class="form-error">{error}</p>{/if}
+	{#if error}<p role="alert" class="era-error">{error}</p>{/if}
 </form>
 
 <style>
@@ -165,64 +162,46 @@
 		gap: 12px;
 		padding: 12px;
 	}
-	label {
+	.fields {
 		display: grid;
-		gap: 4px;
-		font-size: 12px;
-		min-width: 0;
-	}
-	input,
-	select,
-	textarea {
-		width: 100%;
-		min-width: 0;
-		font: inherit;
-		color: inherit;
-		border: 1px solid #bdc8bc;
-		border-radius: 3px;
-		padding: 5px 8px;
-		min-height: 32px;
-		background: var(--paper);
-	}
-	textarea {
-		resize: vertical;
-		height: 32px;
-	}
-	.main-fields {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		gap: 10px;
 	}
-	.main-fields.one-off {
+	.fields.once {
 		grid-template-columns: minmax(0, 1fr) 148px;
 	}
-	.form-options {
+	.fields.periodic {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.full-row {
+		grid-column: 1 / -1;
+	}
+	textarea.era-field {
+		height: 32px;
+		resize: vertical;
+	}
+	.footer-row {
 		display: flex;
-		align-items: center;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 10px;
 	}
-	.override-settings {
+	.override-controls {
 		display: flex;
-		align-items: center;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 		font-size: 12px;
 	}
-	.override-option {
+	.override-toggle {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		cursor: pointer;
 	}
-	.override-option input {
-		min-height: 0;
+	input[type='checkbox'] {
 		width: 16px;
 		height: 16px;
-		margin: 0;
-		accent-color: var(--accent);
 	}
-	.lead-settings {
+	.lead-inputs {
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -233,37 +212,7 @@
 	.lead-days {
 		width: 64px;
 	}
-	.form-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
+	.footer-row :global(.actions) {
 		margin-left: auto;
-	}
-	button {
-		min-height: 32px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: transparent;
-		padding: 6px 10px;
-		font-size: 12px;
-	}
-	button:hover:not(:disabled) {
-		background: #e5eae2;
-	}
-	.primary {
-		background: var(--accent);
-		color: white;
-		border-color: var(--accent);
-	}
-	.primary:hover:not(:disabled) {
-		background: #1b574b;
-	}
-	.form-error {
-		margin: 0;
-		font-size: 12px;
-		color: #a02d2d;
-	}
-	.main-fields:not(.one-off) > label:first-child {
-		grid-column: 1/-1;
 	}
 </style>

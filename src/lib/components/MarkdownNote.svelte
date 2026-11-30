@@ -1,11 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { MarkdownEditor } from '../markdown-editor';
+	import type { MarkdownEditor, MarkdownEditorOptions } from '../markdown-editor';
 	let {
 		value,
-		readonly,
-		onchange
-	}: { value: string; readonly: boolean; onchange: (value: string) => void } = $props();
+		onchange = () => {},
+		options,
+		compact = false,
+		regionLabel = 'Day notes'
+	}: {
+		value: string;
+		onchange?: (value: string) => void;
+		options?: MarkdownEditorOptions;
+		compact?: boolean;
+		regionLabel?: string;
+	} = $props();
 	let host: HTMLDivElement;
 	let editor = $state<MarkdownEditor | null>(null);
 	let error = $state('');
@@ -14,10 +22,10 @@
 		void import('../markdown-editor')
 			.then(({ createMarkdownEditor }) => {
 				if (disposed) return;
-				editor = createMarkdownEditor(host, value, onchange, readonly);
+				editor = createMarkdownEditor(host, value, onchange, options);
 			})
 			.catch(() => {
-				if (!disposed) error = 'Could not load the note editor.';
+				if (!disposed) error = 'Could not load Markdown.';
 			});
 		return () => {
 			disposed = true;
@@ -29,15 +37,14 @@
 	});
 </script>
 
-<section class="note" aria-label="Day notes">
+<section class="era-note note" class:compact aria-label={regionLabel}>
 	<div bind:this={host}></div>
 	{#if error}<p role="alert">{error}</p>{/if}
 </section>
 
 <style>
 	.note {
-		min-width: 0;
-		min-height: 96px;
+		background: transparent;
 		--silkdown-h1-size: 1.6em;
 		--silkdown-h2-size: 1.4em;
 		--silkdown-h3-size: 1.2em;
@@ -51,10 +58,7 @@
 		min-height: 96px;
 		border: 1px solid transparent;
 		border-radius: 4px;
-		background: #e9ede6;
-		color: var(--ink);
-		font: inherit;
-		font-size: 13px;
+		background: var(--surface-subtle);
 		line-height: 1.5;
 	}
 	.note :global(.cm-editor:hover) {
@@ -88,7 +92,8 @@
 		text-indent: 0;
 		color: var(--muted);
 	}
-	.note :global(.sd-task-checkbox) {
-		accent-color: var(--accent);
+	.compact :global(.cm-editor),
+	.compact :global(.cm-scroller) {
+		min-height: 56px;
 	}
 </style>

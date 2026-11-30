@@ -1,0 +1,190 @@
+import { addDays, asDate } from '../../src/lib/calendar';
+import { emptyCalendar } from '../../src/lib/calendar-records';
+import { fetchToday, gotoReady, seedData } from './api-helpers';
+import { test, expect } from './fixtures';
+
+const extendedTimelineTest = test.extend({ timelineDays: 300 });
+
+extendedTimelineTest(
+	'eras sidebar tabs, statistics popovers, and desktop/mobile timeline layout',
+	async ({ page, request }) => {
+		const today = await fetchToday(request);
+		const newest = addDays(today, -35);
+		const marked = addDays(newest, -1);
+		const older = addDays(newest, -95);
+		await seedData(request, {
+			...emptyCalendar(),
+			timelineColor: '#406c99',
+			eras: [
+				{
+					id: 'project',
+					name: 'Pet Project',
+					description: 'Work on the demo',
+					archived: false,
+					autoMarkedThrough: today,
+					palette: 'violet',
+					linkedValue: 'hours'
+				},
+				{
+					id: 'winter',
+					name: 'Winter Arc',
+					description: 'Keep a winter routine',
+					archived: false,
+					palette: 'teal',
+					linkedValue: 'none'
+				},
+				{
+					id: 'study',
+					name: 'Study',
+					description: '',
+					archived: true,
+					linkedValue: 'boolean'
+				}
+			],
+			eraDays: {
+				[newest]: { project: { values: { hours: 0 } } },
+				[marked]: { project: { marked: true }, winter: { marked: true } },
+				[older]: {
+					project: { marked: true, values: { hours: 95 } },
+					winter: { marked: true },
+					study: { values: { boolean: true } }
+				},
+				[addDays(older, 1)]: { study: { values: { boolean: false } } }
+			}
+		});
+		await gotoReady(page, '/eras');
+		const grid = page.getByRole('group', { name: 'Days aligned by weekday' });
+		await expect(grid.getByRole('button')).toHaveCount(300);
+		const square = (date: string) => grid.locator('#day-' + date);
+		const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
+		const dayTab = sidebar.getByRole('tab', { name: 'Selected day' });
+		const stackTab = sidebar.getByRole('tab', { name: 'Eras stack' });
+		const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
+		const day = page.getByRole('complementary', { name: 'Selected day' });
+		const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
+		await expect(dayTab).toHaveAttribute('aria-selected', 'true');
+		await expect(day).toBeVisible();
+		await expect(drawer).toBeHidden();
+		await expect(selector).toBeVisible();
+		await dayTab.press('ArrowRight');
+		await expect(stackTab).toBeFocused();
+		await expect(drawer).toBeVisible();
+		await expect(day).toBeHidden();
+
+		const cards = drawer.getByRole('article');
+		const projectCard = drawer.getByRole('article', { name: 'Pet Project' });
+		const winterCard = drawer.getByRole('article', { name: 'Winter Arc' });
+		const studyCard = drawer.getByRole('article', { name: 'Study' });
+		await expect(cards).toHaveCount(2);
+		await expect(studyCard).toBeHidden();
+		await drawer.getByText('Archived (1)', { exact: true }).click();
+		await expect(cards).toHaveCount(3);
+		await expect(studyCard.getByTitle('Days on / days logged').locator('dd')).toHaveText('1 / 2');
+		const timeStats = projectCard.locator('.era-stats');
+		await expect(timeStats.locator('dd')).toHaveText(['1h 35m', '0h 32m', '0h 48m']);
+		await expect(timeStats.locator('svg')).toHaveCount(3);
+		await expect(timeStats.getByTitle('Average per linked day')).toBeVisible();
+		await expect(timeStats.getByTitle('Average per logged day')).toBeVisible();
+		const loggedStat = timeStats.getByRole('button', { name: /Average per logged day/ });
+		await loggedStat.focus();
+		await expect(timeStats.getByText('Average across 2 logged days')).toBeVisible();
+		await loggedStat.press('Escape');
+		await expect(timeStats.getByText('Average across 2 logged days')).toBeHidden();
+		const span = new Intl.DateTimeFormat('en-US', {
+			month: 'short',
+			day: 'numeric',
+			year: 'numeric',
+			timeZone: 'UTC'
+		}).formatRange(asDate(older), asDate(newest));
+		await expect(projectCard.getByText(span, { exact: true })).toHaveCount(0);
+		await expect(projectCard.getByText('Work on the demo')).toBeVisible();
+		await expect(winterCard.getByText('Keep a winter routine')).toBeVisible();
+		const projectBounds = (await projectCard.boundingBox())!;
+		expect((await winterCard.boundingBox())!.y).toBeGreaterThan(
+			projectBounds.y + projectBounds.height
+		);
+
+		const timeline = page.locator('#timeline-panel');
+		const year = timeline.locator('.horizontal-years h2').first();
+		const month = timeline.locator('.horizontal-month-marker time').nth(1);
+		const dayPreview = page.getByRole('group', { name: 'Day preview' });
+		const markRange = page.getByRole('button', { name: 'Mark range', exact: true });
+		const viewport = (await timeline.boundingBox())!;
+		const selectorBounds = (await selector.boundingBox())!;
+		const yearBounds = (await year.boundingBox())!;
+		const monthBounds = (await month.boundingBox())!;
+		const daysBounds = (await grid.boundingBox())!;
+		const sidebarBounds = (await sidebar.boundingBox())!;
+		const previewBounds = (await dayPreview.boundingBox())!;
+		const markBounds = (await markRange.boundingBox())!;
+		expect(viewport.x).toBeGreaterThan(0);
+		expect(viewport.x + viewport.width).toBeLessThan(sidebarBounds.x);
+		expect(markBounds.x).toBeCloseTo(viewport.x);
+		expect(markBounds.x + markBounds.width).toBeLessThan(selectorBounds.x);
+		expect(selectorBounds.x + selectorBounds.width).toBeLessThan(previewBounds.x);
+		await expect(markRange.locator('svg')).toBeVisible();
+		await expect(markRange).toHaveText('');
+		expect(previewBounds.x + previewBounds.width).toBeCloseTo(viewport.x + viewport.width);
+		expect(markBounds.y + markBounds.height / 2).toBeCloseTo(
+			selectorBounds.y + selectorBounds.height / 2
+		);
+		expect(selectorBounds.x + selectorBounds.width).toBeLessThanOrEqual(
+			viewport.x + viewport.width + 1
+		);
+		expect(yearBounds.y).toBeGreaterThanOrEqual(selectorBounds.y + selectorBounds.height);
+		expect(Math.abs(monthBounds.y - yearBounds.y)).toBeLessThan(2);
+		expect(yearBounds.y + yearBounds.height).toBeLessThanOrEqual(daysBounds.y);
+		await expect(year).toHaveCSS('font-size', '9px');
+		await expect(month).toHaveCSS('font-size', '8px');
+		await expect(year).toHaveCSS('opacity', '0.63');
+		await expect(timeline.locator('.horizontal-years')).toHaveCSS(
+			'background-image',
+			/^repeating-linear-gradient/
+		);
+		await expect(timeline.locator('.horizontal-years')).toHaveCSS('background-size', '100% 5px');
+		await expect(timeline.locator('.horizontal-month-marker time[datetime$="-01"]')).toHaveCount(0);
+		const monthDate = (await month.getAttribute('datetime')) + '-01';
+		const firstDay = (await square(monthDate).boundingBox())!;
+		expect(
+			Math.abs(monthBounds.x + monthBounds.width / 2 - firstDay.x - firstDay.width / 2)
+		).toBeLessThan(1);
+		const headerEdges = await timeline.evaluate((element) => {
+			const ruler = element.querySelector('.horizontal-years')!.getBoundingClientRect();
+			const calendar = element.querySelector('.horizontal-days')!.getBoundingClientRect();
+			return [ruler.left - calendar.left, ruler.right - calendar.right];
+		});
+		expect(headerEdges).toEqual([0, 0]);
+		const weekdayGutterCoversMonth = await month.evaluate((label) => {
+			const scroller = label.closest('#timeline-panel')!;
+			const start = scroller.scrollLeft;
+			const { left } = scroller.getBoundingClientRect();
+			const target = label.getBoundingClientRect();
+			scroller.scrollLeft += target.left + target.width / 2 - left - 18;
+			const { x, y, width, height } = label.getBoundingClientRect();
+			const covered = document
+				.elementFromPoint(x + width / 2, y + height / 2)
+				?.matches('.weekday-labels');
+			scroller.scrollLeft = start;
+			return covered;
+		});
+		expect(weekdayGutterCoversMonth).toBe(true);
+
+		await page.setViewportSize({ width: 390, height: 800 });
+		const mobileGrid = (await timeline.boundingBox())!;
+		expect((await sidebar.boundingBox())!.y).toBeGreaterThanOrEqual(
+			mobileGrid.y + mobileGrid.height
+		);
+		await expect(selector.getByRole('button')).toHaveCount(1);
+		const mobileSelector = (await selector.boundingBox())!;
+		const mobileMark = (await markRange.boundingBox())!;
+		const mobilePreview = (await dayPreview.boundingBox())!;
+		expect(mobileMark.x + mobileMark.width).toBeLessThan(mobileSelector.x);
+		expect(mobileSelector.x + mobileSelector.width).toBeLessThan(mobilePreview.x);
+		expect(mobileMark.y + mobileMark.height / 2).toBeCloseTo(
+			mobileSelector.y + mobileSelector.height / 2
+		);
+		await selector.locator('button[aria-expanded]').click();
+		const filterBounds = (await selector.getByRole('group', { name: 'Visible eras' }).boundingBox())!;
+		expect(filterBounds.x + filterBounds.width).toBeLessThanOrEqual(390);
+	}
+);

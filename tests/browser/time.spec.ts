@@ -1,7 +1,8 @@
 import { test, expect, pinWidget } from './fixtures';
 import { eraToday } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
-import { TIME_WIDGETS, setWidgetValue } from '../../src/lib/widgets';
+import { TIME_WIDGETS } from '../../src/lib/widgets';
+import { setWidgetValue } from '../../src/lib/widget-data';
 import { seedData } from './api-helpers';
 
 test('screen time shows the app name or opens a usage-share drawer', async ({ page, request }) => {

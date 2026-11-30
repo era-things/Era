@@ -1,18 +1,10 @@
-import { isRecord, normalizeDays } from './validation';
+import * as v from 'valibot';
+import { dayRecordSchema, nonNegIntSchema } from './validation';
 
-type GitHubTotals = { commits: number; additions: number; deletions: number };
-export type GitHubRepository = GitHubTotals & { name: string; url?: string };
-export type GitHubActivity = GitHubTotals & { repositories?: GitHubRepository[] };
 export const repositoryKey = (name: string) => name.trim().toLowerCase();
 
-function validTotals(value: Record<string, unknown>): boolean {
-	return [value.commits, value.additions, value.deletions].every(
-		(count) => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
-	);
-}
-
-function validRepositoryUrl(value: unknown): value is string {
-	if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
+function validRepositoryUrl(value: string): boolean {
+	if (!/^https?:\/\//i.test(value)) return false;
 	try {
 		const url = new URL(value);
 		return !url.username && !url.password;
@@ -21,31 +13,31 @@ function validRepositoryUrl(value: unknown): value is string {
 	}
 }
 
-export function validGitHubRepository(value: unknown): value is GitHubRepository {
-	if (!isRecord(value) || !validTotals(value)) return false;
-	const hasUrl = Object.hasOwn(value, 'url');
-	return (
-		Object.keys(value).length === (hasUrl ? 5 : 4) &&
-		(!hasUrl || validRepositoryUrl(value.url)) &&
-		typeof value.name === 'string' &&
-		!!value.name.trim()
-	);
-}
+const activityCounts = {
+	commits: nonNegIntSchema,
+	additions: nonNegIntSchema,
+	deletions: nonNegIntSchema
+};
 
-export function validGitHubActivity(value: unknown): value is GitHubActivity {
-	if (!isRecord(value) || !validTotals(value)) return false;
-	if (!Object.hasOwn(value, 'repositories')) return Object.keys(value).length === 3;
-	if (Object.keys(value).length !== 4 || !Array.isArray(value.repositories)) return false;
+export const gitHubRepositorySchema = v.strictObject({
+	name: v.pipe(v.string(), v.check((s) => !!s.trim())),
+	...activityCounts,
+	url: v.exactOptional(v.pipe(v.string(), v.check(validRepositoryUrl)))
+});
 
-	const names = new Set<string>();
-	for (const repo of value.repositories) {
-		if (!validGitHubRepository(repo)) return false;
-		const key = repositoryKey(repo.name);
-		if (names.has(key)) return false;
-		names.add(key);
-	}
-	return true;
-}
+export const gitHubActivitySchema = v.strictObject({
+	...activityCounts,
+	repositories: v.exactOptional(
+		v.pipe(
+			v.array(gitHubRepositorySchema),
+			v.check(
+				(repos) => new Set(repos.map((repo) => repositoryKey(repo.name))).size === repos.length
+			)
+		)
+	)
+});
 
-export const normalizeGitHubActivity = (value: unknown) =>
-	normalizeDays(value, (entry) => (validGitHubActivity(entry) ? entry : undefined));
+export const gitHubActivityDaysSchema = dayRecordSchema(gitHubActivitySchema);
+
+export type GitHubRepository = v.InferOutput<typeof gitHubRepositorySchema>;
+export type GitHubActivity = v.InferOutput<typeof gitHubActivitySchema>;

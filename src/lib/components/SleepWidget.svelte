@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { changeDurationPart, formatDurationPart } from '../duration';
 	import type { WidgetSkin } from '../widgets';
+	import { inlineCommitHandlers } from '../inline-input';
 	import { changeSleep, formatSleepTime, parseSleepTime, type Sleep } from '../sleep';
+	import DurationInputs from './DurationInputs.svelte';
+
 	let {
 		value,
 		skin = 'lunar-seal',
@@ -13,8 +15,7 @@
 		readonly?: boolean;
 		onchange: (value: Sleep) => boolean | void;
 	} = $props();
-	const hours = $derived(formatDurationPart(value.duration, 'hours'));
-	const minutes = $derived(formatDurationPart(value.duration, 'minutes'));
+
 	const score = $derived(value.metrics?.score);
 
 	function timeChange(event: Event, field: 'start' | 'end') {
@@ -30,25 +31,10 @@
 		if (onchange(next) !== false) input.value = formatSleepTime(next[field]);
 		else input.value = formatSleepTime(value[field]);
 	}
-
-	function durationChange(event: Event, unit: 'hours' | 'minutes') {
-		const input = event.currentTarget as HTMLInputElement;
-		if (!input.validity.valid) {
-			input.reportValidity();
-			return;
-		}
-		const duration = changeDurationPart(
-			value.duration,
-			unit,
-			input.value === '' ? null : input.valueAsNumber
-		);
-		if (onchange(changeSleep(value, 'duration', duration)) === false)
-			input.value = String(unit === 'hours' ? hours : minutes);
-	}
 </script>
 
 <section
-	class="sleep-widget"
+	class="sleep-widget widget-row"
 	class:lunar-seal={skin === 'lunar-seal'}
 	class:has-score={score !== undefined}
 	aria-label="Sleep"
@@ -67,39 +53,18 @@
 			<path d="M17 3a9 9 0 1 0 4 15A9 9 0 0 1 17 3Z" fill="currentColor" fill-opacity=".12" />
 		{:else}<path d="M20.2 14.2A8.5 8.5 0 0 1 9.8 3.8a8.5 8.5 0 1 0 10.4 10.4Z" />{/if}
 	</svg>
-	<div class="sleep-duration" role="group" aria-label="Sleep duration">
-		<label
-			><input
-				class="sleep-hours"
-				type="number"
-				aria-label="Sleep hours"
-				min="0"
-				max="23"
-				step="1"
-				placeholder="—"
-				value={hours}
-				{readonly}
-				onchange={(event) => durationChange(event, 'hours')}
-			/><span>h</span></label
-		>
-		<label
-			><input
-				type="number"
-				aria-label="Sleep minutes"
-				min="0"
-				max="59"
-				step="1"
-				placeholder="—"
-				value={minutes}
-				{readonly}
-				onchange={(event) => durationChange(event, 'minutes')}
-			/><span>m</span></label
-		>
-	</div>
+	<DurationInputs
+		labelPrefix="Sleep"
+		value={value.duration}
+		maxHours={23}
+		{readonly}
+		onchange={(duration) => onchange(changeSleep(value, 'duration', duration))}
+	/>
 	<div class="sleep-times">
 		{#each ['start', 'end'] as field, index}
 			<input
 				type="text"
+				class="era-inline-input"
 				inputmode="numeric"
 				aria-label={field === 'start' ? 'Sleep start time' : 'Sleep wake-up time'}
 				placeholder="--:--"
@@ -107,12 +72,8 @@
 				maxlength="5"
 				spellcheck="false"
 				{readonly}
-				oninput={(event) => event.currentTarget.setCustomValidity('')}
-				onfocus={(event) => event.currentTarget.select()}
+				{...inlineCommitHandlers}
 				onchange={(event) => timeChange(event, field as 'start' | 'end')}
-				onkeydown={(event) => {
-					if (event.key === 'Enter') event.currentTarget.blur();
-				}}
 			/>
 			{#if index === 0}<span aria-hidden="true">→</span>{/if}
 		{/each}
@@ -132,18 +93,9 @@
 
 <style>
 	.sleep-widget {
-		--sleep-surface: #e9ede6;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		min-width: 0;
-		height: 26px;
-		padding: 2px 7px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
+		--sleep-surface: var(--surface-subtle);
+		border-color: var(--line);
 		background: var(--sleep-surface);
-		font-variant-numeric: tabular-nums;
 	}
 	.sleep-widget:focus-within {
 		border-color: var(--accent);
@@ -153,63 +105,6 @@
 		width: 16px;
 		height: 16px;
 		color: var(--muted);
-	}
-	.sleep-duration {
-		display: flex;
-		align-items: baseline;
-		flex-shrink: 0;
-		gap: 3px;
-		height: 20px;
-	}
-	.sleep-duration label {
-		display: flex;
-		align-items: baseline;
-		gap: 1px;
-	}
-	.sleep-duration span {
-		font-size: 10px;
-		color: var(--muted);
-	}
-	input {
-		min-width: 0;
-		padding: 0;
-		border: 0;
-		border-radius: 2px;
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
-		font-variant-numeric: tabular-nums;
-	}
-	.sleep-duration input {
-		width: 2ch;
-		height: 20px;
-		font-size: 16px;
-		line-height: 20px;
-		text-align: left;
-		appearance: textfield;
-		-moz-appearance: textfield;
-	}
-	.sleep-duration .sleep-hours {
-		field-sizing: content;
-		width: auto;
-		min-width: 1ch;
-		max-width: 2ch;
-	}
-	input::-webkit-inner-spin-button,
-	input::-webkit-outer-spin-button {
-		-webkit-appearance: none;
-		margin: 0;
-	}
-	input:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 0;
-	}
-	input:invalid {
-		outline: 2px solid #a02d2d;
-	}
-	input::placeholder {
-		color: var(--muted);
-		opacity: 1;
 	}
 	.sleep-times {
 		display: flex;
@@ -223,18 +118,21 @@
 	.sleep-times input {
 		width: 5ch;
 		height: 18px;
+		color: var(--muted);
 		font-size: 11px;
 		line-height: 18px;
-		color: var(--muted);
 	}
 	.sleep-times input:focus {
 		color: var(--ink);
+	}
+	.sleep-times input::placeholder {
+		color: var(--muted);
 	}
 	.has-score {
 		gap: 3px;
 		padding-inline-end: 0;
 	}
-	.has-score .sleep-duration {
+	.has-score :global(.duration-inputs) {
 		/* Keep the duration aligned with the 8px icon gap in the other time rows. */
 		margin-inline-start: 5px;
 	}
@@ -297,8 +195,5 @@
 		left: 144px;
 		border: 1px solid #e6d39924;
 		border-radius: 50%;
-	}
-	.lunar-seal input:invalid {
-		outline-color: #ff8c8c;
 	}
 </style>

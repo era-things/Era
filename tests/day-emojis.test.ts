@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { normalizeEmoji, normalizeDayEmojis } from '../src/lib/day-emojis.ts';
+import * as v from 'valibot';
+import { dayEmojisSchema, normalizeEmoji } from '../src/lib/day-emojis.ts';
 
 test('accepts single emoji including flags, skin tones, keycaps and joined sequences', () => {
 	for (const emoji of ['🎉', '❤️', '🇫🇷', '👍🏽', '👨‍👩‍👧‍👦', '1️⃣', '👩🏽‍💻'])
@@ -16,20 +17,18 @@ test('rejects ordinary text and more than one emoji', () => {
 
 test('keeps independent day assignments across a storage round trip', () => {
 	const days = { '2026-10-30': '🎉', '2026-10-31': '👩🏽‍💻' };
-	assert.deepEqual(normalizeDayEmojis(days), days);
+	assert.equal(v.safeParse(dayEmojisSchema, days).success, true);
 });
 
-test('invalid storage starts empty, and bad entries do not discard valid days', () => {
-	for (const raw of [null, [], 1, true]) assert.deepEqual(normalizeDayEmojis(raw), {});
-	assert.deepEqual(
-		normalizeDayEmojis({
-			'2026-10-30': '🎉',
-			'2026-02-30': '🎂',
-			'bad-key': '⭐',
-			'2026-10-31': 'not emoji',
-			'2026-11-01': '',
-			'2026-11-02': 42
-		}),
-		{ '2026-10-30': '🎉' }
-	);
+test('day emojis schema rejects invalid roots, dates, and non-emoji entries', () => {
+	for (const raw of [null, [], 1, true])
+		assert.equal(v.safeParse(dayEmojisSchema, raw).success, false);
+	for (const bad of [
+		{ '2026-02-30': '🎂' },
+		{ 'bad-key': '⭐' },
+		{ '2026-10-31': 'not emoji' },
+		{ '2026-11-01': '' },
+		{ '2026-11-02': 42 }
+	])
+		assert.equal(v.safeParse(dayEmojisSchema, bad).success, false);
 });

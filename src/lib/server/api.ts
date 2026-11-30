@@ -1,21 +1,45 @@
-import { calendar } from './database';
-import { currentEraDay } from './era-day';
-import { BackupChanged, InvalidBackup, previewBackup, restoreBackup } from './backup';
+import * as v from 'valibot';
+import { timelineColorSchema } from '../timeline-color';
+import { activityItemRoutes } from './api/activity-items';
+import { calendarViewRoutes } from './api/calendar-view';
+import { dayRoutes } from './api/days';
+import { eraRoutes } from './api/eras';
+import { measureRoutes } from './api/measures';
+import { nutritionItemRoutes } from './api/nutrition-items';
+import { reminderRoutes } from './api/reminders';
 import {
 	ApiError,
 	fail,
+	parseBody,
 	reply,
 	type ApiContext,
-	type ApiRoute,
 	type ApiMethod,
+	type ApiRoute,
 	type Store
 } from './api/shared';
 import { widgetRoutes } from './api/widgets';
-import { dayRoutes } from './api/days';
-import { measureRoutes } from './api/measures';
-import { reminderRoutes } from './api/reminders';
-import { nutritionItemRoutes } from './api/nutrition-items';
-import { activityItemRoutes } from './api/activity-items';
+import { BackupChanged, InvalidBackup, previewBackup, restoreBackup } from './backup';
+import { calendar } from './database';
+import { currentEraDay } from './era-day';
+
+const timelineColorBody = v.strictObject({
+	color: v.pipe(
+		v.string('Use a six-digit hex color.'),
+		v.transform((s) => s.toLowerCase()),
+		timelineColorSchema
+	)
+});
+
+function setTimelineColor({ store, body }: ApiContext) {
+	const { color: timelineColor } = parseBody(
+		timelineColorBody,
+		body,
+		'Use a six-digit hex color.',
+		'color'
+	);
+	store.updateGlobals((data) => ({ ...data, timelineColor }));
+	return reply({ color: timelineColor });
+}
 
 function backupResponse(run: () => unknown) {
 	try {
@@ -50,18 +74,22 @@ function importData({ store, body, headers }: ApiContext) {
 const routes: ApiRoute[] = [
 	{ pattern: /^today$/, methods: { GET: () => reply(currentEraDay()) } },
 	{ pattern: /^data$/, methods: { GET: ({ store }) => reply(store.read()) } },
+	{ pattern: /^settings\/timeline-color$/, methods: { PUT: setTimelineColor } },
 	{ pattern: /^data\/import$/, methods: { POST: importData } },
 	{
 		pattern: /^data\/import\/preview$/,
 		methods: { POST: ({ store, body }) => backupResponse(() => previewBackup(store, body)) }
 	},
 	...widgetRoutes,
+	...calendarViewRoutes,
 	...dayRoutes,
 	...nutritionItemRoutes,
 	...activityItemRoutes,
 	...measureRoutes,
-	...reminderRoutes
+	...reminderRoutes,
+	...eraRoutes
 ];
+
 export async function handleApi(
 	request: Request,
 	path: string,
@@ -76,10 +104,15 @@ export async function handleApi(
 				(origin !== null && origin !== new URL(request.url).origin))
 		)
 			fail(403, 'cross_site_request', 'Cross-site writes are not allowed.');
-		const matched = routes
-			.map((route) => ({ route, match: route.pattern.exec(path) }))
-			.find((item) => item.match);
-		if (!matched?.match) fail(404, 'not_found', 'Unknown API resource.');
+		let matched: { route: (typeof routes)[number]; match: RegExpExecArray } | undefined;
+		for (const route of routes) {
+			const match = route.pattern.exec(path);
+			if (match) {
+				matched = { route, match };
+				break;
+			}
+		}
+		if (!matched) fail(404, 'not_found', 'Unknown API resource.');
 		if (!Object.hasOwn(matched.route.methods, method)) {
 			const allowed = Object.keys(matched.route.methods).join(', ');
 			return reply(
@@ -105,6 +138,7 @@ export async function handleApi(
 		return await handler({
 			store,
 			headers: request.headers,
+			url: new URL(request.url),
 			body,
 			params: matched.match.groups ?? {},
 			method

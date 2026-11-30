@@ -8,20 +8,23 @@
 		type WidgetId
 	} from '../widgets';
 	import type { Snippet } from 'svelte';
-	import type { FoodItem } from '../nutrition';
+	import type { FoodItem, FoodItemChange } from '../nutrition';
 	import NutritionPanel from './NutritionPanel.svelte';
 	import MarkdownNote from './MarkdownNote.svelte';
+	import MarkdownPreview from './MarkdownPreview.svelte';
 	import CounterWidget from './CounterWidget.svelte';
 	import SleepWidget from './SleepWidget.svelte';
 	import TimeWidget from './TimeWidget.svelte';
 	let {
 		widget,
-		history = [],
+		getNutritionHistory,
+		onnutritionchange = () => false,
 		readonly = false,
 		onchange = () => {}
 	}: {
 		widget: WidgetInstance;
-		history?: FoodItem[];
+		getNutritionHistory?: (signal: AbortSignal) => Promise<FoodItem[]>;
+		onnutritionchange?: (change: FoodItemChange) => boolean;
 		readonly?: boolean;
 		onchange?: (value: WidgetValues[WidgetId]) => boolean | void;
 	} = $props();
@@ -41,21 +44,23 @@
 {#snippet nutrition(item: WidgetInstanceOfKind<'nutrition'>)}
 	<NutritionPanel
 		items={item.value}
-		{history}
+		{getNutritionHistory}
 		{readonly}
-		onchange={(items) => onchange(items) !== false}
+		onchange={onnutritionchange}
 	/>
 {/snippet}
 {#snippet note(item: WidgetInstanceOfKind<'note'>)}
-	{#key readonly}
-		<MarkdownNote value={item.value} {readonly} onchange={(text) => onchange(text)} />
-	{/key}
+	{#if readonly}
+		<MarkdownPreview value={item.value} />
+	{:else}
+		<MarkdownNote value={item.value} onchange={(text) => onchange(text)} />
+	{/if}
 {/snippet}
 {#snippet time(item: WidgetInstanceOfKind<'time'>)}
 	<TimeWidget
 		id={item.id}
 		value={item.value}
-		screenApps={item.id === 'phone' ? item.screenApps : undefined}
+		screenApps={item.screenApps}
 		{readonly}
 		onchange={(value) => onchange(value)}
 	/>

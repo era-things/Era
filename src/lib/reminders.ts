@@ -1,5 +1,12 @@
-import { asDate, daysBetween, isDateKey, type DateKey } from './calendar.ts';
-import { createResourceId } from './resource-id.ts';
+import * as v from 'valibot';
+import { asDate, daysBetween, type DateKey } from './calendar';
+import { createResourceId } from './resource-id';
+import {
+	dateKeySchema,
+	nonNegIntSchema,
+	resourceIdSchema,
+	storedTrimmedString
+} from './validation';
 
 export const PERIODIC_PERIODS = [
 	{ value: 'weekly', label: 'Weekly' },
@@ -8,15 +15,29 @@ export const PERIODIC_PERIODS = [
 ] as const;
 export type PeriodicPeriod = (typeof PERIODIC_PERIODS)[number]['value'];
 export type ReminderPeriod = 'once' | PeriodicPeriod;
-export type Reminder = {
-	id: string;
-	text: string;
-	period: ReminderPeriod;
-	start: DateKey;
-	overrideEmoji: boolean;
-	leadDays: number | 'always';
-	completedDates: DateKey[];
-};
+
+export const reminderLeadDaysSchema = v.union([v.literal('always'), nonNegIntSchema]);
+export const reminderPeriodSchema = v.picklist(['once', 'weekly', 'monthly', 'yearly']);
+
+export const reminderSchema = v.strictObject({
+	id: resourceIdSchema,
+	text: storedTrimmedString(1, 500, 'Use reminder text of 1–500 characters.'),
+	period: reminderPeriodSchema,
+	start: dateKeySchema,
+	overrideEmoji: v.boolean(),
+	leadDays: reminderLeadDaysSchema,
+	completedDates: v.pipe(
+		v.array(dateKeySchema),
+		v.check((dates) => new Set(dates).size === dates.length)
+	)
+});
+
+export const remindersSchema = v.pipe(
+	v.array(reminderSchema),
+	v.check((items) => new Set(items.map((r) => r.id)).size === items.length)
+);
+
+export type Reminder = v.InferOutput<typeof reminderSchema>;
 
 export function createReminder(
 	text: string,
@@ -34,11 +55,8 @@ export function createReminder(
 	};
 }
 
-export function isReminderLeadDays(value: unknown): value is Reminder['leadDays'] {
-	return (
-		value === 'always' || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
-	);
-}
+export const isReminderLeadDays = (value: unknown): value is Reminder['leadDays'] =>
+	v.is(reminderLeadDaysSchema, value);
 
 export function reminderOverridesEmoji(reminder: Reminder, day: DateKey, today: DateKey): boolean {
 	return (
@@ -72,36 +90,4 @@ export function reminderOccursOn(reminder: Reminder, day: DateKey): boolean {
 	const monthEnd = new Date(date.getTime());
 	monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
 	return date.getUTCDate() === Math.min(start.getUTCDate(), monthEnd.getUTCDate());
-}
-
-export function normalizeReminders(saved: unknown): Reminder[] {
-	if (!Array.isArray(saved)) return [];
-	const reminders: Reminder[] = [];
-	for (const item of saved) {
-		if (
-			!item ||
-			typeof item.id !== 'string' ||
-			!/^[a-zA-Z0-9-]{1,80}$/.test(item.id) ||
-			reminders.some((r) => r.id === item.id) ||
-			typeof item.text !== 'string' ||
-			!item.text.trim() ||
-			item.text.trim().length > 500 ||
-			!(item.period === 'once' || PERIODIC_PERIODS.some((p) => p.value === item.period)) ||
-			!isDateKey(item.start) ||
-			typeof item.overrideEmoji !== 'boolean' ||
-			!isReminderLeadDays(item.leadDays) ||
-			!Array.isArray(item.completedDates)
-		)
-			continue;
-		reminders.push({
-			id: item.id,
-			text: item.text.trim(),
-			period: item.period,
-			start: item.start,
-			overrideEmoji: item.overrideEmoji,
-			leadDays: item.leadDays,
-			completedDates: [...new Set<DateKey>(item.completedDates.filter(isDateKey))]
-		});
-	}
-	return reminders;
 }

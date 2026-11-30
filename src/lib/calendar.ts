@@ -7,12 +7,30 @@ export interface CalendarDay {
 }
 
 const DAY_MS = 86_400_000;
-const fullDate = new Intl.DateTimeFormat('en-US', {
+
+function utcMs(key: DateKey): number {
+	const year = Number(key.slice(0, 4));
+	if (year >= 100) return Date.UTC(year, Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)));
+	return asDate(key).getTime();
+}
+
+export const utcDateFormat = (options: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' });
+
+const fullDate = utcDateFormat({
 	weekday: 'long',
 	year: 'numeric',
 	month: 'long',
+	day: 'numeric'
+});
+export const monthYearFormat = utcDateFormat({ month: 'long', year: 'numeric' });
+export const shortMonthFormat = utcDateFormat({ month: 'short' });
+export const monthDayFormat = utcDateFormat({ month: 'short', day: 'numeric' });
+export const weekdayDateFormat = utcDateFormat({
+	weekday: 'short',
+	month: 'short',
 	day: 'numeric',
-	timeZone: 'UTC'
+	year: 'numeric'
 });
 
 export const DEFAULT_ERA_TIME_ZONE = 'Europe/Moscow';
@@ -48,8 +66,15 @@ export function yearOf(key: DateKey): number {
 	return Number(key.slice(0, 4));
 }
 
+let cachedFromKey: DateKey | undefined;
+let cachedFromMs = 0;
+
 export function daysBetween(from: DateKey, to: DateKey): number {
-	return Math.round((asDate(to).getTime() - asDate(from).getTime()) / DAY_MS);
+	if (from !== cachedFromKey) {
+		cachedFromKey = from;
+		cachedFromMs = utcMs(from);
+	}
+	return Math.round((utcMs(to) - cachedFromMs) / DAY_MS);
 }
 
 export function addDays(key: DateKey, amount: number): DateKey {
@@ -59,8 +84,9 @@ export function addDays(key: DateKey, amount: number): DateKey {
 }
 
 export function daysInYear(year: number): CalendarDay[] {
-	const first = `${year}-01-01`;
-	const count = daysBetween(first, `${year + 1}-01-01`);
+	const prefix = String(year).padStart(4, '0');
+	const first = prefix + '-01-01';
+	const count = daysBetween(first, prefix + '-12-31') + 1;
 	return Array.from({ length: count }, (_, index) => ({
 		key: addDays(first, index),
 		dayOfYear: index + 1
@@ -78,8 +104,15 @@ export function daysInRange(firstYear: number, lastYear: number): CalendarDay[] 
 	).flat();
 }
 
+const formattedDates = new Map<DateKey, string>();
+
 export function formatDate(key: DateKey): string {
-	return fullDate.format(asDate(key));
+	let label = formattedDates.get(key);
+	if (label !== undefined) return label;
+	if (formattedDates.size >= 10_000) formattedDates.clear();
+	label = fullDate.format(asDate(key));
+	formattedDates.set(key, label);
+	return label;
 }
 
 export function relativeDay(key: DateKey, today: DateKey): string {
@@ -87,6 +120,40 @@ export function relativeDay(key: DateKey, today: DateKey): string {
 	if (distance === 0) return 'Today';
 	if (distance === -1) return 'Yesterday';
 	if (distance === 1) return 'Tomorrow';
-	const count = Math.abs(distance).toLocaleString('en-US');
+	const abs = Math.abs(distance);
+	const count =
+		abs < 1000
+			? String(abs)
+			: abs < 1_000_000
+				? `${Math.floor(abs / 1000)},${String(abs % 1000).padStart(3, '0')}`
+				: abs.toLocaleString('en-US');
 	return distance < 0 ? `${count} days ago` : `In ${count} days`;
+}
+
+export function shiftDecadeDate(selected: DateKey, direction: number): DateKey {
+	const nextYear = yearOf(selected) + direction * 10;
+	const prefix = String(nextYear).padStart(4, '0');
+	const candidate = prefix + selected.slice(4);
+	return new Date(candidate + 'T00:00:00Z').toISOString().slice(0, 10) === candidate
+		? candidate
+		: prefix + '-02-28';
+}
+
+export function watchEraToday(timeZone: string, onUpdate: (today: DateKey) => void): () => void {
+	const minuteMs = 60_000;
+	let timer: number | undefined;
+	const refresh = () => {
+		const now = new Date();
+		onUpdate(eraToday(now, timeZone));
+		window.clearTimeout(timer);
+		timer = window.setTimeout(refresh, minuteMs - (now.getTime() % minuteMs));
+	};
+	refresh();
+	window.addEventListener('focus', refresh);
+	document.addEventListener('visibilitychange', refresh);
+	return () => {
+		window.clearTimeout(timer);
+		window.removeEventListener('focus', refresh);
+		document.removeEventListener('visibilitychange', refresh);
+	};
 }

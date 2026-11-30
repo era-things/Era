@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { eraToday } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
-import { TIME_WIDGETS, setWidgetValue, widgetFor } from '../../src/lib/widgets';
+import { TIME_WIDGETS, widgetFor } from '../../src/lib/widgets';
+import { setWidgetValue } from '../../src/lib/widget-data';
 import { seedData } from '../browser/api-helpers';
 
 test('capture populated and empty time widgets on Today', async ({ page }, testInfo) => {

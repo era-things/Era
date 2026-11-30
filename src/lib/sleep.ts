@@ -1,65 +1,57 @@
+import * as v from 'valibot';
 import type { DateKey } from './calendar';
-import { isRecord, normalizeDays } from './validation';
+import { dayRecordSchema, wholeRangeSchema } from './validation';
 
-// Local clock minutes. An end earlier than start is on the following day.
-export type SleepMetrics = { asleepMinutes: number; awakeMinutes: number; score: number };
-export type Sleep = {
-	start: number | null;
-	end: number | null;
-	duration: number | null;
-	metrics?: SleepMetrics;
-};
-export type SleepDays = Record<DateKey, Sleep>;
-export const emptySleep = (): Sleep => ({ start: null, end: null, duration: 450 });
 const wrap = (minutes: number) => ((minutes % 1440) + 1440) % 1440;
-const validMinutes = (value: unknown): value is number =>
-	typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1440;
+const sleepClockSchema = wholeRangeSchema(1439, 'Use whole minutes from 0 through 1439, or null.');
 
-export function validSleepMetrics(value: unknown): value is SleepMetrics {
-	if (!isRecord(value) || Object.keys(value).length !== 3) return false;
-	const wholeInRange = (entry: unknown, max: number) =>
-		typeof entry === 'number' && Number.isInteger(entry) && entry >= 0 && entry <= max;
-	return (
-		wholeInRange(value.asleepMinutes, 1440) &&
-		wholeInRange(value.awakeMinutes, 1440) &&
-		wholeInRange(value.score, 100)
-	);
+export const sleepMetricsSchema = v.strictObject({
+	asleepMinutes: wholeRangeSchema(1440),
+	awakeMinutes: wholeRangeSchema(1440),
+	score: wholeRangeSchema(100)
+});
+
+export const sleepSchema = v.pipe(
+	v.strictObject({
+		start: v.nullable(sleepClockSchema),
+		end: v.nullable(sleepClockSchema),
+		duration: v.nullable(sleepClockSchema),
+		metrics: v.exactOptional(sleepMetricsSchema)
+	}),
+	v.check(({ start, end, duration }) => {
+		const known = [start, end, duration].filter((x) => x !== null).length;
+		return known < 2 || (known === 3 && wrap((end as number) - (start as number)) === duration);
+	}, 'The supplied sleep times and duration are inconsistent.')
+);
+
+export const sleepDaysSchema = dayRecordSchema(sleepSchema);
+
+export type SleepMetrics = v.InferOutput<typeof sleepMetricsSchema>;
+export type Sleep = v.InferOutput<typeof sleepSchema>;
+export type SleepDays = Record<DateKey, Sleep>;
+type SleepField = 'start' | 'end' | 'duration';
+
+export const emptySleep = (): Sleep => ({ start: null, end: null, duration: 450 });
+export const validSleep = (value: unknown): value is Sleep => v.is(sleepSchema, value);
+
+export function inferSleepField(sleep: Sleep, field: SleepField): Sleep {
+	const { start, end, duration } = sleep;
+	if (field === 'duration' && start !== null && end !== null)
+		return { ...sleep, duration: wrap(end - start) };
+	if (field === 'end' && start !== null && duration !== null)
+		return { ...sleep, end: wrap(start + duration) };
+	if (field === 'start' && end !== null && duration !== null)
+		return { ...sleep, start: wrap(end - duration) };
+	return sleep;
 }
 
-export function validSleep(value: unknown): value is Sleep {
-	if (!isRecord(value) || Object.keys(value).length !== (Object.hasOwn(value, 'metrics') ? 4 : 3))
-		return false;
-	if (Object.hasOwn(value, 'metrics') && !validSleepMetrics(value.metrics)) return false;
-	const { start, end, duration } = value;
-	if (![start, end, duration].every((v) => v === null || validMinutes(v))) return false;
-	const known = [start, end, duration].filter((v) => v !== null).length;
-	return known < 2 || (known === 3 && wrap((end as number) - (start as number)) === duration);
-}
-
-export const normalizeSleep = (value: unknown): SleepDays =>
-	normalizeDays(value, (entry) => (validSleep(entry) ? entry : undefined));
-
-export function changeSleep(
-	sleep: Sleep,
-	field: 'start' | 'end' | 'duration',
-	value: number | null
-): Sleep {
-	if (value !== null && !validMinutes(value)) return sleep;
+export function changeSleep(sleep: Sleep, field: SleepField, value: number | null): Sleep {
+	if (value !== null && !v.is(sleepClockSchema, value)) return sleep;
 	const next = { ...sleep, [field]: value };
-	if (value === null) {
-		// Clearing duration also clears its dependent end; clearing an endpoint clears duration.
-		if (field === 'duration') next.end = null;
-		else next.duration = null;
-	} else if (field === 'duration') {
-		if (next.start !== null) next.end = wrap(next.start + value);
-		else if (next.end !== null) next.start = wrap(next.end - value);
-	} else if (next.start !== null && next.end !== null) {
-		next.duration = wrap(next.end - next.start);
-	} else if (next.duration !== null) {
-		if (next.start !== null) next.end = wrap(next.start + next.duration);
-		else if (next.end !== null) next.start = wrap(next.end - next.duration);
-	}
-	return next;
+	if (value === null) return { ...next, [field === 'duration' ? 'end' : 'duration']: null };
+	if (field === 'duration') return inferSleepField(next, next.start === null ? 'start' : 'end');
+	if (next.start !== null && next.end !== null) return inferSleepField(next, 'duration');
+	return inferSleepField(next, field === 'start' ? 'end' : 'start');
 }
 
 export function formatSleepTime(minutes: number | null): string {

@@ -1,8 +1,18 @@
-import { apiRequests, type ApiRequest } from './api-client';
+import type { ApiRequest, MutationResult } from './calendar-mutations';
+import {
+	calendarScopeTag,
+	calendarViewUrl,
+	joinCalendarData,
+	type CalendarScope,
+	type CalendarSnapshot,
+	type CalendarUpdate,
+	type CalendarView
+} from './calendar-view';
 import type { BackupPreview, CalendarData } from './data-export';
 
-export type SyncState = {
-	data: CalendarData;
+export type SyncState = CalendarView & {
+	scope: CalendarScope;
+	revision: string | null;
 	error: string;
 	retryable: boolean;
 	remoteRevision: number;
@@ -10,12 +20,32 @@ export type SyncState = {
 export type SyncRequest = (url: string, init?: RequestInit) => Promise<Response>;
 
 export function createCalendarSync(
-	initial: CalendarData,
+	initial: CalendarSnapshot,
 	onchange: (state: SyncState) => void,
 	request: SyncRequest = (...args) => fetch(...args)
 ) {
-	let state: SyncState = { data: initial, error: '', retryable: false, remoteRevision: 0 };
+	const bases: Partial<Record<'timeline' | 'globals', { view: CalendarView; revision: string }>> = {
+		[initial.scope.timeline ? 'timeline' : 'globals']: {
+			view: initial.base,
+			revision: initial.baseRevision
+		}
+	};
+	let state: SyncState = {
+		data: joinCalendarData(initial.base.data, initial.days),
+		eraSummaries: initial.base.eraSummaries,
+		scope: initial.scope,
+		revision: initial.revision,
+		error: '',
+		retryable: false,
+		remoteRevision: 0
+	};
+	let desired = initial.scope;
+	let desiredUrl = calendarViewUrl(desired);
+	let loadedUrl = desiredUrl;
+	let revision = initial.revision;
+	let tag: string | null = calendarScopeTag(revision, initial.scope);
 	const queue: ApiRequest[] = [];
+	let inFlight: ApiRequest | undefined;
 	let pending: Promise<void> | undefined;
 	let importing = false;
 	let generation = 0;
@@ -25,21 +55,58 @@ export function createCalendarSync(
 		onchange(state);
 	};
 
-	async function refresh(remote = true) {
+	async function refresh(remote = true, force = false) {
 		refreshNeeded = true;
 		if (queue.length || importing) return;
 		const ticket = ++generation;
+		const scope = desired;
+		const url = desiredUrl;
+		const section = scope.timeline ? 'timeline' : 'globals';
+		const cached = bases[section];
 		try {
-			const response = await request('/api/data', { cache: 'no-store' });
+			const headers = new Headers();
+			if (!force && url === loadedUrl && tag) headers.set('if-none-match', tag);
+			if (!force && cached) headers.set('x-era-calendar-base', cached.revision);
+			const response = await request(url, { cache: 'no-store', headers });
+			if (response.status === 304) {
+				if (ticket === generation) refreshNeeded = false;
+				return;
+			}
 			if (!response.ok) return;
-			const data: CalendarData = await response.json();
+			const update: CalendarUpdate = await response.json();
 			if (ticket === generation) {
+				const base = update.base ?? cached?.view;
+				if (!base) return;
 				refreshNeeded = false;
-				publish({ data, remoteRevision: state.remoteRevision + Number(remote) });
+				loadedUrl = url;
+				tag = response.headers.get('etag');
+				revision = response.headers.get('x-era-revision') ?? '';
+				if (update.base) {
+					bases[section] = {
+						view: update.base,
+						revision: response.headers.get('x-era-calendar-base') ?? ''
+					};
+				}
+				publish({
+					data: joinCalendarData(base.data, update.days),
+					eraSummaries: base.eraSummaries,
+					scope,
+					revision,
+					remoteRevision: state.remoteRevision + Number(remote)
+				});
 			}
 		} catch {
 			/* Retry on the next notification or focus. */
 		}
+	}
+
+	function setScope(scope: CalendarScope) {
+		const url = calendarViewUrl(scope);
+		if (url === desiredUrl) return;
+		desired = scope;
+		desiredUrl = url;
+		generation++;
+		if (url !== loadedUrl || refreshNeeded) void refresh(false);
 	}
 
 	async function send() {
@@ -47,7 +114,7 @@ export function createCalendarSync(
 		let rejected = '';
 		try {
 			while (queue.length) {
-				const next = queue[0];
+				const next = (inFlight = queue[0]);
 				const body = next.body === undefined ? undefined : JSON.stringify(next.body);
 				const response = await request(next.url, {
 					method: next.method,
@@ -68,7 +135,10 @@ export function createCalendarSync(
 				queue.shift();
 			}
 			publish({ error: rejected, retryable: false });
-			if (rejected) await refresh(false);
+			if (rejected) {
+				tag = null;
+				await refresh(false, true);
+			}
 			else if (refreshNeeded) void refresh();
 		} catch (error) {
 			publish({
@@ -78,6 +148,8 @@ export function createCalendarSync(
 						? error.message
 						: 'Changes are waiting to be saved.'
 			});
+		} finally {
+			inFlight = undefined;
 		}
 	}
 
@@ -91,13 +163,25 @@ export function createCalendarSync(
 		}));
 	}
 
-	function saveData(data: CalendarData): boolean {
+	function mutate(transform: (data: CalendarData) => MutationResult | undefined): boolean {
 		if (importing) return false;
-		const edits = apiRequests(state.data, data);
-		if (edits.length) {
+		const result = transform(state.data);
+		if (!result) return false;
+		if (result.requests.length) {
 			generation++;
-			queue.push(...edits);
-			publish({ data });
+			for (const request of result.requests) {
+				const last = queue.at(-1);
+				if (
+					request.replaceQueued &&
+					last?.replaceQueued &&
+					last !== inFlight &&
+					last.url === request.url &&
+					last.method === request.method
+				)
+					queue[queue.length - 1] = request;
+				else queue.push(request);
+			}
+			publish({ data: result.data });
 			void flush();
 		}
 		return true;
@@ -142,18 +226,22 @@ export function createCalendarSync(
 		try {
 			const response = await postBackup('/api/data/import', body, preview);
 			if (response.status === 409) return (await response.json()).preview;
-			publish({ data: await response.json(), error: '', retryable: false });
+			await response.body?.cancel();
+			tag = null;
+			refreshNeeded = true;
+			publish({ error: '', retryable: false });
 		} finally {
 			importing = false;
-			if (refreshNeeded) void refresh();
+			if (refreshNeeded) await refresh(false);
 		}
 	}
 
 	function connect() {
 		const events = new EventSource('/api/events');
 		const refreshRemote = () => void refresh();
-		events.onopen = refreshRemote;
-		events.onmessage = refreshRemote;
+		events.onmessage = ({ data }) => {
+			if (desiredUrl !== loadedUrl || data !== revision) refreshRemote();
+		};
 		window.addEventListener('focus', refreshRemote);
 		const warn = (event: BeforeUnloadEvent) => {
 			if (queue.length) {
@@ -178,9 +266,10 @@ export function createCalendarSync(
 		get hasPendingEdits() {
 			return queue.length > 0;
 		},
-		saveData,
-		save<K extends keyof CalendarData>(key: K, value: CalendarData[K]) {
-			return saveData({ ...state.data, [key]: value });
+		mutate,
+		setScope,
+		get desiredScope() {
+			return desired;
 		},
 		flush,
 		refresh,

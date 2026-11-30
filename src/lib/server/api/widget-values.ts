@@ -1,22 +1,17 @@
+import * as v from 'valibot';
+import { widgetBody } from '../../api-values';
 import type { CalendarData } from '../../data-export';
 import {
-	WIDGETS,
-	widgetFor,
-	manualWidgetValue,
-	widgetValue,
-	isVisible,
-	validWidgetValue,
-	type WidgetKind,
-	type WidgetKindValues,
-	type WidgetIdOfKind,
-	type WidgetId,
-	type WidgetValues
-} from '../../widgets';
-import { widgetBody } from '../../api-values';
-import { validTime } from '../../duration';
-import { validSleep, validSleepMetrics, parseSleepTime, type Sleep } from '../../sleep';
-import { fail, invalid, object } from './shared';
-import { parseFoodItem } from './nutrition-items';
+	inferSleepField,
+	parseSleepTime,
+	sleepMetricsSchema,
+	sleepSchema,
+	type Sleep
+} from '../../sleep';
+import { isVisible, manualWidgetValue, widgetValue } from '../../widget-data';
+import { WIDGETS, automatedExtraFor, widgetFor, type WidgetId, type WidgetValues } from '../../widgets';
+import { fail, invalid, object, parseBody } from './shared';
+
 export function widgetId(value: string): WidgetId {
 	if (!WIDGETS.some((widget) => widget.id === value))
 		fail(404, 'widget_not_found', 'Unknown widget.', 'id');
@@ -28,7 +23,8 @@ export function dayWidget(data: CalendarData, date: string, id: WidgetId) {
 	const automated = data.automated[date]?.[id];
 	const value = widgetValue(data, date, id);
 	const automatedBody = automated === undefined ? null : widgetBody(id, automated);
-	const apps = id === 'phone' ? data.screenApps[date] : undefined;
+	const extra = automatedExtraFor(id);
+	const extraValue = extra ? data[extra.section][date] : undefined;
 	return {
 		date,
 		id,
@@ -36,7 +32,8 @@ export function dayWidget(data: CalendarData, date: string, id: WidgetId) {
 		visible: isVisible(data, date, id),
 		value: value === undefined ? null : widgetBody(id, value),
 		source: automated !== undefined ? 'automated' : manual !== undefined ? 'manual' : null,
-		automatedValue: apps && automatedBody ? { ...automatedBody, apps } : automatedBody,
+		automatedValue:
+			extra && extraValue && automatedBody ? { ...automatedBody, [extra.field]: extraValue } : automatedBody,
 		manualValue: manual === undefined ? null : widgetBody(id, manual)
 	};
 }
@@ -60,83 +57,46 @@ function parseSleep(value: unknown): Sleep {
 	if (!['startTime', 'wakeUpTime', 'durationMinutes'].some((field) => Object.hasOwn(body, field)))
 		invalid('Supply startTime, wakeUpTime, or durationMinutes.', 'body');
 	const clock = (key: string): number | null => {
-		const value = body[key];
-		if (value === undefined || value === null) return null;
-		if (typeof value !== 'string' || !/^\d{2}:[0-5]\d$/.test(value))
+		const raw = body[key];
+		if (raw === undefined || raw === null) return null;
+		if (typeof raw !== 'string' || !/^\d{2}:[0-5]\d$/.test(raw))
 			invalid('Use a time from 00:00 to 23:59, or null.', key);
-		const parsed = parseSleepTime(value);
+		const parsed = parseSleepTime(raw);
 		if (parsed === null) invalid('Use a time from 00:00 to 23:59, or null.', key);
 		return parsed;
 	};
-	const sleep: Sleep = {
+	let sleep: Sleep = {
 		start: clock('startTime'),
 		end: clock('wakeUpTime'),
 		duration: body.durationMinutes === undefined ? null : (body.durationMinutes as number | null)
 	};
-	if (sleep.duration !== null && (!validTime(sleep.duration) || sleep.duration === 1440))
+	if (sleep.duration !== null && !v.is(sleepSchema.entries.duration, sleep.duration))
 		invalid('Use whole minutes from 0 through 1439, or null.', 'durationMinutes');
-	if (sleep.start !== null && sleep.end !== null && !Object.hasOwn(body, 'durationMinutes'))
-		sleep.duration = (sleep.end - sleep.start + 1440) % 1440;
-	else if (sleep.duration !== null && sleep.start !== null && !Object.hasOwn(body, 'wakeUpTime'))
-		sleep.end = (sleep.start + sleep.duration) % 1440;
-	else if (sleep.duration !== null && sleep.end !== null && !Object.hasOwn(body, 'startTime'))
-		sleep.start = (sleep.end - sleep.duration + 1440) % 1440;
+	if (!Object.hasOwn(body, 'durationMinutes')) sleep = inferSleepField(sleep, 'duration');
+	else if (!Object.hasOwn(body, 'wakeUpTime')) sleep = inferSleepField(sleep, 'end');
+	else if (!Object.hasOwn(body, 'startTime')) sleep = inferSleepField(sleep, 'start');
 	if (Object.hasOwn(body, 'metrics')) {
-		if (!validSleepMetrics(body.metrics))
-			invalid('Use whole minutes from 0 through 1440 and a score from 0 through 100.', 'metrics');
-		sleep.metrics = body.metrics;
+		sleep.metrics = parseBody(
+			sleepMetricsSchema,
+			body.metrics,
+			'Use whole minutes from 0 through 1440 and a score from 0 through 100.',
+			'metrics'
+		);
 	}
-	if (!validSleep(sleep))
-		invalid('The supplied sleep times and duration are inconsistent.', 'body');
-	return sleep;
+	return parseBody(
+		sleepSchema,
+		sleep,
+		'The supplied sleep times and duration are inconsistent.',
+		'body'
+	);
 }
-
-function parseField<K extends WidgetId>(id: K, value: unknown, message: string): WidgetValues[K] {
-	const definition = widgetFor(id);
-	const field = definition.fields[0].name;
-	const body = object(value, [field], [field]);
-	const parsed = body[field];
-	if (!validWidgetValue(id, parsed)) invalid(message, field);
-	return parsed;
-}
-
-function parseNutrition(value: unknown): WidgetValues['nutrition'] {
-	const { items } = object(value, ['items'], ['items']);
-	if (!Array.isArray(items)) invalid('Expected an array of food items.', 'items');
-	const ids = new Set<string>();
-	return items.map((value, index) => {
-		const item = parseFoodItem(value, `items.${index}`);
-		if (ids.has(item.id)) invalid('Food item IDs must be unique.', `items.${index}.id`);
-		ids.add(item.id);
-		return item;
-	});
-}
-
-export type WidgetParsers = {
-	[K in WidgetKind]: (id: WidgetIdOfKind<K>, value: unknown) => WidgetKindValues[K];
-};
-const widgetParsers = {
-	sleep: (_id, value) => parseSleep(value),
-	nutrition: (_id, value) => parseNutrition(value),
-	note: (id, value) => parseField(id, value, 'Expected a string.'),
-	time: (id, value) => parseField(id, value, 'Use whole minutes from 0 through 1440, or null.'),
-	counter: (id, value) =>
-		parseField(
-			id,
-			value,
-			widgetFor(id).fields[0].type === 'integer'
-				? 'Use a non-negative whole number, or null.'
-				: 'Use a non-negative number, or null.'
-		)
-} satisfies WidgetParsers;
 
 export function parseWidget<K extends WidgetId>(id: K, value: unknown): WidgetValues[K];
 export function parseWidget(id: WidgetId, value: unknown): WidgetValues[WidgetId] {
-	// The same ID determines the parser and its result; keep the dynamic
-	// dispatch assertion here rather than weakening each parser's signature.
-	const parse = widgetParsers[widgetFor(id).kind] as (
-		id: WidgetId,
-		value: unknown
-	) => WidgetValues[WidgetId];
-	return parse(id, value);
+	const widget = widgetFor(id);
+	if (widget.kind === 'sleep') return parseSleep(value);
+	const field = widget.fields[0].name;
+	return parseBody(v.strictObject({ [field]: widget.schema }), value, widget.inputMessage, field)[
+		field
+	];
 }
