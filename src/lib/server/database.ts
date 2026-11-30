@@ -6,7 +6,14 @@ import * as v from 'valibot';
 import type { CalendarData } from '../data-export';
 import { addDays, type DateKey } from '../calendar';
 import type { CalendarScope } from '../calendar-view';
-import { calendarDataSchema, dailyRecordKinds, decode, globalRecordKinds, records } from '../calendar-records';
+import {
+	calendarDataSchema,
+	dailyRecordKinds,
+	decode,
+	globalRecordKinds,
+	isDailyRecordKind,
+	records
+} from '../calendar-records';
 import { HOUR_WIDGETS } from '../widgets';
 import type { Era, EraDay } from '../eras';
 import { currentEraDay } from './era-day';
@@ -66,36 +73,49 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const eraDayRows = (first?: DateKey, last?: DateKey) => [
 		...rowsFor('era-mark', first, last), ...rowsFor('era-value', first, last)
 	];
-	const hourIds = JSON.stringify(HOUR_WIDGETS.map(({ id }) => id));
-	function readCalendarScope({ days, timeline }: CalendarScope) {
+	const hourIds = new Set<string>(HOUR_WIDGETS.map(({ id }) => id));
+	const hourIdsJson = JSON.stringify([...hourIds]);
+	const timelineRecordKinds = ['era-mark', 'era-value', 'emoji', 'sleep', 'time-value'] as const;
+	function readCalendarBase(timeline: CalendarScope['timeline']) {
 		const rows = globalRows();
-		const details = new Set(days);
-		for (const date of details) rows.push(...dayRows(date));
 		if (timeline) {
 			const [first, last] = timeline;
-			const timelineRows = [
-				...eraDayRows(first, last),
-				...rowsFor('emoji', first, last),
-				...rowsFor('sleep', first, last),
-				...rowsFor('time-value', first, last),
-				...rowsFor('automated-value', first, last, hourIds)
-			];
-			for (const row of timelineRows) {
-				const [, date] = JSON.parse(row.key);
-				if (!details.has(date)) rows.push(row);
-			}
+			for (const kind of timelineRecordKinds) rows.push(...rowsFor(kind, first, last));
+			rows.push(...rowsFor('automated-value', first, last, hourIdsJson));
 		}
 		return decode(rows);
 	}
+	const readCalendarDays = (days: readonly DateKey[]) => decode(days.flatMap(dayRows));
 	const listeners = new Set<() => void>();
 	const totalChanges = db.query<{ count: number }, []>('SELECT total_changes() AS count');
 	const dataVersion = db.query<{ data_version: number }, []>('PRAGMA data_version');
 	const instance = randomUUID();
 	const revision = () => `"${instance}-${dataVersion.get()!.data_version}-${totalChanges.get()!.count}"`;
 	let changedEras = 0;
+	let changedGlobals = 0;
+	let changedTimeline = 0;
 	const eraRevision = () => `${dataVersion.get()!.data_version}-${changedEras}`;
-	const eraRecord = /^\["era(?:-mark|-value)?"/;
-	const history = db.query<{ date: DateKey; marked: number | null; encoded: string | null }, [string, string, string, string, string, string, number]>(
+	const baseRevision = (timeline: CalendarScope['timeline']) => {
+		const prefix = `${instance}-${dataVersion.get()!.data_version}-${changedGlobals}`;
+		return timeline ? `"${prefix}-${changedTimeline}-${timeline.join(',')}"` : `"${prefix}"`;
+	};
+	function recordChanged(key: string) {
+		const [kind, , id] = JSON.parse(key) as [string, string?, string?];
+		if (!isDailyRecordKind(kind)) changedGlobals++;
+		if (kind === 'era' || kind === 'era-mark' || kind === 'era-value') changedEras++;
+		if (
+			timelineRecordKinds.some((name) => name === kind) ||
+			(kind === 'automated-value' && id && hourIds.has(id))
+		)
+			changedTimeline++;
+	}
+	const dayText = db.query<{ key: string; value: string }, [string]>(
+		'SELECT key,value FROM records WHERE key IN (SELECT value FROM json_each(?))'
+	);
+	const history = db.query<
+		{ date: DateKey; marked: number | null; encoded: string | null },
+		[string, string, string, string, string, string, number]
+	>(
 		`SELECT date, max(marked) AS marked, max(encoded) AS encoded FROM (
 			SELECT json_extract(key, '$[1]') AS date, 1 AS marked, NULL AS encoded FROM records
 			WHERE key >= ? AND key < ? AND json_extract(key, '$[2]') = ?
@@ -105,8 +125,17 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		) GROUP BY date ORDER BY date DESC LIMIT ?`
 	);
 	function readEraHistory(id: string, before: DateKey | null, limit: number) {
-		const end = (kind: string) => before ? keyPrefix(kind, before) : keyPrefix(kind) + '\uffff';
-		return history.all(keyPrefix('era-mark'), end('era-mark'), id, keyPrefix('era-value'), end('era-value'), id, limit)
+		const end = (kind: string) => (before ? keyPrefix(kind, before) : keyPrefix(kind) + '\uffff');
+		return history
+			.all(
+				keyPrefix('era-mark'),
+				end('era-mark'),
+				id,
+				keyPrefix('era-value'),
+				end('era-value'),
+				id,
+				limit
+			)
 			.map(({ date, marked, encoded }) => {
 				const entry: EraDay = {};
 				if (marked) entry.marked = true;
@@ -133,18 +162,16 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		const next = mutate(current);
 		validate(next);
 		const after = records(next);
-		let eraChanged = false;
 		for (const key of before.keys()) {
 			if (after.has(key)) continue;
 			remove.run(key);
-			eraChanged ||= eraRecord.test(key);
+			recordChanged(key);
 		}
 		for (const [key, value] of after) {
 			if (before.get(key) === value) continue;
 			put.run(key, value);
-			eraChanged ||= eraRecord.test(key);
+			recordChanged(key);
 		}
-		if (eraChanged) changedEras++;
 		return next;
 	}
 	const update = db.transaction((mutate: Mutation) => apply(read(), mutate));
@@ -167,7 +194,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			}
 			put.run(key, JSON.stringify({ ...era, autoMarkedThrough: today }));
 		}
-		if (due.length) changedEras++;
+		if (due.length) {
+			changedEras++;
+			changedGlobals++;
+			changedTimeline++;
+		}
 	});
 
 	return {
@@ -175,15 +206,28 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		read,
 		readGlobals: db.transaction(readGlobals),
 		readDay: db.transaction(readDay),
-		readCalendarScope: db.transaction(readCalendarScope),
+		readCalendarBase,
+		readCalendarDays,
 		readEraDays: () => decode(eraDayRows()).eraDays,
 		readEraHistory,
-		readDayText: (date: DateKey) => decode([...rowsFor('note', date), ...rowsFor('emoji', date)]),
-		readNutrition: () => decode([
-			...rowsFor('food'),
-			...rowsFor('automated-value', undefined, undefined, '["nutrition"]')
-		]),
+		readDayText: (dates: DateKey[]) =>
+			decode(
+				dayText.all(
+					JSON.stringify(
+						dates.flatMap((date) => [
+							JSON.stringify(['note', date]),
+							JSON.stringify(['emoji', date])
+						])
+					)
+				)
+			),
+		readNutrition: () =>
+			decode([
+				...rowsFor('food'),
+				...rowsFor('automated-value', undefined, undefined, '["nutrition"]')
+			]),
 		revision,
+		baseRevision,
 		eraRevision,
 		subscribe(listener: () => void) {
 			listeners.add(listener);

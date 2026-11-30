@@ -7,7 +7,7 @@ import { hourWidgetMinutes } from './widget-data';
 export const WEEKLY_HOURS_WIDGETS_KEY = 'era.weekly-hours-widgets';
 
 export function regularHourColor(palette: PaletteId) {
-	return `color-mix(in srgb, ${paletteFor(palette).medium} 62%, var(--paper))`;
+	return `color-mix(in srgb, ${paletteFor(palette).medium} 90%, var(--ink))`;
 }
 
 export function weeklyHours(

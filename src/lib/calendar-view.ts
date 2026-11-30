@@ -19,7 +19,50 @@ export type CalendarView = {
 	eraSummaries: Record<string, EraSummary>;
 };
 
-export type CalendarSnapshot = CalendarView & { scope: CalendarScope; revision: string | null };
+export type CalendarUpdate = { base?: CalendarView; days: CalendarData };
+export type CalendarSnapshot = Required<CalendarUpdate> & {
+	scope: CalendarScope;
+	revision: string;
+	baseRevision: string;
+};
+
+export function calendarScopeTag(revision: string, { days, timeline }: CalendarScope) {
+	return `${revision.slice(0, -1)}:${days.join(',')}:${timeline?.join(',') ?? ''}"`;
+}
+
+function joinDays<T>(
+	base: Record<DateKey, T>,
+	days: Record<DateKey, T>,
+	merge?: (a: T, b: T) => T
+) {
+	let result = base;
+	for (const [date, value] of Object.entries(days)) {
+		const existing = base[date];
+		const next = existing === undefined ? value : merge ? merge(existing, value) : existing;
+		if (next === existing) continue;
+		if (result === base) result = { ...base };
+		result[date] = next;
+	}
+	return result;
+}
+
+export function joinCalendarData(base: CalendarData, days: CalendarData): CalendarData {
+	return {
+		...days,
+		timelineColor: base.timelineColor,
+		eras: base.eras,
+		reminders: base.reminders,
+		layout: base.layout,
+		measures: { definitions: base.measures.definitions, days: days.measures.days },
+		eraDays: joinDays(base.eraDays, days.eraDays),
+		emojis: joinDays(base.emojis, days.emojis),
+		sleep: joinDays(base.sleep, days.sleep),
+		time: joinDays(base.time, days.time),
+		automated: joinDays(base.automated, days.automated, (hours, all) =>
+			Object.keys(hours).length === Object.keys(all).length ? hours : all
+		)
+	};
+}
 
 export type EraHistoryRow = { date: DateKey; entry: EraDay; emoji?: string; preview?: string };
 export type EraHistoryPage = { rows: EraHistoryRow[]; before?: DateKey };

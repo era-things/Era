@@ -1,4 +1,4 @@
-import type { CalendarScope, CalendarView, EraSummary } from '../calendar-view';
+import type { CalendarScope, CalendarSnapshot, CalendarView, EraSummary } from '../calendar-view';
 import { eraNumberRange, eraStats, type Era, type EraDay, type EraDays } from '../eras';
 import type { DateKey } from '../calendar';
 import type { openCalendar } from './database';
@@ -10,7 +10,7 @@ function summarizeEras(eras: Era[], eraDays: EraDays) {
 	for (const [date, entries] of Object.entries(eraDays)) {
 		for (const [id, entry] of Object.entries(entries)) {
 			let group = byId.get(id);
-			if (!group) byId.set(id, group = { latest: date, entries: [] });
+			if (!group) byId.set(id, (group = { latest: date, entries: [] }));
 			if (date > group.latest) group.latest = date;
 			group.entries.push(entry);
 		}
@@ -41,7 +41,17 @@ export function readEraSummaries(store: Store, eras: Era[]) {
 	return value;
 }
 
-export function readCalendarView(store: Store, scope: CalendarScope): CalendarView {
-	const data = store.readCalendarScope(scope);
-	return { data, eraSummaries: scope.timeline ? readEraSummaries(store, data.eras) : {} };
+export function readCalendarBase(store: Store, timeline: CalendarScope['timeline']): CalendarView {
+	const data = store.readCalendarBase(timeline);
+	return { data, eraSummaries: timeline ? readEraSummaries(store, data.eras) : {} };
+}
+
+export function readCalendarSnapshot(store: Store, scope: CalendarScope): CalendarSnapshot {
+	return store.db.transaction(() => ({
+		base: readCalendarBase(store, scope.timeline),
+		days: store.readCalendarDays(scope.days),
+		scope,
+		revision: store.revision(),
+		baseRevision: store.baseRevision(scope.timeline)
+	}))();
 }

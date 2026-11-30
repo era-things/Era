@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { addDays, weekdayOffset, yearOf, type DateKey } from '../calendar';
+	import { yearOf, type DateKey } from '../calendar';
 	import type { EraSummary } from '../calendar-view';
-	import type { DayEmojis } from '../day-emojis';
 	import type { Era, EraDays } from '../eras';
 	import { timelineEraColors } from '../timeline-eras';
 	import {
@@ -15,9 +14,8 @@
 		type TimelineWindow
 	} from '../timeline-grid';
 	import { timelineOffset } from '../timeline-position';
-	import { weeklyHours } from '../weekly-hours';
 	import type { ViewMode } from '../view-state';
-	import type { HourWidget, HourWidgetData } from '../widgets';
+	import type { HourWidgetData } from '../widgets';
 	import DaySquare from './DaySquare.svelte';
 	import WeeklyHours from './WeeklyHours.svelte';
 
@@ -32,12 +30,11 @@
 		hoveredDay,
 		mode,
 		cellSize,
-		emojis,
+		displayedEmoji,
 		eras,
 		eraDays,
 		eraSummaries,
 		widgetData,
-		hourWidgets,
 		markRange,
 		onSelect,
 		onhoverday,
@@ -51,12 +48,11 @@
 		hoveredDay?: DateKey;
 		mode: ViewMode;
 		cellSize: number;
-		emojis: DayEmojis;
+		displayedEmoji: (day: DateKey) => string;
 		eras?: Era[];
 		eraDays: EraDays;
 		eraSummaries: Record<string, EraSummary>;
 		widgetData: HourWidgetData;
-		hourWidgets: HourWidget[];
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
 		onhoverday: (key?: DateKey) => void;
@@ -81,8 +77,8 @@
 	const selectedIndex = $derived(pinnedIndex(selected));
 	const todayIndex = $derived(pinnedIndex(today));
 	const focusedIndex = $derived(pinnedIndex(focusedDay));
-	const days = $derived.by(() => {
-		const list: { day: DateKey; x: number; y: number }[] = [];
+	const dayIndices = $derived.by(() => {
+		const indices: number[] = [];
 		const clampedStart = Math.min(start, layout.count);
 		const clampedEnd = Math.min(end, layout.count);
 		const pinned: number[] = [];
@@ -90,53 +86,22 @@
 			if (index !== undefined && !pinned.includes(index)) pinned.push(index);
 		}
 		pinned.sort((a, b) => a - b);
-		const push = (index: number) => {
-			const { column, row } = layout.cellAt(index);
-			list.push({
-				day: layout.dayAt(index),
-				x: column * layout.pitch,
-				y: row * layout.pitch
-			});
-		};
 		let p = 0;
-		while (p < pinned.length && pinned[p] < clampedStart) push(pinned[p++]);
-		for (let i = clampedStart; i < clampedEnd; i++) push(i);
-		while (p < pinned.length) push(pinned[p++]);
-		return list;
+		while (p < pinned.length && pinned[p] < clampedStart) indices.push(pinned[p++]);
+		for (let i = clampedStart; i < clampedEnd; i++) indices.push(i);
+		while (p < pinned.length) indices.push(pinned[p++]);
+		return indices;
 	});
 	const years = $derived(timelineYears(range));
-	let chartWeek = $state<DateKey>();
 	const months = $derived(timelineMonths(range, layout.padding));
 	const eraColors = $derived(eras?.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
-	const widgetSleep = $derived(widgetData.sleep);
-	const widgetTime = $derived(widgetData.time);
-	const automatedWidgets = $derived(widgetData.automated);
-	const hours = $derived(
-		horizontal && (hourWidgets.length || eras?.some((era) => era.linkedValue === 'hours'))
-			? weeklyHours(
-					eras ?? [],
-					eraDays,
-					hourWidgets.length
-						? { sleep: widgetSleep, time: widgetTime, automated: automatedWidgets }
-						: undefined,
-					hourWidgets,
-					range.first,
-					range.last
-				)
-			: undefined
-	);
-	const hoveredWeek = $derived(
-		chartWeek ?? (hoveredDay && addDays(hoveredDay, -weekdayOffset(hoveredDay)))
-	);
-	const hoveredWeekIndex = $derived(hoveredWeek ? (hours?.weeks.indexOf(hoveredWeek) ?? -1) : -1);
 
 	function dayButton(target: EventTarget | null) {
 		return target instanceof Element ? target.closest<HTMLButtonElement>('.day') : null;
 	}
 
 	function gapDay(event: MouseEvent) {
-		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		return layout.nearest(event.clientX - rect.left, event.clientY - rect.top);
+		return layout.nearest(event.offsetX, event.offsetY);
 	}
 
 	function selectGap(event: MouseEvent) {
@@ -216,22 +181,24 @@
 		bind:this={grid}
 		role="group"
 		aria-label={horizontal ? 'Days aligned by weekday' : 'Days in date order'}
-		style:width={horizontal ? (layout.cols * layout.pitch - TIMELINE_GAP) + 'px' : undefined}
-		style:height={(layout.rows * layout.pitch - TIMELINE_GAP) + 'px'}
+		style:width={horizontal ? layout.cols * layout.pitch - TIMELINE_GAP + 'px' : undefined}
+		style:height={layout.rows * layout.pitch - TIMELINE_GAP + 'px'}
 		onclick={selectGap}
 		onpointermove={hoverGrid}
 		onpointerleave={() => {
 			if (horizontal) onhoverday();
 		}}
 	>
-		{#each days as { day, x, y } (day)}
+		{#each dayIndices as index (layout.dayAt(index))}
+			{@const day = layout.dayAt(index)}
+			{@const position = layout.cellAt(index)}
 			<DaySquare
 				{day}
-				{x}
-				{y}
+				x={position.column * layout.pitch}
+				y={position.row * layout.pitch}
 				{today}
 				{selected}
-				emoji={emojis[day] ?? ''}
+				emoji={displayedEmoji(day)}
 				eraColors={horizontal ? eraColors?.[day] : undefined}
 				inRange={horizontal && markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
@@ -241,12 +208,19 @@
 			/>
 		{/each}
 	</div>
-	{#if hours}
+	{#if horizontal}
 		<WeeklyHours
-			data={hours}
+			{eras}
+			{eraDays}
+			{widgetData}
+			firstDay={range.first}
+			lastDay={range.last}
 			{today}
-			{hoveredWeekIndex}
-			onweekhover={(week) => (chartWeek = week)}
+			{hoveredDay}
+			firstColumn={layout.cellAt(start).column}
+			lastColumn={end > start ? layout.cellAt(end - 1).column + 1 : 0}
+			cell={layout.cell}
+			pitch={layout.pitch}
 		/>
 	{/if}
 </div>

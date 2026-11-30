@@ -6,7 +6,7 @@
 	import { paletteFor, type MeasureValue } from '../measures';
 	import { nutritionTotals, type FoodItem } from '../nutrition';
 	import { highlightRemote, pop, reflow } from '../widget-motion';
-	import { WIDGETS, type WidgetId } from '../widgets';
+	import { WIDGETS, type WidgetData, type WidgetId } from '../widgets';
 	import { canAttachWidget, dayWidget, isVisible } from '../widget-data';
 	import BuiltInWidget from './BuiltInWidget.svelte';
 	import DayMeasures, { type DayMeasure } from './DayMeasures.svelte';
@@ -25,7 +25,47 @@
 	const app = getAppState();
 	const data = $derived(app.data);
 	const eras = $derived(data.eras);
-	const eraEntries = $derived(data.eraDays[day] ?? {});
+	const eraEntries = $derived(data.eraDays[day]);
+	const layout = $derived(data.layout);
+	const nutrition = $derived(data.nutrition[day]);
+	const notes = $derived(data.notes[day]);
+	const counters = $derived(data.counters[day]);
+	const measures = $derived(data.measures);
+	const sleep = $derived(data.sleep[day]);
+	const time = $derived(data.time[day]);
+	const automated = $derived(data.automated[day]);
+	const screenApps = $derived(data.screenApps[day]);
+	const dayRecord = <T,>(value: T | undefined): Record<DateKey, T> =>
+		value === undefined ? {} : { [day]: value };
+	const widgets: WidgetData = {
+		get layout() {
+			return layout;
+		},
+		get measures() {
+			return measures;
+		},
+		get nutrition() {
+			return dayRecord(nutrition);
+		},
+		get notes() {
+			return dayRecord(notes);
+		},
+		get counters() {
+			return dayRecord(counters);
+		},
+		get sleep() {
+			return dayRecord(sleep);
+		},
+		get time() {
+			return dayRecord(time);
+		},
+		get automated() {
+			return dayRecord(automated);
+		},
+		get screenApps() {
+			return dayRecord(screenApps);
+		}
+	};
 	const onEraValue = <K extends EraValueKind>(id: string, kind: K, value: EraValues[K] | null) =>
 		app.setEraValue(day, id, kind, value);
 
@@ -35,7 +75,7 @@
 	const eraDay = $derived(
 		buildEraDayEntries({
 			eras,
-			eraEntries,
+			eraEntries: eraEntries ?? {},
 			draftTimers,
 			draftNumbers,
 			onEraValue,
@@ -56,14 +96,14 @@
 		if (draft) node.querySelector('input')?.focus();
 	}
 
-	const visible = $derived(WIDGETS.filter(({ id }) => isVisible(data, day, id)));
+	const visible = $derived(WIDGETS.filter(({ id }) => isVisible(widgets, day, id)));
 	const timeWidgets = $derived(visible.filter(({ placement }) => placement === 'time'));
 	const mainWidgets = $derived(visible.filter(({ placement }) => placement === 'main'));
 	const footerWidgets = $derived(visible.filter(({ placement }) => placement === 'footer'));
 	const gitHubActivity = $derived(data.githubActivity[day]);
 
 	function highlightValue(id: WidgetId) {
-		const widget = dayWidget(data, day, id);
+		const widget = dayWidget(widgets, day, id);
 		switch (widget.kind) {
 			case 'sleep':
 				return JSON.stringify(widget.value);
@@ -83,14 +123,15 @@
 		return response.json();
 	}
 
-	const measureValues = $derived(data.measures.days[day] ?? {});
+	const measureValues = $derived(measures.days[day]);
+	const definitions = $derived(measures.definitions);
 	const attached = $derived<DayMeasure[]>(
-		data.measures.definitions
-			.filter(({ id }) => Object.hasOwn(measureValues, id))
+		definitions
+			.filter(({ id }) => measureValues && Object.hasOwn(measureValues, id))
 			.map((measure) => ({
 				...measure,
 				id: 'measure-' + measure.id,
-				value: measureValues[measure.id],
+				value: measureValues![measure.id],
 				onchange: (value) => changeMeasure(measure.id, value),
 				onremove: () => changeMeasure(measure.id)
 			}))
@@ -101,7 +142,7 @@
 	}
 
 	const choices = $derived([
-		...WIDGETS.filter(({ id }) => canAttachWidget(data, day, id)).map(({ id, name }) => ({
+		...WIDGETS.filter(({ id }) => canAttachWidget(widgets, day, id)).map(({ id, name }) => ({
 			id: 'widget-' + id,
 			name,
 			color: '',
@@ -109,8 +150,8 @@
 		})),
 		...eraDay.timerChoices,
 		...eraDay.measureChoices,
-		...data.measures.definitions
-			.filter(({ id }) => !Object.hasOwn(measureValues, id))
+		...definitions
+			.filter(({ id }) => !measureValues || !Object.hasOwn(measureValues, id))
 			.map((measure) => ({
 				...measure,
 				id: 'measure-' + measure.id,
@@ -122,10 +163,10 @@
 
 {#snippet widget(id: WidgetId)}
 	<BuiltInWidget
-		widget={dayWidget(data, day, id)}
+		widget={dayWidget(widgets, day, id)}
 		{getNutritionHistory}
 		onnutritionchange={(change) => app.editNutrition(day, [change])}
-		readonly={data.automated[day]?.[id] !== undefined}
+		readonly={automated?.[id] !== undefined}
 		onchange={(value) => app.setWidgetValue(day, id, value)}
 	/>
 {/snippet}
@@ -158,12 +199,12 @@
 					use:focusDraft={draftTimers.includes(era.id)}
 					use:highlightRemote={{
 						revision: remoteRevision,
-						value: eraEntries[era.id]?.values?.hours
+						value: eraEntries?.[era.id]?.values?.hours
 					}}
 				>
 					<TimeWidget
 						era={{ ...era, remove: () => changeEraTime(era.id, null) }}
-						value={eraEntries[era.id]?.values?.hours ?? null}
+						value={eraEntries?.[era.id]?.values?.hours ?? null}
 						onchange={(minutes) => changeEraTime(era.id, minutes)}
 					/>
 				</div>

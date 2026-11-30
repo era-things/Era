@@ -3,14 +3,12 @@
 	import type { MarkdownEditor, MarkdownEditorOptions } from '../markdown-editor';
 	let {
 		value,
-		readonly,
 		onchange = () => {},
 		options,
 		compact = false,
 		regionLabel = 'Day notes'
 	}: {
 		value: string;
-		readonly: boolean;
 		onchange?: (value: string) => void;
 		options?: MarkdownEditorOptions;
 		compact?: boolean;
@@ -24,7 +22,7 @@
 		void import('../markdown-editor')
 			.then(({ createMarkdownEditor }) => {
 				if (disposed) return;
-				editor = createMarkdownEditor(host, value, onchange, readonly, options);
+				editor = createMarkdownEditor(host, value, onchange, options);
 			})
 			.catch(() => {
 				if (!disposed) error = 'Could not load Markdown.';
@@ -39,7 +37,7 @@
 	});
 </script>
 
-<section class="note" class:compact class:preview={compact && readonly} aria-label={regionLabel}>
+<section class="note" class:compact aria-label={regionLabel}>
 	<div bind:this={host}></div>
 	{#if error}<p role="alert">{error}</p>{/if}
 </section>
@@ -107,16 +105,5 @@
 	.compact :global(.cm-editor),
 	.compact :global(.cm-scroller) {
 		min-height: 56px;
-	}
-	.preview :global(.cm-editor),
-	.preview :global(.cm-scroller) {
-		min-height: 0;
-		background: transparent;
-	}
-	.preview :global(.cm-scroller) {
-		resize: none;
-	}
-	.preview :global(.cm-content) {
-		padding: 0;
 	}
 </style>

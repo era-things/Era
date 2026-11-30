@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { eraToday } from '../../src/lib/calendar';
+import { addDays, eraToday } from '../../src/lib/calendar';
 import { createReminder } from '../../src/lib/reminders';
 
 test('saved edits refresh another tab and failed writes can be retried', async ({
@@ -51,6 +51,50 @@ test('pushed updates preserve a draft for a different reminder', async ({ page, 
 	expect((await request.put('/api/reminders/' + added.id, { data: added })).ok()).toBe(true);
 	await expect(reminders.getByText(added.text, { exact: true })).toBeVisible();
 	await expect(draft).toHaveValue('Draft in progress');
+});
+
+test('crossing the day window reuses the timeline and remote emoji edits update it', async ({
+	page,
+	context,
+	request
+}) => {
+	const today = eraToday();
+	const target = addDays(today, 3);
+	await request.put(`/api/days/${target}/widgets/note`, { data: { text: 'Next window' } });
+	const other = await context.newPage();
+	await other.goto('/today');
+	await page.goto('/?day=' + today);
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	const nextDay = page.getByRole('button', { name: 'Next day', exact: true });
+	await nextDay.click();
+	await nextDay.click();
+	const details = page.waitForResponse((response) => {
+		const url = new URL(response.url());
+		return (
+			url.pathname === '/api/calendar' &&
+			url.searchParams.get('days')?.split(',').includes(target) === true
+		);
+	});
+	await nextDay.click();
+	const update = await (await details).json();
+	expect(update).toMatchObject({ days: { notes: { [target]: 'Next window' } } });
+	expect(update).not.toHaveProperty('base');
+	await expect(page.getByRole('textbox', { name: 'Notes' })).toHaveText('Next window');
+
+	const emoji = await other.request.put(`/api/days/${target}/emoji`, { data: { emoji: '⭐' } });
+	expect(emoji.ok()).toBe(true);
+	const cell = page.locator('#day-' + target);
+	await expect(cell).toContainText('⭐');
+	const reminder = {
+		...createReminder('One day', target),
+		overrideEmoji: true,
+		leadDays: 'always'
+	};
+	expect((await other.request.put('/api/reminders/' + reminder.id, { data: reminder })).ok()).toBe(
+		true
+	);
+	await expect(cell).toContainText('❗');
+	await other.close();
 });
 
 test('live widgets highlight changes and animate their rows and drawers', async ({

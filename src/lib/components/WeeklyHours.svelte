@@ -1,241 +1,204 @@
-<script module lang="ts">
-	let chartLibrary: Promise<typeof import('../weekly-hours-chart')> | undefined;
-
-	export function loadWeeklyHoursChart() {
-		return (chartLibrary ??= import('../weekly-hours-chart').catch((error) => {
-			chartLibrary = undefined;
-			throw error;
-		}));
-	}
-</script>
-
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
-	import type { ComposeOption, EChartsType } from 'echarts/core';
-	import type { BarSeriesOption } from 'echarts/charts';
-	import type { GridComponentOption, TooltipComponentOption } from 'echarts/components';
 	import { addDays, asDate, monthDayFormat, weekdayOffset, type DateKey } from '../calendar';
 	import { formatDuration } from '../duration';
-	import type { weeklyHours } from '../weekly-hours';
-
-	type ChartOption = ComposeOption<BarSeriesOption | GridComponentOption | TooltipComponentOption>;
+	import type { Era, EraDays } from '../eras';
+	import { readStorage, writeStorage } from '../storage';
+	import { regularHourColor, weeklyHours, WEEKLY_HOURS_WIDGETS_KEY } from '../weekly-hours';
+	import { HOUR_WIDGETS, type HourWidgetData } from '../widgets';
+	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
-		data,
+		eras = [],
+		eraDays,
+		widgetData,
+		firstDay,
+		lastDay,
 		today,
-		hoveredWeekIndex,
-		onweekhover
+		hoveredDay,
+		firstColumn,
+		lastColumn,
+		cell,
+		pitch
 	}: {
-		data: ReturnType<typeof weeklyHours>;
+		eras?: Era[];
+		eraDays: EraDays;
+		widgetData: HourWidgetData;
+		firstDay: DateKey;
+		lastDay: DateKey;
 		today: DateKey;
-		hoveredWeekIndex: number;
-		onweekhover: (week?: DateKey) => void;
+		hoveredDay?: DateKey;
+		firstColumn: number;
+		lastColumn: number;
+		cell: number;
+		pitch: number;
 	} = $props();
-	let plot: HTMLDivElement;
-	let width = $state(0);
-	let chart = $state.raw<EChartsType>();
-	let painted = $state(false);
-	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
-	const hoverDuration = $derived(motion.current ? 120 : 0);
-	const inset = 9;
-	const interval = $derived(Math.max(1, Math.ceil(Math.max(...data.totals) / 180)));
-	const ticks = $derived([3 * interval, 2 * interval, interval, 0]);
-	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
 
-	onMount(() => {
-		let mounted = true;
-		const viewport = plot.closest('.timeline-scroll');
-		const hideTooltip = () => {
-			chart?.dispatchAction({ type: 'hideTip' });
-			onweekhover();
-		};
-		viewport?.addEventListener('scroll', hideTooltip, { passive: true });
-		void loadWeeklyHoursChart()
-			.then(({ createWeeklyHoursChart }) => {
-				if (!mounted) return;
-				width = plot.clientWidth;
-				chart = createWeeklyHoursChart(plot);
-			})
-			.catch((error) => console.error('Could not initialize the weekly hours chart.', error));
-		return () => {
-			mounted = false;
-			viewport?.removeEventListener('scroll', hideTooltip);
-			onweekhover();
-			chart?.dispose();
-		};
-	});
-
-	function hoverChartColumn(event: PointerEvent) {
-		if (event.pointerType !== 'mouse' || !chart) return;
-		const x = event.clientX - plot.getBoundingClientRect().left;
-		const index = chart.convertFromPixel({ xAxisIndex: 0 }, x);
-		onweekhover(data.weeks[index]);
-	}
-
-	function weekTooltip(index: number) {
-		const { weeks, series, totals } = data;
-		const monday = weeks[index];
-		if (!monday || !totals[index]) return '';
-		const tooltip = document.createElement('div');
-		tooltip.style.cssText = 'max-width:min(260px,70vw);white-space:normal;overflow-wrap:anywhere';
-		const heading = document.createElement('strong');
-		heading.textContent = monthDayFormat.formatRange(asDate(monday), asDate(addDays(monday, 6)));
-		tooltip.append(heading);
-		if (monday === currentMonday) {
-			const status = document.createElement('div');
-			status.style.color = 'var(--muted)';
-			status.textContent = 'Week in progress';
-			tooltip.append(status);
-		}
-		for (const { name, color, minutes } of series) {
-			if (!minutes[index]) continue;
-			const item = document.createElement('div');
-			const swatch = document.createElement('span');
-			swatch.style.cssText =
-				'display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px';
-			swatch.style.background = color;
-			item.append(swatch, `${name} · ${formatDuration(minutes[index])}`);
-			tooltip.append(item);
-		}
-		const total = document.createElement('div');
-		total.textContent = `Total · ${formatDuration(totals[index])}`;
-		tooltip.append(total);
-		return tooltip;
-	}
-
-	$effect(() => {
-		if (!chart || !width) return;
-		const style = getComputedStyle(plot);
-		const cellWidth = parseFloat(style.getPropertyValue('--cell'));
-		const ink = style.getPropertyValue('--ink').trim();
-		// The calendar has gaps between columns, while the chart needs full-width week bands.
-		const halfGap = parseFloat(style.getPropertyValue('--gap')) / 2;
-		const currentWeek = data.weeks.indexOf(currentMonday);
-		const currentWeekStripes = {
-			color: 'rgba(255, 255, 255, 0.32)',
-			dashArrayX: [1, 0],
-			dashArrayY: [3, 4],
-			rotation: -Math.PI / 4
-		};
-		const regularHoursDots = {
-			symbol: 'circle',
-			color: `color-mix(in srgb, ${ink} 34%, transparent)`,
-			dashArrayX: [2, 4],
-			dashArrayY: [2, 4]
-		};
-		let currentRegularMinutes = 0;
-		const series: BarSeriesOption[] = data.series.map((source) => {
-			const { id, name, color, minutes } = source;
-			const regular = 'widget' in source;
-			if (regular) currentRegularMinutes += minutes[currentWeek] ?? 0;
-			return {
+	const hourWidgetGroups = [
+		{
+			options: HOUR_WIDGETS.map(({ id, name, chartPalette }) => ({
 				id,
 				name,
-				type: 'bar',
-				stack: 'hours',
-				barWidth: cellWidth,
-				emphasis: { disabled: true },
-				itemStyle: { color, decal: regular ? regularHoursDots : undefined },
-				data: minutes.map((value, index) => {
-					if (!value) return null;
-					const hours = value / 60;
-					return !regular && index === currentWeek
-						? { value: hours, itemStyle: { decal: currentWeekStripes } }
-						: hours;
-				})
-			};
-		});
-		if (currentRegularMinutes) {
-			// ECharts supports one decal per segment, so layer this week's stripes over the dots.
-			series.push({
-				id: 'current-week-regular-stripes',
-				type: 'bar',
-				barWidth: cellWidth,
-				barGap: '-100%',
-				z: 3,
-				silent: true,
-				emphasis: { disabled: true },
-				tooltip: { show: false },
-				itemStyle: { color: 'transparent', decal: currentWeekStripes },
-				data: data.weeks.map((_, index) =>
-					index === currentWeek ? currentRegularMinutes / 60 : null
-				)
-			});
+				color: regularHourColor(chartPalette)
+			}))
 		}
-		chart.resize({ width, silent: true });
-		chart.setOption<ChartOption>(
-			{
-				animation: false,
-				grid: {
-					left: -halfGap,
-					right: -halfGap,
-					top: inset,
-					bottom: inset,
-					outerBoundsMode: 'none'
-				},
-				xAxis: {
-					type: 'category',
-					data: data.weeks,
-					boundaryGap: true,
-					axisLabel: { show: false },
-					axisTick: { show: false },
-					axisLine: { show: false },
-					axisPointer: { type: 'none', triggerEmphasis: false }
-				},
-				yAxis: {
-					type: 'value',
-					min: 0,
-					max: ticks[0],
-					interval,
-					axisLabel: { show: false },
-					splitLine: { lineStyle: { color: style.getPropertyValue('--line').trim() } }
-				},
-				tooltip: {
-					trigger: 'axis',
-					hideDelay: 0,
-					// ECharts uses half this duration for its tooltip opacity transition.
-					transitionDuration: (2 * hoverDuration) / 1000,
-					className: 'weekly-hours-tooltip',
-					extraCssText: 'opacity:1;',
-					appendTo: document.body,
-					backgroundColor: style.getPropertyValue('--paper').trim(),
-					borderColor: style.getPropertyValue('--line').trim(),
-					textStyle: { color: ink, fontSize: 12 },
-					position: ([x, y], _params, _element, _rect, { contentSize: [w, h] }) => {
-						const { left, top } = plot.getBoundingClientRect();
-						return [
-							x + left + w + 12 > window.innerWidth ? x - w - 12 : x + 12,
-							Math.max(4 - top, y - h - 8)
-						];
-					},
-					formatter: (params) =>
-						Array.isArray(params) && params.length ? weekTooltip(params[0].dataIndex) : ''
-				},
-				series
-			},
-			{ notMerge: true }
-		);
-		painted = true;
+	];
+	let visibleHourWidgetIds = $state(new Set<string>());
+	const hourWidgets = $derived(HOUR_WIDGETS.filter(({ id }) => visibleHourWidgetIds.has(id)));
+	const sleep = $derived(widgetData.sleep);
+	const time = $derived(widgetData.time);
+	const automated = $derived(widgetData.automated);
+	const data = $derived(
+		hourWidgets.length || eras.some((era) => era.linkedValue === 'hours')
+			? weeklyHours(
+					eras,
+					eraDays,
+					hourWidgets.length ? { sleep, time, automated } : undefined,
+					hourWidgets,
+					firstDay,
+					lastDay
+				)
+			: undefined
+	);
+
+	function setVisibleHourWidgets(ids: Iterable<string>) {
+		visibleHourWidgetIds = new Set(ids);
+		writeStorage(WEEKLY_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
+		clearHover();
+	}
+
+	function toggleHourWidget(id: string) {
+		const next = new Set(visibleHourWidgetIds);
+		if (!next.delete(id)) next.add(id);
+		setVisibleHourWidgets(next);
+	}
+
+	const id = $props.id();
+	const dots = `url(#${id}-dots)`;
+	const stripes = `url(#${id}-stripes)`;
+	const dotSpacing = 6;
+	const dotRadius = 1;
+	const dotCenters = $derived.by(() => {
+		const count = Math.max(1, Math.floor(cell / dotSpacing));
+		const first = (cell - (count - 1) * dotSpacing) / 2;
+		return Array.from({ length: count }, (_, index) => first + index * dotSpacing);
 	});
+	const height = 200;
+	const inset = 9;
+	const bottom = height - inset;
+	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
+	const hoverDuration = $derived(motion.current ? 120 : 0);
+	const interval = $derived(data ? Math.max(1, Math.ceil(Math.max(...data.totals) / 180)) : 1);
+	const ticks = $derived([3 * interval, 2 * interval, interval, 0]);
+	const pixelsPerMinute = $derived((height - 2 * inset) / (60 * ticks[0]));
+	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
+	const weeksPerChunk = 16;
+	const start = $derived(Math.floor(firstColumn / weeksPerChunk) * weeksPerChunk);
+	const end = $derived(
+		Math.min(Math.ceil(lastColumn / weeksPerChunk) * weeksPerChunk, data?.weeks.length ?? 0)
+	);
+	const columns = $derived.by(() => {
+		if (!data) return [];
+		const weeks = [];
+		for (let index = start; index < end; index++) {
+			if (!data.totals[index]) continue;
+			let y = bottom;
+			let regularTop = bottom;
+			const bars = [];
+			for (const source of data.series) {
+				const minutes = source.minutes[index];
+				if (!minutes) continue;
+				const barHeight = minutes * pixelsPerMinute;
+				y -= barHeight;
+				const regular = 'widget' in source;
+				if (regular) regularTop = y;
+				bars.push({
+					id: source.id,
+					name: source.name,
+					color: source.color,
+					minutes,
+					regular,
+					y,
+					height: barHeight
+				});
+			}
+			weeks.push({ index, bars, regularTop, current: data.weeks[index] === currentMonday });
+		}
+		return weeks;
+	});
+
+	let chart: HTMLDivElement;
+	let pointer = $state<{ index: number; x: number; y: number; barY?: number }>();
+	let tooltipWidth = $state(0);
+	let tooltipHeight = $state(0);
+	const pointerIndex = $derived(pointer?.index);
+	const hoveredWeekIndex = $derived(
+		data
+			? (pointerIndex ??
+					(hoveredDay ? data.weeks.indexOf(addDays(hoveredDay, -weekdayOffset(hoveredDay))) : -1))
+			: -1
+	);
+	const hoveredColumn = $derived(columns.find(({ index }) => index === pointerIndex));
+	const hoveredSegment = $derived.by(() => {
+		const y = pointer?.barY;
+		return y === undefined
+			? undefined
+			: hoveredColumn?.bars.find((bar) => y >= bar.y && y < bar.y + bar.height);
+	});
+	const tooltipBars = $derived(hoveredColumn?.bars.toReversed() ?? []);
+
+	function clearHover() {
+		pointer = undefined;
+	}
+
+	onMount(() => {
+		const storedHours = readStorage(WEEKLY_HOURS_WIDGETS_KEY)?.split(',') ?? [];
+		visibleHourWidgetIds = new Set(
+			HOUR_WIDGETS.filter(({ id }) => storedHours.includes(id)).map(({ id }) => id)
+		);
+		const viewport = chart.closest('.timeline-scroll');
+		viewport?.addEventListener('scroll', clearHover, { passive: true });
+		return () => viewport?.removeEventListener('scroll', clearHover);
+	});
+
+	function hoverColumn(event: PointerEvent & { currentTarget: HTMLDivElement }) {
+		if (event.pointerType !== 'mouse') return;
+		const { left, top } = event.currentTarget.getBoundingClientRect();
+		const x = event.clientX - left;
+		const index = Math.floor((x + (pitch - cell) / 2) / pitch);
+		const barX = x - index * pitch;
+		pointer = {
+			index,
+			x: event.clientX,
+			y: event.clientY,
+			barY: barX >= 0 && barX < cell ? event.clientY - top : undefined
+		};
+	}
 </script>
 
-<div
-	class="hours-scale"
-	style:--inset={inset + 'px'}
-	style:visibility={painted ? undefined : 'hidden'}
-	aria-hidden="true"
->
-	{#each ticks as hours (hours)}
-		<span>{hours}h</span>
-	{/each}
-</div>
-<div
-	class="hours-chart"
-	style:--inset={inset + 'px'}
-	style:visibility={painted ? undefined : 'hidden'}
->
+{#if data}
+	<div class="hours-scale" style:--inset={inset + 'px'} aria-hidden="true">
+		{#each ticks as hours (hours)}
+			<span>{hours}h</span>
+		{/each}
+	</div>
+{/if}
+<div class="hours-chart" bind:this={chart} style:--inset={inset + 'px'}>
+	<div class="hours-filter">
+		<VisibilityDropdown
+			label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
+			accessibleLabel="Chart time sources"
+			panelLabel="Visible time sources"
+			groups={hourWidgetGroups}
+			visibleIds={visibleHourWidgetIds}
+			onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}
+			onclear={() => setVisibleHourWidgets([])}
+			ontoggle={toggleHourWidget}
+			onisolate={(id) => setVisibleHourWidgets([id])}
+		/>
+	</div>
 	{#each hoveredWeekIndex >= 0 ? [hoveredWeekIndex] : [] as index (index)}
 		<div
 			class="hours-week-hover"
@@ -244,15 +207,107 @@
 			transition:fade={{ duration: hoverDuration }}
 		></div>
 	{/each}
-	<div
-		class="hours-plot"
-		role="img"
-		aria-label="Weekly hours"
-		bind:this={plot}
-		bind:clientWidth={width}
-		onpointermove={hoverChartColumn}
-		onpointerleave={() => onweekhover()}
-	></div>
+	{#if data}
+		<div
+			class="hours-plot"
+			role="img"
+			aria-label="Weekly hours"
+			style:height={height + 'px'}
+			onpointermove={hoverColumn}
+			onpointerleave={clearHover}
+		>
+			<svg width="100%" {height} aria-hidden="true">
+				<defs>
+					<pattern id={id + '-dots'} width={cell} height={dotSpacing} patternUnits="userSpaceOnUse">
+						{#each dotCenters as cx (cx)}
+							<circle {cx} cy={dotSpacing / 2} r={dotRadius} fill="var(--ink)" opacity="0.34" />
+						{/each}
+					</pattern>
+					<pattern
+						id={id + '-stripes'}
+						width="7"
+						height="7"
+						patternUnits="userSpaceOnUse"
+						patternTransform="rotate(-45)"
+					>
+						<rect width="3" height="7" fill="white" opacity="0.32" />
+					</pattern>
+				</defs>
+				{#each ticks as hours (hours)}
+					{@const y = Math.floor(bottom - hours * 60 * pixelsPerMinute) + 0.5}
+					<line x1="0" x2="100%" y1={y} y2={y} stroke="var(--line)" />
+				{/each}
+				{#each columns as column (data.weeks[column.index])}
+					{@const x = column.index * pitch}
+					{#each column.bars as bar (bar.id)}
+						<rect {x} y={bar.y} width={cell} height={bar.height} fill={bar.color} />
+						{#if bar.regular && bar.height >= 4 * dotRadius}
+							{@const patternHeight = Math.max(1, Math.floor(bar.height / dotSpacing)) * dotSpacing}
+							{@const dottedHeight = Math.min(bar.height, patternHeight)}
+							<rect
+								x="0"
+								y={(patternHeight - dottedHeight) / 2}
+								width={cell}
+								height={dottedHeight}
+								transform={`translate(${x} ${bar.y + (bar.height - patternHeight) / 2})`}
+								fill={dots}
+							/>
+						{:else if !bar.regular && column.current}
+							<rect {x} y={bar.y} width={cell} height={bar.height} fill={stripes} />
+						{/if}
+					{/each}
+					{#if column.current && column.regularTop < bottom}
+						<rect
+							{x}
+							y={column.regularTop}
+							width={cell}
+							height={bottom - column.regularTop}
+							fill={stripes}
+						/>
+					{/if}
+				{/each}
+				{#if hoveredColumn && hoveredSegment}
+					{@const stroke = Math.min(1, hoveredSegment.height / 2)}
+					<rect
+						class="hours-segment-hover"
+						x={hoveredColumn.index * pitch + stroke / 2}
+						y={hoveredSegment.y + stroke / 2}
+						width={cell - stroke}
+						height={hoveredSegment.height - stroke}
+						stroke-width={stroke}
+					/>
+				{/if}
+			</svg>
+		</div>
+	{/if}
+	{#if pointer && data && hoveredColumn}
+		{@const week = data.weeks[hoveredColumn.index]}
+		<div
+			class="weekly-hours-tooltip"
+			role="tooltip"
+			bind:offsetWidth={tooltipWidth}
+			bind:offsetHeight={tooltipHeight}
+			style:left={Math.max(
+				4,
+				pointer.x + tooltipWidth + 12 > window.innerWidth
+					? pointer.x - tooltipWidth - 12
+					: pointer.x + 12
+			) + 'px'}
+			style:top={Math.max(4, pointer.y - tooltipHeight - 8) + 'px'}
+			transition:fade={{ duration: hoverDuration }}
+		>
+			<strong>{monthDayFormat.formatRange(asDate(week), asDate(addDays(week, 6)))}</strong>
+			{#if hoveredColumn.current}<div class="week-status">Week in progress</div>{/if}
+			{#each tooltipBars as bar (bar.id)}
+				<div class="tooltip-series" class:highlighted={hoveredSegment?.id === bar.id}>
+					<span class="swatch" style:background={bar.color} aria-hidden="true"></span>{bar.name} · {formatDuration(
+						bar.minutes
+					)}
+				</div>
+			{/each}
+			<div>Total · {formatDuration(data.totals[hoveredColumn.index])}</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -279,11 +334,27 @@
 	.hours-chart {
 		grid-column: 2;
 		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		position: relative;
+	}
+	.hours-filter,
+	.hours-plot {
+		grid-area: 1 / 1;
+	}
+	.hours-filter {
+		position: sticky;
+		inset-inline-start: calc(var(--weekday-gutter) + 4px);
+		z-index: 5;
+		place-self: start;
+		margin-block-start: 4px;
+		margin-inline-start: 4px;
 	}
 	.hours-plot {
 		position: relative;
-		height: 200px;
+	}
+	.hours-plot svg {
+		display: block;
 	}
 	.hours-week-hover {
 		position: absolute;
@@ -294,14 +365,41 @@
 		background: color-mix(in srgb, var(--ink) 10%, transparent);
 		pointer-events: none;
 	}
-	:global(.weekly-hours-tooltip) {
-		opacity: 0;
+	.hours-segment-hover {
+		fill: color-mix(in srgb, var(--paper) 16%, transparent);
+		stroke: color-mix(in srgb, var(--ink) 65%, transparent);
+		pointer-events: none;
 	}
-	@media (prefers-reduced-motion: no-preference) {
-		:global(.weekly-hours-tooltip) {
-			transition:
-				opacity 120ms ease-out,
-				visibility 120ms ease-out;
-		}
+	.weekly-hours-tooltip {
+		position: fixed;
+		z-index: 50;
+		pointer-events: none;
+		max-width: min(260px, 70vw);
+		overflow-wrap: anywhere;
+		padding: 8px 10px;
+		border: 1px solid var(--line);
+		border-radius: 4px;
+		background: var(--paper);
+		color: var(--ink);
+		font-size: 12px;
+		box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent);
+	}
+	.week-status {
+		color: var(--muted);
+	}
+	.tooltip-series {
+		margin-inline: -4px;
+		padding-inline: 4px;
+		border-radius: 3px;
+	}
+	.tooltip-series.highlighted {
+		background: color-mix(in srgb, var(--ink) 8%, transparent);
+	}
+	.swatch {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		margin-inline-end: 6px;
 	}
 </style>

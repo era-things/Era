@@ -1,14 +1,11 @@
-import { addDays, weekdayOffset } from '../../src/lib/calendar';
+import { addDays, weekdayOffset, yearOf } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 
-test('weekly bars are present in the first Eras frame when the chart loads slowly', async ({
-	page,
-	request
-}) => {
+test('weekly bars are present in the first Eras frame', async ({ page, request }) => {
 	const today = await fetchToday(request);
 	await seedData(request, {
 		...emptyCalendar(),
@@ -23,10 +20,6 @@ test('weekly bars are present in the first Eras frame when the chart loads slowl
 			}
 		],
 		eraDays: { [today]: { project: { values: { hours: 60 } } } }
-	});
-	await page.route(/echarts[_/-]core/, async (route) => {
-		await new Promise((resolve) => setTimeout(resolve, 300));
-		await route.continue();
 	});
 	await page.addInitScript(() => {
 		requestAnimationFrame(function sample() {
@@ -46,6 +39,54 @@ test('weekly bars are present in the first Eras frame when the chart loads slowl
 	await expect(page.getByRole('main')).toHaveAttribute('data-first-frame-has-bars', 'true');
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('data-first-frame-has-bars', 'true');
+});
+
+const fullTimelineTest = test.extend({ timelineDays: 'full' });
+
+fullTimelineTest('weekly bars mount only near the visible weeks', async ({ page, request }) => {
+	const today = await fetchToday(request);
+	const firstDay = `${yearOf(today) - 5}-01-01`;
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{
+				id: 'project',
+				name: 'Project',
+				description: '',
+				archived: false,
+				linkedValue: 'hours',
+				palette: 'blue'
+			},
+			{
+				id: 'training',
+				name: 'Training',
+				description: '',
+				archived: false,
+				linkedValue: 'hours',
+				palette: 'green'
+			}
+		],
+		eraDays: {
+			[firstDay]: { project: { values: { hours: 60 } } },
+			[today]: { training: { values: { hours: 60 } } }
+		}
+	});
+	await gotoReady(page, '/eras');
+	const chart = page.getByRole('img', { name: 'Weekly hours', exact: true });
+	const early = chart.locator('[fill="#91b5d9"]');
+	const current = chart.locator('[fill="#9abb8b"]');
+	const trigger = page
+		.locator('.hours-chart')
+		.getByRole('button', { name: 'Other hours', exact: true });
+	await expect(current).toHaveCount(1);
+	await expect(early).toHaveCount(0);
+	await expect(trigger).toBeInViewport({ ratio: 1 });
+	await page.locator('#timeline-panel').evaluate((panel) => {
+		panel.scrollLeft = 0;
+	});
+	await expect(early).toBeInViewport();
+	await expect(current).toHaveCount(0);
+	await expect(trigger).toBeInViewport({ ratio: 1 });
 });
 
 extendedTimelineTest(
@@ -154,11 +195,22 @@ extendedTimelineTest(
 		await expect(barHighlight).toBeVisible();
 		expect(await barHighlight.boundingBox()).toEqual(tileHoverHighlight);
 		await expect(page.locator('.calendar-week-hover')).toHaveCount(0);
-		await expect(page.getByText('Project · 3h 00m')).toBeVisible();
+		const tooltip = page.getByRole('tooltip');
+		const tooltipRows = tooltip.locator('.tooltip-series');
+		const highlightedRow = tooltip.locator('.tooltip-series.highlighted');
+		const segmentHighlight = chart.locator('.hours-segment-hover');
+		await expect(tooltipRows).toHaveText(['Training · 1h 00m', 'Project · 3h 00m']);
+		await expect(highlightedRow).toHaveText('Training · 1h 00m');
+		expect(await segmentHighlight.boundingBox()).toEqual(trainingBar);
 		await expect(page.getByText('Total · 4h 00m')).toBeVisible();
+		await project.nth(1).hover();
+		await expect(highlightedRow).toHaveText('Project · 3h 00m');
+		expect(await segmentHighlight.boundingBox()).toEqual(projectBar);
 		await page.mouse.move(trainingBar.x + trainingBar.width / 2, tileHoverHighlight.y + 8);
 		await expect(barHighlight).toBeVisible();
 		expect(await barHighlight.boundingBox()).toEqual(tileHoverHighlight);
+		await expect(segmentHighlight).toHaveCount(0);
+		await expect(highlightedRow).toHaveCount(0);
 		const progress = page.getByText('Week in progress', { exact: true });
 		await expect(progress).toBeHidden();
 		await currentStripes.last().hover();
@@ -208,7 +260,16 @@ extendedTimelineTest(
 		const stripedBars = chart.locator(`[fill="url(#${await stripes.getAttribute('id')})"]`);
 		await expect(dottedBars).toHaveCount(2);
 		await expect(stripedBars).toHaveCount(2);
-		expect(await dottedBars.last().boundingBox()).toEqual(await gym.last().boundingBox());
+		await expect(gym.last()).toHaveAttribute('fill', /var\(--ink\)/);
+		const dottedBar = (await dottedBars.last().boundingBox())!;
+		const gymBounds = (await gym.last().boundingBox())!;
+		expect(dottedBar.x).toBeCloseTo(gymBounds.x);
+		expect(dottedBar.width).toBeCloseTo(gymBounds.width);
+		expect(dottedBar.y + dottedBar.height / 2).toBeCloseTo(gymBounds.y + gymBounds.height / 2);
+		const dotCenters = await dots
+			.locator('circle')
+			.evaluateAll((circles) => circles.map((circle) => Number(circle.getAttribute('cx'))));
+		expect((dotCenters[0] + dotCenters.at(-1)!) / 2).toBeCloseTo(gymBounds.width / 2);
 		expect(await stripedBars.last().boundingBox()).toEqual(await gym.last().boundingBox());
 	}
 );
@@ -237,9 +298,12 @@ test('regular time sources can populate the weekly chart without eras', async ({
 		).ok()
 	).toBe(true);
 	await gotoReady(page, '/eras');
-	const filter = page.getByRole('navigation', { name: 'Chart time sources' });
+	const chartRegion = page.locator('.hours-chart');
+	const filter = chartRegion.getByRole('navigation', { name: 'Chart time sources' });
 	const trigger = filter.locator('button[aria-expanded]');
 	const panel = filter.getByRole('group', { name: 'Visible time sources' });
+	const sleepSource = panel.getByRole('button', { name: 'Sleep', exact: true });
+	const gymSource = panel.getByRole('button', { name: 'Gym time', exact: true });
 	const chart = page.getByRole('img', { name: 'Weekly hours', exact: true });
 	const sleep = chart.locator('[fill^="color-mix("][fill*="#b49bd1"]');
 	const gym = chart.locator('[fill^="color-mix("][fill*="#d69aa8"]');
@@ -247,17 +311,31 @@ test('regular time sources can populate the weekly chart without eras', async ({
 	await expect(chart).toHaveCount(0);
 	await trigger.click();
 	await expect(panel.getByRole('button', { name: 'None', pressed: true })).toBeVisible();
-	await panel.getByRole('button', { name: 'Sleep', exact: true }).click();
-	await panel.getByRole('button', { name: 'Gym time', exact: true }).click();
+	await sleepSource.click();
+	await gymSource.click();
 	await expect(trigger).toHaveText('Other hours (2)');
 	await expect(sleep).toHaveCount(1);
 	await expect(gym).toHaveCount(1);
 	await trigger.press('Escape');
+	const chartBounds = (await chart.boundingBox())!;
+	const regionBounds = (await chartRegion.boundingBox())!;
+	const triggerBounds = (await trigger.boundingBox())!;
+	expect(regionBounds.height).toBeCloseTo(chartBounds.height);
+	expect(triggerBounds.x - chartBounds.x).toBeLessThan(12);
+	expect(triggerBounds.x).toBeGreaterThanOrEqual(chartBounds.x);
+	expect(triggerBounds.y - chartBounds.y).toBeLessThan(12);
+	expect(triggerBounds.y).toBeGreaterThanOrEqual(chartBounds.y);
 	const dottedBars = chart.locator('[fill^="url("]');
 	await expect(dottedBars).toHaveCount(2);
 	await dottedBars.last().hover();
-	await expect(page.getByText('Sleep · 8h 00m', { exact: true })).toBeVisible();
-	await expect(page.getByText('Gym time · 2h 20m', { exact: true })).toBeVisible();
+	const tooltip = page.getByRole('tooltip');
+	await expect(tooltip.locator('.tooltip-series')).toHaveText([
+		'Gym time · 2h 20m',
+		'Sleep · 8h 00m'
+	]);
+	await expect(tooltip.locator('.tooltip-series.highlighted')).toHaveText('Gym time · 2h 20m');
+	await dottedBars.first().hover();
+	await expect(tooltip.locator('.tooltip-series.highlighted')).toHaveText('Sleep · 8h 00m');
 	await expect(page.getByText('Total · 10h 20m', { exact: true })).toBeVisible();
 	await expect(page.locator('#day-' + monday)).not.toHaveAttribute('data-era-state');
 
@@ -266,6 +344,13 @@ test('regular time sources can populate the weekly chart without eras', async ({
 	await expect(trigger).toHaveText('Other hours (2)');
 	await expect(gym).toHaveCount(1);
 	await trigger.click();
+	await gymSource.dblclick({ delay: 150 });
+	await expect(trigger).toHaveText('Other hours (1)');
+	await expect(sleep).toHaveCount(0);
+	await expect(gym).toHaveCount(1);
+	await sleepSource.press('Shift+Enter');
+	await expect(sleep).toHaveCount(1);
+	await expect(gym).toHaveCount(0);
 	await panel.getByRole('button', { name: 'None', exact: true }).click();
 	await expect(chart).toHaveCount(0);
 	await expect(trigger).toHaveText('Other hours');

@@ -49,9 +49,9 @@
 		"@lucide/svelte": "^1.82.0",
 		"@silkdown/core": "file:vendor/silkdown",
 		"bits-ui": "^2.22.0",
-		"echarts": "^6.1.0",
 		"emoji-picker-element": "^1.29.1",
 		"emoji-picker-element-data": "^1.8.0",
+		"markdown-it": "15.0.3",
 		"valibot": "^1.5.0"
 	},
 	"packageManager": "bun@1.4.4"

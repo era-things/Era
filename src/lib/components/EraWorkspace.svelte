@@ -1,20 +1,15 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
-	import type { DayEmojis } from '../day-emojis';
 	import type { Era } from '../eras';
-	import { readStorage, writeStorage } from '../storage';
-	import { regularHourColor, WEEKLY_HOURS_WIDGETS_KEY } from '../weekly-hours';
-	import { HOUR_WIDGETS, type HourWidget } from '../widgets';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
-	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
 		horizontal,
-		displayedEmojis,
+		displayedEmoji,
 		previewDay,
 		eraId,
 		routeEra,
@@ -25,7 +20,7 @@
 		dayEditor
 	}: {
 		horizontal: boolean;
-		displayedEmojis: DayEmojis;
+		displayedEmoji: (day: DateKey) => string;
 		previewDay: DateKey;
 		eraId: string | null;
 		routeEra: Era | undefined;
@@ -35,7 +30,6 @@
 		timeline: Snippet<
 			[
 				eras: Era[] | undefined,
-				hourWidgets: HourWidget[],
 				markRange: readonly [DateKey, DateKey] | undefined,
 				onSelect: (day: DateKey, extend?: boolean) => void
 			]
@@ -50,30 +44,12 @@
 	let sidebarWidth = $state<number>();
 	let sidebar = $state<EraSidebar>();
 	let rangeTools = $state<EraRangeTools>();
-	let visibleHourWidgetIds = $state(new Set<string>());
 
 	const markRange = $derived(horizontal ? rangeTools?.getMarkRange() : undefined);
 	const visibleEras = $derived(
 		eraVisibility ? eras.filter(({ id }) => eraVisibility?.has(id)) : routeEra ? [routeEra] : eras
 	);
 	const visibleEraIds = $derived(new Set(visibleEras.map(({ id }) => id)));
-	const hourWidgets = $derived(HOUR_WIDGETS.filter(({ id }) => visibleHourWidgetIds.has(id)));
-	const hourWidgetGroups = [
-		{
-			options: HOUR_WIDGETS.map(({ id, name, chartPalette }) => ({
-				id,
-				name,
-				color: regularHourColor(chartPalette)
-			}))
-		}
-	];
-
-	onMount(() => {
-		const storedHours = readStorage(WEEKLY_HOURS_WIDGETS_KEY)?.split(',') ?? [];
-		visibleHourWidgetIds = new Set(
-			HOUR_WIDGETS.filter(({ id }) => storedHours.includes(id)).map(({ id }) => id)
-		);
-	});
 
 	export function cancelMarkRange() {
 		rangeTools?.cancel();
@@ -85,18 +61,6 @@
 
 	export function scrollDayHeaderIntoView() {
 		sidebar?.scrollDayHeaderIntoView();
-	}
-
-	function setVisibleHourWidgets(ids: Iterable<string>) {
-		visibleHourWidgetIds = new Set(ids);
-		writeStorage(WEEKLY_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
-	}
-
-	function toggleHourWidget(id: string) {
-		const next = new Set(visibleHourWidgetIds);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		setVisibleHourWidgets(next);
 	}
 
 	function pickGridDay(day: DateKey, extend = false) {
@@ -132,28 +96,13 @@
 				{visibleEras}
 				{visibleEraIds}
 				{previewDay}
-				{displayedEmojis}
+				{displayedEmoji}
 				onResetVisibility={resetEraVisibility}
 				onToggleVisibility={toggleEraVisibility}
 				onIsolateEra={isolateEra}
 			/>
 		{/if}
-		{@render timeline(horizontal ? visibleEras : undefined, hourWidgets, markRange, pickGridDay)}
-		{#if horizontal}
-			<div class="era-hours-toolbar">
-				<VisibilityDropdown
-					label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
-					accessibleLabel="Chart time sources"
-					panelLabel="Visible time sources"
-					groups={hourWidgetGroups}
-					visibleIds={visibleHourWidgetIds}
-					up
-					onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}
-					onclear={() => setVisibleHourWidgets([])}
-					ontoggle={toggleHourWidget}
-				/>
-			</div>
-		{/if}
+		{@render timeline(horizontal ? visibleEras : undefined, markRange, pickGridDay)}
 	</div>
 	{#if horizontal}
 		<EraSidebar
@@ -189,13 +138,6 @@
 		align-self: start;
 		grid-template-columns: minmax(0, 1fr);
 		min-width: 0;
-	}
-	.era-hours-toolbar {
-		--filter-panel-height: min(320px, calc(var(--cell) * 7 + 62px));
-		position: relative;
-		z-index: 5;
-		justify-self: start;
-		margin: 0 var(--era-grid-margin) 8px;
 	}
 	@media (max-width: 640px) {
 		.view-workspace.with-era-workspace {

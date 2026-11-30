@@ -11,6 +11,7 @@
 	import type { FoodItem, FoodItemChange } from '../nutrition';
 	import NutritionPanel from './NutritionPanel.svelte';
 	import MarkdownNote from './MarkdownNote.svelte';
+	import MarkdownPreview from './MarkdownPreview.svelte';
 	import CounterWidget from './CounterWidget.svelte';
 	import SleepWidget from './SleepWidget.svelte';
 	import TimeWidget from './TimeWidget.svelte';
@@ -49,9 +50,11 @@
 	/>
 {/snippet}
 {#snippet note(item: WidgetInstanceOfKind<'note'>)}
-	{#key readonly}
-		<MarkdownNote value={item.value} {readonly} onchange={(text) => onchange(text)} />
-	{/key}
+	{#if readonly}
+		<MarkdownPreview value={item.value} />
+	{:else}
+		<MarkdownNote value={item.value} onchange={(text) => onchange(text)} />
+	{/if}
 {/snippet}
 {#snippet time(item: WidgetInstanceOfKind<'time'>)}
 	<TimeWidget

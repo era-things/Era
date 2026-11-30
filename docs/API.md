@@ -266,5 +266,8 @@ cross-site browser write. 404 means an unknown resource, 405 means an unsupporte
 409 means a duplicate definition or name, or a missing daily report for a new item, and
 415 means the content type must be JSON.
 
-There are no stale-version conflicts or `before`/`after` payloads. `/api/calendar`
-has been removed. No OpenAPI schema is generated.
+Calendar writes have no stale-version conflicts or `before`/`after` payloads.
+The browser's internal `/api/calendar` read accepts up to five detail dates and
+an optional timeline range. It returns `days` and, when the timeline or global
+data has changed, `base`. The browser sends the `x-era-calendar-base` revision
+to reuse the cached base and uses the scoped `ETag` for unchanged reads.

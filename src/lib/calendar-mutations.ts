@@ -29,6 +29,7 @@ export type ApiRequest = {
 	url: string;
 	method: 'PUT' | 'PATCH' | 'POST' | 'DELETE';
 	body?: unknown;
+	replaceQueued?: true;
 };
 export type MutationResult = { data: CalendarData; requests: ApiRequest[] };
 
@@ -139,10 +140,18 @@ export function mutateWidgetValue<K extends WidgetId>(
 	const next = setWidgetValue(data, day, id, value);
 	if (next === data) return { data, requests: [] };
 	const old = manualWidgetValue(data, day, id);
-	if (equal(old, value)) return { data, requests: [] };
+	if (old === value || (typeof value === 'object' && equal(old, value)))
+		return { data, requests: [] };
 	return {
 		data: next,
-		requests: [{ url: `/api/days/${day}/widgets/${id}`, method: 'PUT', body: widgetBody(id, value) }]
+		requests: [
+			{
+				url: `/api/days/${day}/widgets/${id}`,
+				method: 'PUT',
+				body: widgetBody(id, value),
+				...(widgetFor(id).kind === 'note' ? { replaceQueued: true } : {})
+			}
+		]
 	};
 }
 

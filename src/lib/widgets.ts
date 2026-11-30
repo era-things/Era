@@ -357,8 +357,10 @@ export type WidgetStorageData<K extends WidgetId> = Pick<
 >;
 export type HourWidgetData = WidgetStorageData<HourWidgetId> & Pick<WidgetData, 'automated'>;
 
+const widgetsById = new Map(WIDGETS.map((widget) => [widget.id, widget]));
+
 export const widgetFor = <K extends WidgetId>(id: K) =>
-	WIDGETS.find((widget) => widget.id === id)! as Extract<Widget, { id: K }>;
+	widgetsById.get(id)! as Extract<Widget, { id: K }>;
 
 export function automatedExtraFor(id: WidgetId): AutomatedExtra | undefined {
 	const widget = widgetFor(id);

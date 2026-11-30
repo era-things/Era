@@ -39,6 +39,11 @@ unsaved edits before unload. `calendar-mutations.ts` pairs optimistic updates
 with resource requests. `app-state.svelte.ts` binds those changes to the sync
 controller for Svelte components.
 
+The browser keeps the timeline and globals in a reusable base. A new five-day
+window loads its details independently while the base revision matches.
+Timeline edits and changes to global definitions invalidate that base.
+Consecutive unsent writes to the same note collapse to the latest text.
+
 Nutrition rows emit typed item changes. The optimistic update and the nutrition
 collection PATCH apply those changes with `applyNutritionChanges`. The server
 applies the whole batch to the latest list inside `store.update`.

@@ -13,8 +13,16 @@ function deferred<T>() {
 }
 const ok = () => Response.json({});
 const day = '2026-11-17';
-const view = (data: CalendarData) => ({ data, eraSummaries: {} });
-const snapshot = (data = emptyCalendar()) => ({ ...view(data), scope: { days: [] }, revision: '"1"' });
+const view = (data: CalendarData) => ({
+	base: { data: emptyCalendar(), eraSummaries: {} },
+	days: data
+});
+const snapshot = (data = emptyCalendar()) => ({
+	...view(data),
+	scope: { days: [] },
+	revision: '"1"',
+	baseRevision: '"base"'
+});
 
 test('edits are optimistic and sent in order; export waits for all writes', async () => {
 	const initial = emptyCalendar();
@@ -31,6 +39,7 @@ test('edits are optimistic and sent in order; export waits for all writes', asyn
 		}
 	);
 	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'First'));
+	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Intermediate'));
 	sync.mutate((d) => mutateWidgetValue(d, day, 'note', 'Second'));
 	expect(sync.state.data).toEqual(latest);
 	expect(calls).toHaveLength(1);
@@ -191,24 +200,82 @@ test('only the newest overlapping refresh is applied', async () => {
 	expect(sync.state.data.notes[day]).toBe('Newest');
 });
 
-test('an unchanged scope retains its data and a different scope needs its own response', async () => {
-	const initial = snapshot();
+test('day windows replace details and reuse the current decade', async () => {
+	const initial = {
+		...snapshot({ ...emptyCalendar(), notes: { '2026-11-10': 'Old window' } }),
+		scope: { days: ['2026-11-10'], timeline: ['2021-01-01', '2030-12-31'] as const }
+	};
+	initial.base.data.emojis['2026-11-15'] = '⭐';
 	const previous = deferred<Response>();
 	const next = deferred<Response>();
-	const calls: { url: string; tag: string | null }[] = [];
-	const sync = createCalendarSync(initial, () => {}, async (url, init) => {
-		calls.push({ url, tag: new Headers(init?.headers).get('if-none-match') });
-		return calls.length === 1 ? previous.promise : next.promise;
-	});
+	const calls: { url: string; tag: string | null; base: string | null }[] = [];
+	const sync = createCalendarSync(
+		initial,
+		() => {},
+		async (url, init) => {
+			const headers = new Headers(init?.headers);
+			calls.push({
+				url,
+				tag: headers.get('if-none-match'),
+				base: headers.get('x-era-calendar-base')
+			});
+			return calls.length === 1 ? previous.promise : next.promise;
+		}
+	);
+	const initialData = sync.state.data;
 	const refreshing = sync.refresh();
 	previous.resolve(new Response(null, { status: 304 }));
 	await refreshing;
-	expect(sync.state.data).toBe(initial.data);
-	sync.setScope({ days: [day] });
-	const newData = { ...initial.data, notes: { [day]: 'Scoped note' } };
-	next.resolve(Response.json(view(newData)));
+	expect(sync.state.data).toBe(initialData);
+	sync.setScope({ ...initial.scope, days: [day] });
+	const days = { ...emptyCalendar(), notes: { [day]: 'Scoped note' } };
+	next.resolve(Response.json({ days }, { headers: { 'x-era-revision': '"1"' } }));
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(sync.state.scope.days).toEqual([day]);
-	expect(sync.state.data.notes).toEqual(newData.notes);
-	expect(calls).toEqual([{ url: '/api/calendar', tag: '"1"' }, { url: '/api/calendar?days=' + day, tag: null }]);
+	expect(sync.state.data.notes).toEqual(days.notes);
+	expect(sync.state.data.emojis).toBe(initialData.emojis);
+	expect(calls).toEqual([
+		{
+			url: '/api/calendar?days=2026-11-10&timeline=2021-01-01%2C2030-12-31',
+			tag: '"1:2026-11-10:2021-01-01,2030-12-31"',
+			base: '"base"'
+		},
+		{
+			url: '/api/calendar?days=' + day + '&timeline=2021-01-01%2C2030-12-31',
+			tag: null,
+			base: '"base"'
+		}
+	]);
+});
+
+test('returning from Today validates and reuses the previous timeline base', async () => {
+	const initial = {
+		...snapshot(),
+		scope: { days: [day], timeline: ['2021-01-01', '2030-12-31'] as const }
+	};
+	initial.base.data.emojis[day] = '⭐';
+	const otherScope = { days: [day] };
+	const sync = createCalendarSync(
+		initial,
+		() => {},
+		async (url, init) => {
+			const headers = new Headers(init?.headers);
+			if (url.includes('timeline=')) {
+				expect(headers.get('x-era-calendar-base')).toBe(initial.baseRevision);
+				return Response.json({ days: emptyCalendar() });
+			}
+			expect(headers.has('x-era-calendar-base')).toBe(false);
+			return Response.json(view(emptyCalendar()), {
+				headers: { 'x-era-calendar-base': '"globals"' }
+			});
+		}
+	);
+	sync.setScope(otherScope);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(sync.state.scope).toEqual(otherScope);
+	expect(sync.state.data.emojis).toEqual({});
+	sync.setScope(initial.scope);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(sync.state.scope).toEqual(initial.scope);
+	expect(sync.state.data.emojis).toBe(initial.base.data.emojis);
 });

@@ -19,11 +19,8 @@ export default defineConfig({
 			'@lezer/markdown',
 			'@silkdown/core',
 			'bits-ui',
-			'echarts/core',
-			'echarts/charts',
-			'echarts/components',
-			'echarts/renderers',
 			'emoji-picker-element/picker',
+			'markdown-it',
 			'valibot'
 		]
 	},

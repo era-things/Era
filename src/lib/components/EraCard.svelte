@@ -8,7 +8,7 @@
 	import EraEditor from './EraEditor.svelte';
 	import EraHistoryList from './EraHistoryList.svelte';
 	import EraStats from './EraStats.svelte';
-	import MarkdownNote from './MarkdownNote.svelte';
+	import MarkdownPreview from './MarkdownPreview.svelte';
 
 	let {
 		era,
@@ -91,13 +91,7 @@
 			oncancel={() => (editing = false)}
 		/>
 	{:else if era.description}
-		<MarkdownNote
-			value={era.description}
-			readonly
-			compact
-			options={{ label: 'Era description' }}
-			regionLabel="Era description"
-		/>
+		<MarkdownPreview value={era.description} compact regionLabel="Era description" />
 	{/if}
 
 	<section class="history" aria-label="Era history">

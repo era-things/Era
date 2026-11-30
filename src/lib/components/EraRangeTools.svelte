@@ -2,7 +2,6 @@
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import { getAppState } from '../app-state.svelte';
 	import { asDate, formatDate, monthDayFormat, type DateKey } from '../calendar';
-	import type { DayEmojis } from '../day-emojis';
 	import { activeSortedEras, datesToMark, eraPalette, type Era } from '../eras';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
@@ -10,7 +9,7 @@
 		visibleEras,
 		visibleEraIds,
 		previewDay,
-		displayedEmojis,
+		displayedEmoji,
 		onResetVisibility,
 		onToggleVisibility,
 		onIsolateEra
@@ -18,7 +17,7 @@
 		visibleEras: Era[];
 		visibleEraIds: ReadonlySet<string>;
 		previewDay: DateKey;
-		displayedEmojis: DayEmojis;
+		displayedEmoji: (day: DateKey) => string;
 		onResetVisibility: () => void;
 		onToggleVisibility: (id: string) => void;
 		onIsolateEra: (id: string) => void;
@@ -134,7 +133,7 @@
 	</div>
 	<div class="era-day-preview" role="group" aria-label="Day preview">
 		<time class="preview-date" datetime={previewDay} title={formatDate(previewDay)}
-			>{displayedEmojis[previewDay] ?? ''}
+			>{displayedEmoji(previewDay)}
 			{monthDayFormat.format(asDate(previewDay))}</time
 		>
 	</div>

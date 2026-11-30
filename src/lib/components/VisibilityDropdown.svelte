@@ -12,7 +12,6 @@
 		panelLabel,
 		groups,
 		visibleIds,
-		up = false,
 		onreset,
 		onclear,
 		ontoggle,
@@ -23,7 +22,6 @@
 		panelLabel: string;
 		groups: { label?: string; options: Option[] }[];
 		visibleIds: ReadonlySet<string>;
-		up?: boolean;
 		onreset: () => void;
 		onclear?: () => void;
 		ontoggle: (id: string) => void;
@@ -43,7 +41,7 @@
 		style:--option-color={color}
 		aria-pressed={visibleIds.has(id)}
 		aria-keyshortcuts={onisolate ? 'Shift+Enter' : undefined}
-		title={onisolate ? 'Double-click or Shift-click to show only this era' : undefined}
+		title={onisolate ? `Double-click or Shift-click to show only ${name}` : undefined}
 		onclick={(event) => {
 			if (onisolate && event.shiftKey) onisolate(id);
 			else if (!onisolate || event.detail <= 1) ontoggle(id);
@@ -68,17 +66,16 @@
 	<Popover.Root bind:open>
 		<Popover.Trigger class="trigger">
 			<span>{label}</span>
-			{#if open === up}
-				<ChevronDown size={13} aria-hidden="true" />
-			{:else}
+			{#if open}
 				<ChevronUp size={13} aria-hidden="true" />
+			{:else}
+				<ChevronDown size={13} aria-hidden="true" />
 			{/if}
 		</Popover.Trigger>
 		<Popover.Content
 			class="selector-panel"
 			role="group"
 			aria-label={panelLabel}
-			side={up ? 'top' : 'bottom'}
 			sideOffset={3}
 			align="start"
 			trapFocus={false}
@@ -142,7 +139,7 @@
 		display: grid;
 		gap: 2px;
 		width: min(250px, calc(100vw - 64px));
-		max-height: min(var(--filter-panel-height, 320px), 55dvh);
+		max-height: min(320px, 55dvh);
 		padding: 4px;
 		overflow-y: auto;
 		overscroll-behavior: contain;

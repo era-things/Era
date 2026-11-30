@@ -27,21 +27,11 @@ import type { CalendarData } from './data-export';
 const APP_CONTEXT_KEY = Symbol('era-app-state');
 
 export function createAppState(initial: CalendarSnapshot, initialToday: DateKey) {
-	// Sync replaces snapshots and reuses unchanged sections between local edits.
-	let syncState = $state.raw<SyncState>({
-		data: initial.data,
-		scope: initial.scope,
-		revision: initial.revision,
-		eraSummaries: initial.eraSummaries,
-		error: '',
-		retryable: false,
-		remoteRevision: 0
-	});
-	let today = $state<DateKey>(initialToday);
-
 	const sync = createCalendarSync(initial, (state) => {
 		syncState = state;
 	});
+	let syncState = $state.raw<SyncState>(sync.state);
+	let today = $state<DateKey>(initialToday);
 	function bindMutation<Args extends unknown[]>(
 		mutate: (data: CalendarData, ...args: Args) => MutationResult | undefined
 	) {

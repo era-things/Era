@@ -1,8 +1,17 @@
 import { daysBetween, isDateKey } from '../../calendar';
+import { calendarScopeTag, type CalendarUpdate } from '../../calendar-view';
 import { notePreview } from '../../note-preview';
 import { previousNutritionItems } from '../../nutrition';
-import { readCalendarView } from '../calendar-view';
-import { dayKey, findOr404, invalid, reply, resourceId, type ApiContext, type ApiRoute } from './shared';
+import { readCalendarBase } from '../calendar-view';
+import {
+	dayKey,
+	findOr404,
+	invalid,
+	reply,
+	resourceId,
+	type ApiContext,
+	type ApiRoute
+} from './shared';
 
 function calendarView({ store, headers, url }: ApiContext) {
 	const dates = url.searchParams.get('days');
@@ -17,24 +26,43 @@ function calendarView({ store, headers, url }: ApiContext) {
 			invalid('Choose a timeline range of up to ten years.', 'timeline');
 		timeline = [first, last];
 	}
-	const revision = store.revision();
-	if (headers.get('if-none-match') === revision)
-		return new Response(null, { status: 304, headers: { etag: revision, 'cache-control': 'no-store' } });
-	return reply(readCalendarView(store, { days, timeline }), 200, { etag: revision });
+	return store.db.transaction(() => {
+		const revision = store.revision();
+		const baseRevision = store.baseRevision(timeline);
+		const etag = calendarScopeTag(revision, { days, timeline });
+		const responseHeaders = {
+			etag,
+			'x-era-revision': revision,
+			'x-era-calendar-base': baseRevision,
+			'cache-control': 'no-store'
+		};
+		if (headers.get('if-none-match') === etag)
+			return new Response(null, { status: 304, headers: responseHeaders });
+		const update: CalendarUpdate = { days: store.readCalendarDays(days) };
+		if (headers.get('x-era-calendar-base') !== baseRevision)
+			update.base = readCalendarBase(store, timeline);
+		return reply(update, 200, responseHeaders);
+	})();
 }
 
 function eraHistory({ store, url, params }: ApiContext) {
 	const id = resourceId(params.id);
 	const before = url.searchParams.get('before');
 	if (before !== null && !isDateKey(before)) invalid('Choose a calendar day.', 'before');
-	findOr404(store.readGlobals().eras, id, 'era_not_found', 'Unknown era.');
-	const pageSize = 40;
-	const dates = store.readEraHistory(id, before, pageSize + 1);
-	const rows = dates.slice(0, pageSize).map(({ date, entry }) => {
-		const { notes, emojis } = store.readDayText(date);
-		return { date, entry, emoji: emojis[date], preview: notes[date] && notePreview(notes[date]) };
-	});
-	return reply({ rows, before: dates.length > pageSize ? rows.at(-1)?.date : undefined });
+	return store.db.transaction(() => {
+		findOr404(store.readGlobals().eras, id, 'era_not_found', 'Unknown era.');
+		const pageSize = 40;
+		const dates = store.readEraHistory(id, before, pageSize + 1);
+		const page = dates.slice(0, pageSize);
+		const { notes, emojis } = store.readDayText(page.map(({ date }) => date));
+		const rows = page.map(({ date, entry }) => ({
+			date,
+			entry,
+			emoji: emojis[date],
+			preview: notes[date] && notePreview(notes[date])
+		}));
+		return reply({ rows, before: dates.length > pageSize ? rows.at(-1)?.date : undefined });
+	})();
 }
 
 function nutritionHistory({ store, url }: ApiContext) {

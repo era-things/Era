@@ -13,7 +13,6 @@ export const load: PageServerLoad = ({ cookies, params, url, untrack }) => {
 		}
 	}
 	const store = calendar();
-	const revision = store.revision();
 	// The shared page owns view changes after hydration, including the saved timeline range.
 	const scope: CalendarScope = untrack(() => {
 		const view = appViewForPath('/' + (params.view ?? ''));
@@ -29,9 +28,9 @@ export const load: PageServerLoad = ({ cookies, params, url, untrack }) => {
 		const year = yearOf(selected);
 		return { days: daysAround(selected, 2), timeline: decadeRange(year < first || year >= first + 10 ? decadeStart(selected) : first) };
 	});
-	return { initial: { ...readCalendarView(store, scope), scope, revision }, today, timeZone, timelineDayLimit };
+	return { initial: readCalendarSnapshot(store, scope), today, timeZone, timelineDayLimit };
 };
 import { appViewForPath } from '../../lib/app-views';
 import { isDateKey, yearOf } from '../../lib/calendar';
 import { daysAround, decadeRange, decadeStart, type CalendarScope } from '../../lib/calendar-view';
-import { readCalendarView, readEraSummaries } from '../../lib/server/calendar-view';
+import { readCalendarSnapshot, readEraSummaries } from '../../lib/server/calendar-view';

@@ -32,7 +32,6 @@ export interface TimelineControllerOptions {
 	getRequestedDay: () => string | null;
 	getLatestEraDay: () => DateKey | undefined;
 	getToday: () => DateKey;
-	prepareView: () => Promise<void> | undefined;
 }
 
 export function gridDayTarget(target: EventTarget | null) {
@@ -47,8 +46,7 @@ export function createTimelineController({
 	getEraId,
 	getRequestedDay,
 	getLatestEraDay,
-	getToday,
-	prepareView
+	getToday
 }: TimelineControllerOptions) {
 	let rangeStart = $state<number | null>(null);
 	let selection = $state<DateKey | null>(null);
@@ -65,6 +63,8 @@ export function createTimelineController({
 	let positionedViewport = $state<HTMLDivElement>();
 
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let scrollFrame: number | undefined;
+	let scrollOrigin: { viewport: HTMLElement; grid: HTMLElement; x: number; y: number } | undefined;
 	let views: Partial<Record<ViewMode, SavedView>> = {};
 	let positioning = 0;
 	let historyRestored = false;
@@ -95,17 +95,22 @@ export function createTimelineController({
 		zoom = view.zoom;
 	}
 
+	function clearScrollWork() {
+		clearTimeout(saveTimer);
+		if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+		scrollFrame = undefined;
+		scrollOrigin = undefined;
+	}
+
 	async function positionView(view?: SavedView) {
 		const ticket = ++positioning;
-		clearTimeout(saveTimer);
+		clearScrollWork();
 		restored = false;
 		if (view) applyView(view);
 		await tick();
 		if (ticket !== positioning || !viewport || !grid) return;
 		grid.measure();
 		await tick();
-		const preparation = prepareView();
-		if (preparation) await preparation;
 		if (ticket !== positioning || !viewport || !grid) return;
 		const geometry = grid.geometry();
 		if (!geometry) return;
@@ -117,11 +122,21 @@ export function createTimelineController({
 	}
 
 	function scheduleSave() {
-		const element = viewport;
-		const geometry = element && grid?.geometry();
-		const offset = element && geometry ? timelineOffset(element, geometry.grid) : undefined;
-		if (element && offset) grid?.updateWindow(element, offset);
-		rememberView(offset);
+		scrollFrame ??= requestAnimationFrame(() => {
+			scrollFrame = undefined;
+			const element = viewport;
+			const geometry = grid?.geometry();
+			if (!element || !geometry) return;
+			const x = element.scrollLeft;
+			const y = element.scrollTop;
+			if (scrollOrigin?.viewport !== element || scrollOrigin.grid !== geometry.grid) {
+				const offset = timelineOffset(element, geometry.grid);
+				scrollOrigin = { viewport: element, grid: geometry.grid, x: offset.x + x, y: offset.y + y };
+			}
+			const offset = { x: scrollOrigin.x - x, y: scrollOrigin.y - y };
+			grid?.updateWindow(element, offset);
+			rememberView(offset);
+		});
 		clearTimeout(saveTimer);
 		saveTimer = setTimeout(saveView, 120);
 	}
@@ -213,7 +228,7 @@ export function createTimelineController({
 	async function setZoom(next: ZoomLevel) {
 		const element = viewport;
 		if (zoom === next || !element || !grid) return;
-		clearTimeout(saveTimer);
+		clearScrollWork();
 		const before = grid.geometry();
 		const anchor = before && capturePosition(element, before);
 		zoom = next;
@@ -257,7 +272,7 @@ export function createTimelineController({
 	}) {
 		saveView();
 		positioning++;
-		clearTimeout(saveTimer);
+		clearScrollWork();
 		if (from?.url.pathname !== '/eras' || to?.url.pathname !== '/eras') restored = false;
 	}
 
@@ -274,7 +289,7 @@ export function createTimelineController({
 		return () => {
 			saveView();
 			positioning++;
-			clearTimeout(saveTimer);
+			clearScrollWork();
 			window.removeEventListener('pagehide', saveView);
 		};
 	}
@@ -291,6 +306,7 @@ export function createTimelineController({
 		const element = viewport;
 		if (!element) return;
 		const observer = new ResizeObserver(async () => {
+			scrollOrigin = undefined;
 			const view = views[mode];
 			const ticket = positioning;
 			const currentZoom = zoom;

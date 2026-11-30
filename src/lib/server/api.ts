@@ -104,10 +104,15 @@ export async function handleApi(
 				(origin !== null && origin !== new URL(request.url).origin))
 		)
 			fail(403, 'cross_site_request', 'Cross-site writes are not allowed.');
-		const matched = routes
-			.map((route) => ({ route, match: route.pattern.exec(path) }))
-			.find((item) => item.match);
-		if (!matched?.match) fail(404, 'not_found', 'Unknown API resource.');
+		let matched: { route: (typeof routes)[number]; match: RegExpExecArray } | undefined;
+		for (const route of routes) {
+			const match = route.pattern.exec(path);
+			if (match) {
+				matched = { route, match };
+				break;
+			}
+		}
+		if (!matched) fail(404, 'not_found', 'Unknown API resource.');
 		if (!Object.hasOwn(matched.route.methods, method)) {
 			const allowed = Object.keys(matched.route.methods).join(', ');
 			return reply(

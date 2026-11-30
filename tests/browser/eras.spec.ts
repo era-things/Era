@@ -108,7 +108,9 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await expect(create).toHaveCSS('background-color', 'rgb(35, 105, 91)');
 	await create.click();
 	await expect(page.getByRole('heading', { name: 'Pet Project' })).toBeVisible();
-	await expect(projectCard.locator('.sd-strong')).toHaveText('playable');
+	await expect(
+		projectCard.getByRole('region', { name: 'Era description' }).locator('strong')
+	).toHaveText('playable');
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	await description.fill('Finish the demo');
 	await expect(page.getByRole('radio', { name: 'Violet' })).toBeChecked();

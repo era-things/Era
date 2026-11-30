@@ -1,5 +1,13 @@
 import type { ApiRequest, MutationResult } from './calendar-mutations';
-import { calendarViewUrl, type CalendarScope, type CalendarSnapshot, type CalendarView } from './calendar-view';
+import {
+	calendarScopeTag,
+	calendarViewUrl,
+	joinCalendarData,
+	type CalendarScope,
+	type CalendarSnapshot,
+	type CalendarUpdate,
+	type CalendarView
+} from './calendar-view';
 import type { BackupPreview, CalendarData } from './data-export';
 
 export type SyncState = CalendarView & {
@@ -16,12 +24,28 @@ export function createCalendarSync(
 	onchange: (state: SyncState) => void,
 	request: SyncRequest = (...args) => fetch(...args)
 ) {
-	let state: SyncState = { ...initial, error: '', retryable: false, remoteRevision: 0 };
+	const bases: Partial<Record<'timeline' | 'globals', { view: CalendarView; revision: string }>> = {
+		[initial.scope.timeline ? 'timeline' : 'globals']: {
+			view: initial.base,
+			revision: initial.baseRevision
+		}
+	};
+	let state: SyncState = {
+		data: joinCalendarData(initial.base.data, initial.days),
+		eraSummaries: initial.base.eraSummaries,
+		scope: initial.scope,
+		revision: initial.revision,
+		error: '',
+		retryable: false,
+		remoteRevision: 0
+	};
 	let desired = initial.scope;
 	let desiredUrl = calendarViewUrl(desired);
 	let loadedUrl = desiredUrl;
 	let revision = initial.revision;
+	let tag: string | null = calendarScopeTag(revision, initial.scope);
 	const queue: ApiRequest[] = [];
+	let inFlight: ApiRequest | undefined;
 	let pending: Promise<void> | undefined;
 	let importing = false;
 	let generation = 0;
@@ -37,23 +61,39 @@ export function createCalendarSync(
 		const ticket = ++generation;
 		const scope = desired;
 		const url = desiredUrl;
+		const section = scope.timeline ? 'timeline' : 'globals';
+		const cached = bases[section];
 		try {
-			const conditional = !force && url === loadedUrl && revision;
-			const response = await request(url, {
-				cache: 'no-store',
-				...(conditional ? { headers: { 'if-none-match': conditional } } : {})
-			});
+			const headers = new Headers();
+			if (!force && url === loadedUrl && tag) headers.set('if-none-match', tag);
+			if (!force && cached) headers.set('x-era-calendar-base', cached.revision);
+			const response = await request(url, { cache: 'no-store', headers });
 			if (response.status === 304) {
 				if (ticket === generation) refreshNeeded = false;
 				return;
 			}
 			if (!response.ok) return;
-			const view: CalendarView = await response.json();
+			const update: CalendarUpdate = await response.json();
 			if (ticket === generation) {
+				const base = update.base ?? cached?.view;
+				if (!base) return;
 				refreshNeeded = false;
 				loadedUrl = url;
-				revision = response.headers.get('etag');
-				publish({ ...view, scope, revision, remoteRevision: state.remoteRevision + Number(remote) });
+				tag = response.headers.get('etag');
+				revision = response.headers.get('x-era-revision') ?? '';
+				if (update.base) {
+					bases[section] = {
+						view: update.base,
+						revision: response.headers.get('x-era-calendar-base') ?? ''
+					};
+				}
+				publish({
+					data: joinCalendarData(base.data, update.days),
+					eraSummaries: base.eraSummaries,
+					scope,
+					revision,
+					remoteRevision: state.remoteRevision + Number(remote)
+				});
 			}
 		} catch {
 			/* Retry on the next notification or focus. */
@@ -74,7 +114,7 @@ export function createCalendarSync(
 		let rejected = '';
 		try {
 			while (queue.length) {
-				const next = queue[0];
+				const next = (inFlight = queue[0]);
 				const body = next.body === undefined ? undefined : JSON.stringify(next.body);
 				const response = await request(next.url, {
 					method: next.method,
@@ -96,7 +136,7 @@ export function createCalendarSync(
 			}
 			publish({ error: rejected, retryable: false });
 			if (rejected) {
-				revision = null;
+				tag = null;
 				await refresh(false, true);
 			}
 			else if (refreshNeeded) void refresh();
@@ -108,6 +148,8 @@ export function createCalendarSync(
 						? error.message
 						: 'Changes are waiting to be saved.'
 			});
+		} finally {
+			inFlight = undefined;
 		}
 	}
 
@@ -127,7 +169,18 @@ export function createCalendarSync(
 		if (!result) return false;
 		if (result.requests.length) {
 			generation++;
-			queue.push(...result.requests);
+			for (const request of result.requests) {
+				const last = queue.at(-1);
+				if (
+					request.replaceQueued &&
+					last?.replaceQueued &&
+					last !== inFlight &&
+					last.url === request.url &&
+					last.method === request.method
+				)
+					queue[queue.length - 1] = request;
+				else queue.push(request);
+			}
 			publish({ data: result.data });
 			void flush();
 		}
@@ -174,7 +227,7 @@ export function createCalendarSync(
 			const response = await postBackup('/api/data/import', body, preview);
 			if (response.status === 409) return (await response.json()).preview;
 			await response.body?.cancel();
-			revision = null;
+			tag = null;
 			refreshNeeded = true;
 			publish({ error: '', retryable: false });
 		} finally {

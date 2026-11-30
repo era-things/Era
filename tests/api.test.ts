@@ -46,17 +46,34 @@ test('calendar views return bounded day details and validate unchanged revisions
 		const first = await call(path);
 		expect(first.status).toBe(200);
 		const tag = first.headers.get('etag')!;
-		const { data, eraSummaries } = await first.json();
-		expect(data.notes).toEqual({ [day]: 'Visible' });
-		expect(data.emojis).toEqual({});
-		expect(data.eraDays).toEqual({});
-		expect(eraSummaries.era).toMatchObject({ count: 1, latest: older, numberRange: { min: 9, max: 9 } });
+		const baseTag = first.headers.get('x-era-calendar-base')!;
+		const { base, days } = await first.json();
+		expect(days.notes).toEqual({ [day]: 'Visible' });
+		expect(base.data.notes).toEqual({});
+		expect(base.data.emojis).toEqual({});
+		expect(base.data.eraDays).toEqual({});
+		expect(base.eraSummaries.era).toMatchObject({
+			count: 1,
+			latest: older,
+			numberRange: { min: 9, max: 9 }
+		});
 		expect((await call(path, 'GET', undefined, { 'if-none-match': tag })).status).toBe(304);
+		await call(`days/${day}/widgets/note`, 'PUT', { text: 'Updated' });
+		const details = await call(path, 'GET', undefined, {
+			'if-none-match': tag,
+			'x-era-calendar-base': baseTag
+		});
+		const updated = await details.json();
+		expect(updated.base).toBeUndefined();
+		expect(updated.days.notes).toEqual({ [day]: 'Updated' });
 		expect((await call(`days/${day}/emoji`, 'PUT', { emoji: '📖' })).status).toBe(200);
-		const changed = await call(path, 'GET', undefined, { 'if-none-match': tag });
+		const changed = await call(path, 'GET', undefined, {
+			'if-none-match': tag,
+			'x-era-calendar-base': baseTag
+		});
 		expect(changed.status).toBe(200);
 		expect(changed.headers.get('etag')).not.toBe(tag);
-		expect((await changed.json()).data.emojis).toEqual({ [day]: '📖' });
+		expect((await changed.json()).base.data.emojis).toEqual({ [day]: '📖' });
 		expect(store.read().notes[older]).toBe('Archive');
 		expect((await (await call('eras/era/history')).json()).rows).toMatchObject([{ date: older, emoji: '⭐', preview: 'Archive' }]);
 	} finally {

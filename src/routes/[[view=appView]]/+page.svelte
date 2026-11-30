@@ -1,35 +1,20 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { beforeNavigate, onNavigate, snapshot } from '$app/navigation';
+	import { beforeNavigate, snapshot } from '$app/navigation';
 	import { page } from '$app/state';
 	import { appViewForPath } from '../../lib/app-views';
 	import { createAppState, setAppState } from '../../lib/app-state.svelte';
 	import { daysAround, decadeRange, type CalendarScope } from '../../lib/calendar-view';
-	import {
-		addDays,
-		daysInRange,
-		relativeDay,
-		watchEraToday,
-		type DateKey
-	} from '../../lib/calendar';
-	import type { DayEmojis } from '../../lib/day-emojis';
+	import { addDays, relativeDay, watchEraToday, type DateKey } from '../../lib/calendar';
 	import { reminderOverridesEmoji } from '../../lib/reminders';
-	import { readStorage } from '../../lib/storage';
 	import { createTimelineController, gridDayTarget } from '../../lib/timeline-controller.svelte';
 	import { TIMELINE_GAP } from '../../lib/timeline-grid';
 	import type { Era } from '../../lib/eras';
-	import { WEEKLY_HOURS_WIDGETS_KEY } from '../../lib/weekly-hours';
-	import type { HourWidget } from '../../lib/widgets';
 	import AppToolbar from '../../lib/components/AppToolbar.svelte';
-	import BuiltInWidgetsSection from '../../lib/components/BuiltInWidgetsSection.svelte';
-	import CustomMeasuresManager from '../../lib/components/CustomMeasuresManager.svelte';
 	import DayPanel from '../../lib/components/DayPanel.svelte';
 	import EmojiPickerDialog, { setEmojiPicker } from '../../lib/components/EmojiPickerDialog.svelte';
 	import EraWorkspace from '../../lib/components/EraWorkspace.svelte';
-	import RemindersManager from '../../lib/components/RemindersManager.svelte';
-	import SettingsPanel from '../../lib/components/SettingsPanel.svelte';
 	import TimelineGrid from '../../lib/components/TimelineGrid.svelte';
-	import { loadWeeklyHoursChart } from '../../lib/components/WeeklyHours.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -58,34 +43,17 @@
 		getEraId: () => eraId,
 		getRequestedDay: () => page.url.searchParams.get('day'),
 		getLatestEraDay: () => latestEraDay,
-		getToday: () => app.today,
-		prepareView: () => (activeView.id === 'eras' ? prepareEras() : undefined)
+		getToday: () => app.today
 	});
-
-	function prepareEras() {
-		if (
-			app.data.eras.some(({ linkedValue }) => linkedValue === 'hours') ||
-			readStorage(WEEKLY_HOURS_WIDGETS_KEY)
-		) {
-			return loadWeeklyHoursChart().then(
-				() => {},
-				() => {}
-			);
-		}
-	}
 
 	const reminders = $derived(app.data.reminders);
+	const emojiReminders = $derived(reminders.filter((reminder) => reminder.overrideEmoji));
 	const emojis = $derived(app.data.emojis);
-	const emojiOverrides = $derived.by(() => {
-		const enabled = reminders.filter((r) => r.overrideEmoji);
-		if (!enabled.length) return;
-		const overrides: DayEmojis = {};
-		for (const { key } of daysInRange(tl.firstYear, tl.lastYear)) {
-			if (enabled.some((r) => reminderOverridesEmoji(r, key, app.today))) overrides[key] = '❗';
-		}
-		return overrides;
-	});
-	const displayedEmojis = $derived(emojiOverrides ? { ...emojis, ...emojiOverrides } : emojis);
+	function displayedEmoji(day: DateKey) {
+		return emojiReminders.some((reminder) => reminderOverridesEmoji(reminder, day, app.today))
+			? '❗'
+			: (emojis[day] ?? '');
+	}
 
 	$effect(() => {
 		if (!tl.restored) return;
@@ -113,7 +81,6 @@
 		emojiDialog?.close();
 		tl.handleBeforeNavigate(navigation);
 	});
-	onNavigate(({ to }) => (to?.url.pathname === '/eras' ? prepareEras() : undefined));
 
 	onMount(() => {
 		const stopTodayWatch = watchEraToday(data.timeZone, app.setToday);
@@ -134,7 +101,6 @@
 
 {#snippet timeline(
 	eras: Era[] | undefined,
-	hourWidgets: HourWidget[],
 	markRange: readonly [DateKey, DateKey] | undefined,
 	onSelect: (day: DateKey, extend?: boolean) => void
 )}
@@ -159,12 +125,11 @@
 			hoveredDay={tl.hoveredDay}
 			mode={tl.mode}
 			cellSize={tl.cellSize}
-			emojis={displayedEmojis}
+			{displayedEmoji}
 			{eras}
 			eraDays={app.data.eraDays}
 			eraSummaries={app.eraSummaries}
 			widgetData={app.data}
-			{hourWidgets}
 			{markRange}
 			{onSelect}
 			onhoverday={(day) => (tl.hoveredDay = day)}
@@ -226,7 +191,7 @@
 				bind:this={tl.eraWorkspace}
 				bind:eraVisibility={tl.eraVisibility}
 				bind:sidebarTab={tl.sidebarTab}
-				{displayedEmojis}
+				{displayedEmoji}
 				previewDay={tl.previewDay}
 				{eraId}
 				{routeEra}
@@ -254,20 +219,10 @@
 				{/each}
 			</div>
 		</div>
-	{:else if section === 'layout'}
-		<div
-			class="flex-1 overflow-auto px-6 pt-[18px] pb-6 max-[560px]:p-4"
-			id="layout-panel"
-			role="tabpanel"
-			aria-labelledby="tab-layout"
-		>
-			<BuiltInWidgetsSection />
-			<CustomMeasuresManager />
-		</div>
-	{:else if section === 'reminders'}
-		<RemindersManager selected={tl.selected} />
-	{:else if section === 'settings'}
-		<SettingsPanel />
+	{:else if data.extra?.section === 'reminders'}
+		<data.extra.Component selected={tl.selected} />
+	{:else if data.extra}
+		<data.extra.Component />
 	{/if}
 </main>
 <EmojiPickerDialog bind:this={emojiDialog} id={emojiDialogId} />

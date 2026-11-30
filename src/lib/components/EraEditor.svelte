@@ -52,7 +52,6 @@
 		<span>Description</span>
 		<MarkdownNote
 			value={description}
-			readonly={false}
 			options={{ label: 'Description', placeholder: '' }}
 			regionLabel="Era description"
 			compact
