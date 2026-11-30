@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { WidgetSkin } from '../widgets';
+	import { inlineCommitHandlers } from '../inline-input';
 	import { changeSleep, formatSleepTime, parseSleepTime, type Sleep } from '../sleep';
 	import DurationInputs from './DurationInputs.svelte';
 
@@ -63,6 +64,7 @@
 		{#each ['start', 'end'] as field, index}
 			<input
 				type="text"
+				class="era-inline-input"
 				inputmode="numeric"
 				aria-label={field === 'start' ? 'Sleep start time' : 'Sleep wake-up time'}
 				placeholder="--:--"
@@ -70,12 +72,8 @@
 				maxlength="5"
 				spellcheck="false"
 				{readonly}
-				oninput={(event) => event.currentTarget.setCustomValidity('')}
-				onfocus={(event) => event.currentTarget.select()}
+				{...inlineCommitHandlers}
 				onchange={(event) => timeChange(event, field as 'start' | 'end')}
-				onkeydown={(event) => {
-					if (event.key === 'Enter') event.currentTarget.blur();
-				}}
 			/>
 			{#if index === 0}<span aria-hidden="true">→</span>{/if}
 		{/each}
@@ -119,31 +117,16 @@
 	}
 	.sleep-times input {
 		width: 5ch;
-		min-width: 0;
 		height: 18px;
-		padding: 0;
-		border: 0;
-		border-radius: 2px;
-		background: transparent;
 		color: var(--muted);
-		font: inherit;
 		font-size: 11px;
 		line-height: 18px;
-		font-variant-numeric: tabular-nums;
 	}
 	.sleep-times input:focus {
 		color: var(--ink);
 	}
-	.sleep-times input:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 0;
-	}
-	.sleep-times input:invalid {
-		outline: 2px solid var(--danger);
-	}
 	.sleep-times input::placeholder {
 		color: var(--muted);
-		opacity: 1;
 	}
 	.has-score {
 		gap: 3px;

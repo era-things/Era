@@ -4,7 +4,9 @@
 	import { createResourceId } from '../resource-id';
 	import { pop, reflow } from '../widget-motion';
 	import DeleteConfirm from './DeleteConfirm.svelte';
+	import FormActions from './FormActions.svelte';
 	import PalettePicker from './PalettePicker.svelte';
+	import PaletteStrip from './PaletteStrip.svelte';
 
 	const app = getAppState();
 	const measures = $derived(app.data.measures.definitions);
@@ -49,16 +51,16 @@
 	}
 </script>
 
-<div class="mx-auto mb-5 flex max-w-[680px] items-center justify-between gap-4">
-	<h2 class="m-0 text-[17px] font-semibold">Custom measures</h2>
+<div class="measures-header">
+	<h2>Custom measures</h2>
 	<button type="button" class="era-btn" onclick={() => edit()}>+ New measure</button>
 </div>
 {#if creating}
-	<form onsubmit={save} class="mx-auto mb-5 grid max-w-[680px] gap-4 border border-[var(--line)] p-[18px]">
-		<label class="grid gap-1.5 text-[12px]"
+	<form class="era-card measure-form" onsubmit={save}>
+		<label class="era-form-label"
 			>Name<input class="era-field" bind:this={nameInput} bind:value={name} maxlength="80" required /></label
 		>
-		<label class="grid gap-1.5 text-[12px]"
+		<label class="era-form-label"
 			>Type<select
 				class="era-field"
 				bind:value={type}
@@ -72,26 +74,20 @@
 		>
 		<PalettePicker legend="Color palette" name="palette" variant="strip" bind:value={palette} />
 		{#if error}<p role="alert" class="era-error">{error}</p>{/if}
-		<div class="flex gap-2">
-			<button class="era-btn era-btn-primary" type="submit">{editing ? 'Save changes' : 'Create measure'}</button>
-			<button type="button" class="era-btn" onclick={() => (creating = false)}>Cancel</button>
-		</div>
+		<FormActions
+			submitLabel={editing ? 'Save changes' : 'Create measure'}
+			oncancel={() => (creating = false)}
+		/>
 	</form>
 {/if}
-<div class="mx-auto max-w-[680px]" use:reflow>
+<div class="measure-list" use:reflow>
 	{#each measures as measure (measure.id)}
 		{@const p = paletteFor(measure.palette)}
-		<div class="flex items-center gap-3 border-b border-[var(--line)] py-3.5 max-[560px]:gap-2" transition:pop>
-			<span
-				class="palette-strip max-[560px]:w-8"
-				aria-label={p.name + ' palette'}
-				style:--faint={p.faint}
-				style:--medium={p.medium}
-				style:--bright={p.bright}
-			></span>
-			<div class="grid min-w-0 flex-1 gap-[3px] [overflow-wrap:anywhere]">
-				<strong class="text-[14px] font-semibold">{measure.name}</strong>
-				<span class="text-[12px] text-[var(--muted)]">{measure.type === 'uint' ? 'Number' : 'Boolean'}</span>
+		<div class="measure-row" transition:pop>
+			<PaletteStrip palette={p} label={p.name + ' palette'} />
+			<div class="measure-info">
+				<strong>{measure.name}</strong>
+				<span>{measure.type === 'uint' ? 'Number' : 'Boolean'}</span>
 			</div>
 			<button type="button" class="era-btn" aria-label={'Edit ' + measure.name} onclick={() => edit(measure)}
 				>Edit</button
@@ -117,5 +113,59 @@
 			/>
 		{/if}
 	{/each}
-	{#if !measures.length && !creating}<p class="text-[12px] text-[var(--muted)]">No measures yet.</p>{/if}
+	{#if !measures.length && !creating}<p class="empty">No measures yet.</p>{/if}
 </div>
+
+<style>
+	.measures-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		margin-bottom: 20px;
+	}
+	h2 {
+		font-size: 17px;
+		font-weight: 600;
+	}
+	.measure-form {
+		display: grid;
+		gap: 16px;
+		margin-bottom: 20px;
+		padding: 18px;
+	}
+	.measure-form :global(.era-form-label) {
+		gap: 6px;
+	}
+	.measure-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		border-bottom: 1px solid var(--line);
+		padding-block: 14px;
+	}
+	.measure-info {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+		gap: 3px;
+		overflow-wrap: anywhere;
+	}
+	.measure-info strong {
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.measure-info span,
+	.empty {
+		font-size: 12px;
+		color: var(--muted);
+	}
+	@media (max-width: 560px) {
+		.measure-row {
+			gap: 8px;
+		}
+		.measure-row :global(.palette-strip) {
+			width: 32px;
+		}
+	}
+</style>

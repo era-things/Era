@@ -9,6 +9,7 @@
 		type WidgetId,
 		type WidgetVisibility
 	} from '../widgets';
+	import Disclosure from './Disclosure.svelte';
 	import WidgetPreview from './WidgetPreview.svelte';
 
 	const visibilityOptions = {
@@ -22,7 +23,6 @@
 
 	const app = getAppState();
 	const layout = $derived(app.data.layout);
-	const actionClass = 'era-btn grid h-6 min-h-6 place-items-center py-0 text-muted';
 
 	let masonryReady = $state(false);
 	let hiddenOpen = $state(false);
@@ -54,24 +54,15 @@
 	{#if visibility !== 'hidden'}
 		{@const option = visibilityOptions[visibility]}
 		<div
-			class={[
-				'built-in-row row-end-[span_var(--card-rows,1)] grid w-full min-w-0 grid-cols-1 content-start gap-1.5 rounded-lg border bg-paper px-3 pt-1.5 text-[14px] [@media(max-width:700px)]:row-end-auto',
-				definition.skins.length > 1 ? 'pb-1' : 'pb-2',
-				visibility === 'pinned'
-					? 'border-[color-mix(in_srgb,var(--accent)_30%,var(--line))]'
-					: 'border-line'
-			]}
+			class={['era-card built-in-row', definition.skins.length > 1 && 'has-skins', visibility === 'pinned' && 'pinned']}
 			data-widget-id={definition.id}
 		>
-			<div class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-				<span class="font-semibold leading-6">{definition.name}</span>
-				<div class="flex items-center gap-1">
+			<div class="card-header">
+				<span class="card-title">{definition.name}</span>
+				<div class="card-actions">
 					<button
 						type="button"
-						class={[
-							actionClass,
-							'visibility-button min-w-[68px] px-1.5 whitespace-nowrap data-[visibility=pinned]:border-accent data-[visibility=pinned]:bg-hover-soft data-[visibility=pinned]:text-accent'
-						]}
+						class="era-btn action-btn visibility-button"
 						data-visibility={visibility}
 						aria-label={`${definition.name} visibility: ${option.label}. Change to ${visibilityOptions[option.next].label}`}
 						title={`${option.description}. Click to change to ${visibilityOptions[option.next].label}.`}
@@ -79,7 +70,7 @@
 					>{option.label}</button>
 					<button
 						type="button"
-						class={[actionClass, 'w-6 px-0']}
+						class="era-btn action-btn hide-button"
 						aria-label={'Hide ' + definition.name}
 						title={'Hide ' + definition.name}
 						onclick={() => setHidden(definition.id, true)}
@@ -98,10 +89,10 @@
 {/snippet}
 
 <div class="widgets-layout" bind:this={root}>
-	<section class="mx-auto mb-5 max-w-[680px]" aria-label="Widgets">
-		<h2 class="mb-3 text-[17px] font-semibold">Widgets</h2>
+	<section aria-label="Widgets">
+		<h2>Widgets</h2>
 		<div
-			class="grid grid-flow-dense grid-cols-2 items-start gap-3 data-[masonry=true]:auto-rows-[1px] data-[masonry=true]:gap-y-0 [@media(max-width:700px)]:grid-cols-1 [@media(max-width:700px)]:data-[masonry=true]:auto-rows-auto [@media(max-width:700px)]:data-[masonry=true]:gap-y-3"
+			class="widgets-grid"
 			data-masonry={masonryReady}
 			use:masonry={() => (masonryReady = true)}
 		>
@@ -109,12 +100,12 @@
 		</div>
 	</section>
 	{#if hiddenWidgets.length}
-		<details class="hidden-widgets mx-auto mb-5 max-w-[680px] rounded-lg border border-line px-3 open:pb-2.5" bind:open={hiddenOpen}>
-			<summary class="cursor-pointer py-2.5 text-[14px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-				Hidden widgets <span class="ml-1.5 text-[12px] font-normal text-muted">{hiddenWidgets.length}</span>
-			</summary>
+		<Disclosure card class="hidden-widgets" bind:open={hiddenOpen}>
+			{#snippet summary()}
+				Hidden widgets <span class="hidden-count">{hiddenWidgets.length}</span>
+			{/snippet}
 			{#each hiddenWidgets as definition (definition.id)}
-				<div class="flex items-center justify-between gap-3 border-t border-line py-1.5 text-[14px]" data-widget-id={definition.id}>
+				<div class="hidden-row" data-widget-id={definition.id}>
 					<span>{definition.name}</span>
 					<button
 						type="button"
@@ -124,6 +115,122 @@
 					>Restore</button>
 				</div>
 			{/each}
-		</details>
+		</Disclosure>
 	{/if}
 </div>
+
+<style>
+	section,
+	.widgets-layout :global(.hidden-widgets) {
+		margin-bottom: 20px;
+	}
+	h2 {
+		margin-bottom: 12px;
+		font-size: 17px;
+		font-weight: 600;
+	}
+	.widgets-grid {
+		display: grid;
+		grid-auto-flow: dense;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: 12px;
+	}
+	.widgets-grid[data-masonry='true'] {
+		grid-auto-rows: 1px;
+		row-gap: 0;
+	}
+	.built-in-row {
+		grid-row-end: span var(--card-rows, 1);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: 6px;
+		width: 100%;
+		min-width: 0;
+		padding: 6px 12px 8px;
+		font-size: 14px;
+	}
+	.built-in-row.has-skins {
+		padding-bottom: 4px;
+	}
+	.built-in-row.pinned {
+		border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+	}
+	.card-header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+	}
+	.card-title {
+		font-weight: 600;
+		line-height: 24px;
+	}
+	.card-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.action-btn {
+		display: grid;
+		place-items: center;
+		height: 24px;
+		min-height: 24px;
+		padding-block: 0;
+		color: var(--muted);
+	}
+	.visibility-button {
+		min-width: 68px;
+		padding-inline: 6px;
+		white-space: nowrap;
+	}
+	.visibility-button[data-visibility='pinned'] {
+		border-color: var(--accent);
+		background: var(--hover-soft);
+		color: var(--accent);
+	}
+	.hide-button {
+		width: 24px;
+		padding-inline: 0;
+	}
+	.widgets-layout :global(.hidden-widgets) {
+		padding: 0 12px;
+	}
+	.widgets-layout :global(.hidden-widgets[open]) {
+		padding-bottom: 10px;
+	}
+	.widgets-layout :global(.hidden-widgets > summary) {
+		padding-block: 10px;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.hidden-count {
+		margin-left: -2px;
+		font-size: 12px;
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.hidden-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		border-top: 1px solid var(--line);
+		padding-block: 6px;
+		font-size: 14px;
+	}
+	@media (max-width: 700px) {
+		.widgets-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.widgets-grid[data-masonry='true'] {
+			grid-auto-rows: auto;
+			row-gap: 12px;
+		}
+		.built-in-row {
+			grid-row-end: auto;
+		}
+	}
+</style>

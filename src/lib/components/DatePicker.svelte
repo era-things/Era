@@ -38,10 +38,10 @@
 
 <div class="era-form-label">
 	<label for={id + '-input'}>{label}</label>
-	<div class="relative">
+	<div class="field-wrap">
 		<input
 			bind:this={input}
-			class="era-field pr-[30px] invalid:not-placeholder-shown:border-[var(--danger)]"
+			class="era-field date-input"
 			id={id + '-input'}
 			type="text"
 			bind:value
@@ -56,14 +56,14 @@
 			}}
 		>
 			<Popover.Trigger
-				class="calendar-button absolute inset-y-[1px] right-[1px] grid w-[26px] place-items-center rounded-[2px] border-0 bg-transparent p-0 text-[var(--muted)]"
+				class="era-icon-btn calendar-button"
 				aria-label={'Choose ' + label.toLowerCase()}
 			>
 				<CalendarIcon size={14} strokeWidth={1.5} aria-hidden="true" />
 			</Popover.Trigger>
 			<Popover.Content
 				bind:ref={popup}
-				class="date-popup z-30 w-[min(280px,calc(100vw-16px))] rounded-[5px] border border-[var(--line)] bg-[var(--paper)] p-3 text-[var(--ink)] shadow-[0_6px_20px_rgb(0_0_0/12%)]"
+				class="era-popover date-popup"
 				aria-label={'Choose ' + label.toLowerCase()}
 				side="bottom"
 				sideOffset={6}
@@ -95,47 +95,35 @@
 					}}
 				>
 					{#snippet children({ months, weekdays })}
-						<Calendar.Header class="mb-2.5 flex items-center justify-between gap-2">
+						<Calendar.Header class="cal-header">
 							<Calendar.PrevButton>
 								{#snippet child({ props })}
-									<button
-										{...props}
-										aria-label="Previous month"
-										class="grid h-7 w-7 place-items-center rounded-[3px] border-0 bg-[var(--surface-subtle)] text-inherit"
-									>
+									<button {...props} aria-label="Previous month" class="era-icon-btn cal-nav">
 										<ChevronLeft size={16} aria-hidden="true" />
 									</button>
 								{/snippet}
 							</Calendar.PrevButton>
-							<Calendar.Heading class="text-[13px] font-semibold" />
+							<Calendar.Heading class="cal-heading" />
 							<Calendar.NextButton>
 								{#snippet child({ props })}
-									<button
-										{...props}
-										aria-label="Next month"
-										class="grid h-7 w-7 place-items-center rounded-[3px] border-0 bg-[var(--surface-subtle)] text-inherit"
-									>
+									<button {...props} aria-label="Next month" class="era-icon-btn cal-nav">
 										<ChevronRight size={16} aria-hidden="true" />
 									</button>
 								{/snippet}
 							</Calendar.NextButton>
 						</Calendar.Header>
 						{#each months as month (month.value.toString())}
-							<Calendar.Grid class="w-full border-collapse">
+							<Calendar.Grid class="cal-grid">
 								<Calendar.GridHead>
-									<Calendar.GridRow
-										class="mb-[5px] grid grid-cols-7 gap-[3px] text-center text-[10px] text-[var(--muted)]"
-									>
+									<Calendar.GridRow class="cal-weekdays">
 										{#each weekdays as weekday}
-											<Calendar.HeadCell class="font-normal">{weekday}</Calendar.HeadCell>
+											<Calendar.HeadCell class="cal-weekday">{weekday}</Calendar.HeadCell>
 										{/each}
 									</Calendar.GridRow>
 								</Calendar.GridHead>
-								<Calendar.GridBody class="grid gap-[3px]">
+								<Calendar.GridBody class="cal-body">
 									{#each month.weeks as weekDates}
-										<Calendar.GridRow
-											class="dates grid grid-cols-7 gap-[3px] text-center"
-										>
+										<Calendar.GridRow class="dates">
 											{#each weekDates as date (date.toString())}
 												{@const key = date.toString()}
 												{@const outside =
@@ -166,14 +154,12 @@
 						{/each}
 					{/snippet}
 				</Calendar.Root>
-				<footer
-					class="mt-2.5 flex items-center gap-3 border-t border-[var(--line)] pt-2 text-[11px]"
-				>
-					<span class="text-[#8a938c]">Past</span>
-					<span class="text-[var(--accent)]">Future</span>
+				<footer>
+					<span class="past-legend">Past</span>
+					<span class="future-legend">Future</span>
 					<button
 						type="button"
-						class="ml-auto rounded-[3px] border-0 bg-transparent px-2 py-[5px] text-[var(--accent)] hover:bg-[var(--hover-soft)] hover:text-[var(--ink)]"
+						class="today-jump"
 						onclick={() => {
 							value = today;
 							open = false;
@@ -186,40 +172,111 @@
 </div>
 
 <style>
-	:global(.date-popup) :global(.dates button) {
-		width: 100%;
-		height: 30px;
-		padding: 0;
-		border: 0;
-		border-radius: 3px;
-		background: transparent;
+	.field-wrap {
+		position: relative;
+	}
+	.date-input {
+		padding-right: 30px;
+	}
+	.date-input:invalid:not(:placeholder-shown) {
+		border-color: var(--danger);
+	}
+	.field-wrap :global(.calendar-button) {
+		position: absolute;
+		inset-block: 1px;
+		right: 1px;
+		height: auto;
+	}
+	:global(.date-popup) {
+		z-index: 30;
+		width: min(280px, calc(100vw - 16px));
+		padding: 12px;
+	}
+	:global(.date-popup .cal-header) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 10px;
+	}
+	:global(.date-popup .cal-nav) {
+		background: var(--surface-subtle);
 		color: inherit;
-		font: inherit;
+	}
+	:global(.date-popup .cal-heading) {
+		font-size: 13px;
+		font-weight: 600;
+	}
+	:global(.date-popup .cal-grid) {
+		width: 100%;
+	}
+	:global(.date-popup .cal-weekdays),
+	:global(.date-popup .dates) {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 3px;
+		text-align: center;
+	}
+	:global(.date-popup .cal-weekdays) {
+		margin-bottom: 5px;
+		font-size: 10px;
+		color: var(--muted);
+	}
+	:global(.date-popup .cal-weekday) {
+		font-weight: 400;
+	}
+	:global(.date-popup .cal-body) {
+		display: grid;
+		gap: 3px;
+	}
+	:global(.date-popup .dates button) {
+		width: 100%;
+		height: 28px;
+		border-radius: 3px;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 	}
-	:global(.date-popup) :global(.dates .past) {
+	:global(.date-popup .dates .past),
+	.past-legend {
 		color: #8a938c;
 	}
-	:global(.date-popup) :global(.dates .outside-month) {
+	:global(.date-popup .dates .outside-month) {
 		opacity: 0.6;
 	}
-	:global(.date-popup) :global(.dates .future) {
+	:global(.date-popup .dates .future) {
 		color: var(--accent);
 		background: #e9efe7;
 	}
-	:global(.date-popup) :global(.dates .today) {
+	.future-legend {
+		color: var(--accent);
+	}
+	:global(.date-popup .dates .today) {
 		outline: 1px solid var(--accent);
 		outline-offset: -1px;
 		font-weight: 750;
 		color: var(--accent);
 	}
-	:global(.date-popup) :global(.dates .selected) {
+	:global(.date-popup .dates .selected) {
 		background: var(--accent);
 		color: white;
 	}
-	:global(.date-popup) :global(button:hover:not(:disabled)) {
+	:global(.date-popup button:hover:not(:disabled)) {
 		background: var(--hover-soft);
 		color: var(--ink);
+	}
+	footer {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin-top: 10px;
+		border-top: 1px solid var(--line);
+		padding-top: 8px;
+		font-size: 11px;
+	}
+	.today-jump {
+		margin-left: auto;
+		border-radius: 3px;
+		padding: 5px 8px;
+		color: var(--accent);
 	}
 </style>

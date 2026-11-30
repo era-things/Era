@@ -34,15 +34,13 @@
 		</svg>
 		GitHub
 	</span>
-	<span class="commit-total">{commits(activity.commits)}</span>
+	<span class="commit-total era-truncate">{commits(activity.commits)}</span>
 	{#if top}
 		<span class="project-preview">
-			<span class="project-name" title={top.name.trim()}>{topName}</span>
+			<span class="project-name era-truncate" title={top.name.trim()}>{topName}</span>
 			{#if repositories.length > 1}<span>+{repositories.length - 1}</span>{/if}
 		</span>
-		<span class="drawer-chevron text-[var(--activity-muted)]"
-			><ChevronDown size={12} aria-hidden="true" /></span
-		>
+		<span class="drawer-chevron"><ChevronDown size={12} aria-hidden="true" /></span>
 	{:else}
 		{@render lines(activity.additions, activity.deletions)}
 	{/if}
@@ -109,21 +107,15 @@
 		gap: 6px;
 	}
 	.brand,
-	.project-preview {
+	.project-preview,
+	:global(.activity-row .drawer-chevron) {
 		color: var(--activity-muted);
 	}
 	.brand {
 		flex: none;
 	}
-	.commit-total,
-	.project-preview,
-	.project-name {
+	.project-preview {
 		min-width: 0;
-	}
-	.commit-total,
-	.project-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.project-preview,
 	:global(.activity-row) .line-totals {
@@ -139,8 +131,6 @@
 		color: #eab0b1;
 	}
 	.repository-list {
-		list-style: none;
-		margin: 0;
 		padding: 3px 8px;
 		border-radius: 0 0 4px 4px;
 		background: #edf1f3;
@@ -156,10 +146,6 @@
 	}
 	li + li {
 		border-top: 1px solid #d7dfe2;
-	}
-	a.repository-row {
-		color: inherit;
-		text-decoration: none;
 	}
 	a.repository-row:hover,
 	a.repository-row:focus-visible {

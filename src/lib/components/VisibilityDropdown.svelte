@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Popover } from 'bits-ui';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
+	import MenuPopover from './MenuPopover.svelte';
 
 	type Option = { id: string; name: string; color: string };
 
@@ -28,7 +28,6 @@
 		onisolate?: (id: string) => void;
 	} = $props();
 
-	let open = $state(false);
 	const allSelected = $derived(
 		groups.every(({ options }) => options.every(({ id }) => visibleIds.has(id)))
 	);
@@ -37,7 +36,7 @@
 {#snippet optionButton({ id, name, color }: Option)}
 	<button
 		type="button"
-		class="option"
+		class="era-menu-item option"
 		style:--option-color={color}
 		aria-pressed={visibleIds.has(id)}
 		aria-keyshortcuts={onisolate ? 'Shift+Enter' : undefined}
@@ -62,54 +61,45 @@
 	</button>
 {/snippet}
 
-<nav class="relative py-0.5" aria-label={accessibleLabel}>
-	<Popover.Root bind:open>
-		<Popover.Trigger class="trigger">
-			<span>{label}</span>
+<nav aria-label={accessibleLabel}>
+	<MenuPopover
+		triggerClass="era-btn-sm trigger"
+		menuClass="selector-panel"
+		menuRole="group"
+		menuAriaLabel={panelLabel}
+		sideOffset={3}
+	>
+		{#snippet trigger(open)}
+			<span class="era-truncate">{label}</span>
 			{#if open}
 				<ChevronUp size={13} aria-hidden="true" />
 			{:else}
 				<ChevronDown size={13} aria-hidden="true" />
 			{/if}
-		</Popover.Trigger>
-		<Popover.Content
-			class="selector-panel"
-			role="group"
-			aria-label={panelLabel}
-			sideOffset={3}
-			align="start"
-			trapFocus={false}
-		>
-			<button type="button" class="option" aria-pressed={allSelected} onclick={onreset}>
+		{/snippet}
+		<button type="button" class="era-menu-item option" aria-pressed={allSelected} onclick={onreset}>
+			<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
+			All
+		</button>
+		{#if onclear}
+			<button type="button" class="era-menu-item option" aria-pressed={!visibleIds.size} onclick={onclear}>
 				<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
-				All
+				None
 			</button>
-			{#if onclear}
-				<button type="button" class="option" aria-pressed={!visibleIds.size} onclick={onclear}>
-					<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
-					None
-				</button>
-			{/if}
-			{#each groups as group}
-				{#if group.label}<div class="group-label">{group.label}</div>{/if}
-				{#each group.options as option (option.id)}
-					{@render optionButton(option)}
-				{/each}
+		{/if}
+		{#each groups as group}
+			{#if group.label}<div class="group-label">{group.label}</div>{/if}
+			{#each group.options as option (option.id)}
+				{@render optionButton(option)}
 			{/each}
-		</Popover.Content>
-	</Popover.Root>
+		{/each}
+	</MenuPopover>
 </nav>
 
 <style>
-	nav :global(button),
-	button {
-		min-height: 28px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
-		color: var(--ink);
-		font: inherit;
-		font-size: 12px;
+	nav {
+		position: relative;
+		padding-block: 2px;
 	}
 	nav :global(.trigger) {
 		display: flex;
@@ -118,45 +108,21 @@
 		max-width: 100%;
 		padding: 4px 8px;
 	}
-	nav :global(.trigger span) {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
 	nav :global(.trigger svg) {
 		flex: none;
 	}
-	nav :global(button:hover),
 	nav :global(button[aria-expanded='true']) {
 		background: var(--hover);
 	}
-	nav :global(button:focus-visible) {
-		outline: 2px solid var(--accent);
-		outline-offset: -2px;
-	}
 	nav :global(.selector-panel) {
-		z-index: 20;
 		display: grid;
 		gap: 2px;
 		width: min(250px, calc(100vw - 64px));
 		max-height: min(320px, 55dvh);
-		padding: 4px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
-		box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
 	}
 	.option {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 4px 6px;
-		border-color: transparent;
-		text-align: start;
-		overflow-wrap: anywhere;
-		touch-action: manipulation;
 		user-select: none;
 	}
 	.check {

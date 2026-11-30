@@ -14,7 +14,7 @@
 
 <button
 	type="button"
-	class="emoji-button"
+	class="era-icon-btn lg emoji-button"
 	aria-label="Choose emoji"
 	title={value ? 'Change emoji (' + value + ')' : 'Choose emoji'}
 	aria-haspopup="dialog"
@@ -22,24 +22,19 @@
 	onclick={openPicker}
 >
 	{#if value}{value}{:else}
-		<Smile class="text-[var(--muted)] opacity-65" size={20} strokeWidth={1.5} aria-hidden="true" />
+		<Smile class="emoji-placeholder" size={20} strokeWidth={1.5} aria-hidden="true" />
 	{/if}
 </button>
 
 <style>
 	.emoji-button {
-		display: grid;
-		place-items: center;
-		width: 32px;
 		border: 1px solid var(--line);
-		border-radius: 3px;
 		background: var(--paper);
-		padding: 0;
-		height: 32px;
-		flex-shrink: 0;
+		color: var(--ink);
 		font: 22px/1 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;
 	}
-	.emoji-button:hover {
-		background: var(--hover);
+	.emoji-button :global(.emoji-placeholder) {
+		color: var(--muted);
+		opacity: 0.65;
 	}
 </style>

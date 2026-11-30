@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import X from '@lucide/svelte/icons/x';
 	import { validTime } from '../duration';
 	import { screenAppShares, type ScreenApp } from '../screen-apps';
 	import DurationInputs from './DurationInputs.svelte';
@@ -54,17 +55,17 @@
 		{onchange}
 	/>
 	{#if era}
-		<span class="era-name" title={name}>{name}</span>
+		<span class="era-name era-truncate" title={name}>{name}</span>
 		<button
 			type="button"
-			class="remove-time"
+			class="era-icon-btn sm remove-time"
 			aria-label={'Remove ' + name + ' timer'}
-			onclick={era.remove}>×</button
+			onclick={era.remove}><X size={13} strokeWidth={1.75} aria-hidden="true" /></button
 		>
 	{/if}
 	{#if top}
 		<span class="app-summary">
-			<span class="summary-name" title={top.name}>{top.name}</span>
+			<span class="era-truncate" title={top.name}>{top.name}</span>
 			{#if hasBreakdown}<span>{Math.round(top.share)}%</span>{/if}
 		</span>
 	{/if}
@@ -124,30 +125,15 @@
 		font-size: 11px;
 		white-space: nowrap;
 	}
-	.summary-name {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
 	.era-name {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		font-size: 11px;
 	}
 	.remove-time {
-		flex-shrink: 0;
+		--icon-btn-hover: var(--line);
 		margin-inline-start: auto;
-		border: 0;
-		border-radius: 2px;
-		padding: 0 4px;
-		line-height: 18px;
 		color: var(--time-muted);
-		background: transparent;
 	}
 	.remove-time:hover {
-		background: var(--line);
 		color: var(--ink);
 	}
 </style>

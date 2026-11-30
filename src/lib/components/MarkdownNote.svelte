@@ -37,15 +37,14 @@
 	});
 </script>
 
-<section class="note" class:compact aria-label={regionLabel}>
+<section class="era-note note" class:compact aria-label={regionLabel}>
 	<div bind:this={host}></div>
 	{#if error}<p role="alert">{error}</p>{/if}
 </section>
 
 <style>
 	.note {
-		min-width: 0;
-		min-height: 96px;
+		background: transparent;
 		--silkdown-h1-size: 1.6em;
 		--silkdown-h2-size: 1.4em;
 		--silkdown-h3-size: 1.2em;
@@ -60,9 +59,6 @@
 		border: 1px solid transparent;
 		border-radius: 4px;
 		background: var(--surface-subtle);
-		color: var(--ink);
-		font: inherit;
-		font-size: 13px;
 		line-height: 1.5;
 	}
 	.note :global(.cm-editor:hover) {
@@ -95,12 +91,6 @@
 		text-align: center;
 		text-indent: 0;
 		color: var(--muted);
-	}
-	.note :global(.sd-task-checkbox) {
-		accent-color: var(--accent);
-	}
-	.compact {
-		min-height: 0;
 	}
 	.compact :global(.cm-editor),
 	.compact :global(.cm-scroller) {

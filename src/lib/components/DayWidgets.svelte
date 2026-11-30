@@ -159,6 +159,10 @@
 				add: () => changeMeasure(measure.id, measure.type === 'boolean' ? false : 0)
 			}))
 	]);
+	const remote = (value: string | number | boolean | null | undefined) => ({
+		revision: remoteRevision,
+		value
+	});
 </script>
 
 {#snippet widget(id: WidgetId)}
@@ -175,9 +179,8 @@
 	<div class="day-widgets" use:reflow>
 		{#each mainWidgets as definition (definition.id)}
 			<div
-				class:compact-widget={definition.compact}
-				class:full-widget={!definition.compact}
-				use:highlightRemote={{ revision: remoteRevision, value: highlightValue(definition.id) }}
+				class={definition.compact ? 'compact-widget' : 'full-widget'}
+				use:highlightRemote={remote(highlightValue(definition.id))}
 				transition:pop
 			>
 				{@render widget(definition.id)}
@@ -187,7 +190,7 @@
 			{#each timeWidgets as definition (definition.id)}
 				<div
 					class="time-widget-row"
-					use:highlightRemote={{ revision: remoteRevision, value: highlightValue(definition.id) }}
+					use:highlightRemote={remote(highlightValue(definition.id))}
 					transition:pop
 				>
 					{@render widget(definition.id)}
@@ -197,10 +200,7 @@
 				<div
 					class="time-widget-row"
 					use:focusDraft={draftTimers.includes(era.id)}
-					use:highlightRemote={{
-						revision: remoteRevision,
-						value: eraEntries?.[era.id]?.values?.hours
-					}}
+					use:highlightRemote={remote(eraEntries?.[era.id]?.values?.hours)}
 				>
 					<TimeWidget
 						era={{ ...era, remove: () => changeEraTime(era.id, null) }}
@@ -213,10 +213,9 @@
 		{#if gitHubActivity}
 			<div
 				class="full-widget"
-				use:highlightRemote={{
-					revision: remoteRevision,
-					value: `${gitHubActivity.commits}/${gitHubActivity.additions}/${gitHubActivity.deletions}`
-				}}
+				use:highlightRemote={remote(
+					`${gitHubActivity.commits}/${gitHubActivity.additions}/${gitHubActivity.deletions}`
+				)}
 				transition:pop
 			>
 				<GitHubActivityWidget activity={gitHubActivity} />

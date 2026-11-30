@@ -1,4 +1,5 @@
 <script lang="ts">
+	import X from '@lucide/svelte/icons/x';
 	import { getAppState } from '../app-state.svelte';
 	import type { EraHistoryPage, EraHistoryRow } from '../calendar-view';
 	import {
@@ -8,6 +9,7 @@
 		type DateKey
 	} from '../calendar';
 	import { eraValueLabel, type Era } from '../eras';
+	import { createRemoteQuery } from '../remote-query.svelte';
 
 	const dateColumns = ['weekday', 'month', 'day', 'year'];
 
@@ -21,37 +23,18 @@
 		onunmark: (date: DateKey) => void;
 	} = $props();
 	const app = getAppState();
-	let page = $state.raw<EraHistoryPage>({ rows: [] });
 	let cursors = $state.raw<DateKey[]>([]);
-	let pending = $state(true);
-	let error = $state(false);
-	let retry = $state(0);
 	let list = $state<HTMLUListElement>();
 
-	$effect(() => {
+	const history = createRemoteQuery<EraHistoryPage>({ rows: [] }, (signal) => {
 		app.revision;
-		retry;
 		const query = new URLSearchParams();
 		const cursor = cursors.at(-1);
 		if (cursor) query.set('before', cursor);
-		const controller = new AbortController();
-		pending = true;
-		error = false;
-		void fetch(`/api/eras/${era.id}/history?${query}`, { signal: controller.signal })
-			.then((response) => {
-				if (!response.ok) throw new Error('History unavailable');
-				return response.json() as Promise<EraHistoryPage>;
-			})
-			.then((result) => {
-				if (!controller.signal.aborted) page = result;
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) error = true;
-			})
-			.finally(() => {
-				if (!controller.signal.aborted) pending = false;
-			});
-		return () => controller.abort();
+		return fetch(`/api/eras/${era.id}/history?${query}`, { signal }).then((response) => {
+			if (!response.ok) throw new Error('History unavailable');
+			return response.json() as Promise<EraHistoryPage>;
+		});
 	});
 
 	function showPage(next: DateKey[]) {
@@ -61,7 +44,7 @@
 
 	const historyMonths = $derived.by(() => {
 		const months = new Map<string, EraHistoryRow[]>();
-		for (const entry of page.rows) {
+		for (const entry of history.data.rows) {
 			const month = entry.date.slice(0, 7);
 			if (!months.has(month)) months.set(month, []);
 			months.get(month)!.push(entry);
@@ -70,7 +53,7 @@
 	});
 </script>
 
-<ul class="history-list" aria-label="Linked days" aria-busy={pending} bind:this={list}>
+<ul class="history-list" aria-label="Linked days" aria-busy={history.loading} bind:this={list}>
 	{#each historyMonths as [month, entries] (month)}
 		<li class="history-month">
 			<h3>{monthYearFormat.format(asDate(entries[0].date))}</h3>
@@ -101,8 +84,10 @@
 						{#if entry.marked}
 							<button
 								type="button"
+								class="era-icon-btn sm unmark"
 								aria-label={'Unmark ' + date}
-								onclick={() => onunmark(date)}>×</button
+								onclick={() => onunmark(date)}
+								><X size={13} strokeWidth={1.75} aria-hidden="true" /></button
 							>
 						{/if}
 					</li>
@@ -111,33 +96,25 @@
 		</li>
 	{/each}
 </ul>
-{#if error}
-	<p role="alert">Could not load linked days. <button type="button" class="era-btn" onclick={() => retry++}>Retry</button></p>
+{#if history.error}
+	<p role="alert">Could not load linked days. <button type="button" class="era-btn" onclick={history.retry}>Retry</button></p>
 {/if}
-{#if cursors.length || page.before}
+{#if cursors.length || history.data.before}
 	<nav class="history-pages" aria-label="Linked day pages">
-		<button class="era-btn" type="button" disabled={pending || !cursors.length} onclick={() => showPage(cursors.slice(0, -1))}>Newer</button>
-		<button class="era-btn" type="button" disabled={pending || !page.before} onclick={() => { if (page.before) showPage([...cursors, page.before]); }}>Older</button>
+		<button class="era-btn" type="button" disabled={history.loading || !cursors.length} onclick={() => showPage(cursors.slice(0, -1))}>Newer</button>
+		<button class="era-btn" type="button" disabled={history.loading || !history.data.before} onclick={() => { if (history.data.before) showPage([...cursors, history.data.before]); }}>Older</button>
 	</nav>
 {/if}
 
 <style>
-	ul {
-		margin: 0;
-		list-style: none;
-		padding: 0;
-	}
 	a {
 		display: block;
-		color: inherit;
-		text-decoration: none;
 		overflow-wrap: anywhere;
 	}
 	a:hover {
 		background: var(--hover);
 	}
 	a:focus-visible {
-		outline: 2px solid var(--accent);
 		outline-offset: -2px;
 	}
 	.history-list {
@@ -152,7 +129,6 @@
 		position: sticky;
 		inset-block-start: 0;
 		z-index: 1;
-		margin: 0;
 		padding: 4px;
 		background: var(--paper);
 		color: var(--muted);
@@ -202,17 +178,9 @@
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
-	.history-list button {
-		min-height: 24px;
-		padding: 0;
+	.history-list .unmark {
 		margin-inline-start: 6px;
-		border: 1px solid transparent;
-		border-radius: 4px;
-		background: transparent;
-		font-size: 12px;
-	}
-	.history-list button:hover {
-		background: var(--hover);
+		color: var(--ink);
 	}
 	.history-pages {
 		display: flex;

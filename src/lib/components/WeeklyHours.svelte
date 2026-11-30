@@ -2,13 +2,20 @@
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
-	import { addDays, asDate, monthDayFormat, weekdayOffset, type DateKey } from '../calendar';
-	import { formatDuration } from '../duration';
+	import { addDays, weekdayOffset, type DateKey } from '../calendar';
 	import type { Era, EraDays } from '../eras';
 	import { readStorage, writeStorage } from '../storage';
-	import { regularHourColor, weeklyHours, WEEKLY_HOURS_WIDGETS_KEY } from '../weekly-hours';
+	import {
+		regularHourColor,
+		weeklyDotCenters,
+		weeklyHours,
+		weeklyHoursColumns,
+		weeklyHoursScale,
+		WEEKLY_HOURS_WIDGETS_KEY
+	} from '../weekly-hours';
 	import { HOUR_WIDGETS, type HourWidgetData } from '../widgets';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
+	import WeeklyHoursTooltip from './WeeklyHoursTooltip.svelte';
 
 	let {
 		eras = [],
@@ -80,59 +87,27 @@
 	const stripes = `url(#${id}-stripes)`;
 	const dotSpacing = 6;
 	const dotRadius = 1;
-	const dotCenters = $derived.by(() => {
-		const count = Math.max(1, Math.floor(cell / dotSpacing));
-		const first = (cell - (count - 1) * dotSpacing) / 2;
-		return Array.from({ length: count }, (_, index) => first + index * dotSpacing);
-	});
+	const dotCenters = $derived(weeklyDotCenters(cell, dotSpacing));
 	const height = 200;
 	const inset = 9;
-	const bottom = height - inset;
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const hoverDuration = $derived(motion.current ? 120 : 0);
-	const interval = $derived(data ? Math.max(1, Math.ceil(Math.max(...data.totals) / 180)) : 1);
-	const ticks = $derived([3 * interval, 2 * interval, interval, 0]);
-	const pixelsPerMinute = $derived((height - 2 * inset) / (60 * ticks[0]));
+	const scale = $derived(weeklyHoursScale(data?.totals ?? [], height, inset));
+	const bottom = $derived(scale.bottom);
+	const ticks = $derived(scale.ticks);
+	const pixelsPerMinute = $derived(scale.pixelsPerMinute);
 	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
 	const weeksPerChunk = 16;
 	const start = $derived(Math.floor(firstColumn / weeksPerChunk) * weeksPerChunk);
 	const end = $derived(
 		Math.min(Math.ceil(lastColumn / weeksPerChunk) * weeksPerChunk, data?.weeks.length ?? 0)
 	);
-	const columns = $derived.by(() => {
-		if (!data) return [];
-		const weeks = [];
-		for (let index = start; index < end; index++) {
-			if (!data.totals[index]) continue;
-			let y = bottom;
-			let regularTop = bottom;
-			const bars = [];
-			for (const source of data.series) {
-				const minutes = source.minutes[index];
-				if (!minutes) continue;
-				const barHeight = minutes * pixelsPerMinute;
-				y -= barHeight;
-				const regular = 'widget' in source;
-				if (regular) regularTop = y;
-				bars.push({
-					id: source.id,
-					name: source.name,
-					color: source.color,
-					minutes,
-					regular,
-					y,
-					height: barHeight
-				});
-			}
-			weeks.push({ index, bars, regularTop, current: data.weeks[index] === currentMonday });
-		}
-		return weeks;
-	});
+	const columns = $derived(
+		data ? weeklyHoursColumns(data, start, end, bottom, pixelsPerMinute, currentMonday) : []
+	);
 
 	let chart: HTMLDivElement;
 	let pointer = $state<{ index: number; x: number; y: number; barY?: number }>();
-	let tooltipWidth = $state(0);
-	let tooltipHeight = $state(0);
 	const pointerIndex = $derived(pointer?.index);
 	const hoveredWeekIndex = $derived(
 		data
@@ -147,7 +122,6 @@
 			? undefined
 			: hoveredColumn?.bars.find((bar) => y >= bar.y && y < bar.y + bar.height);
 	});
-	const tooltipBars = $derived(hoveredColumn?.bars.toReversed() ?? []);
 
 	function clearHover() {
 		pointer = undefined;
@@ -281,32 +255,15 @@
 		</div>
 	{/if}
 	{#if pointer && data && hoveredColumn}
-		{@const week = data.weeks[hoveredColumn.index]}
-		<div
-			class="weekly-hours-tooltip"
-			role="tooltip"
-			bind:offsetWidth={tooltipWidth}
-			bind:offsetHeight={tooltipHeight}
-			style:left={Math.max(
-				4,
-				pointer.x + tooltipWidth + 12 > window.innerWidth
-					? pointer.x - tooltipWidth - 12
-					: pointer.x + 12
-			) + 'px'}
-			style:top={Math.max(4, pointer.y - tooltipHeight - 8) + 'px'}
-			transition:fade={{ duration: hoverDuration }}
-		>
-			<strong>{monthDayFormat.formatRange(asDate(week), asDate(addDays(week, 6)))}</strong>
-			{#if hoveredColumn.current}<div class="week-status">Week in progress</div>{/if}
-			{#each tooltipBars as bar (bar.id)}
-				<div class="tooltip-series" class:highlighted={hoveredSegment?.id === bar.id}>
-					<span class="swatch" style:background={bar.color} aria-hidden="true"></span>{bar.name} · {formatDuration(
-						bar.minutes
-					)}
-				</div>
-			{/each}
-			<div>Total · {formatDuration(data.totals[hoveredColumn.index])}</div>
-		</div>
+		<WeeklyHoursTooltip
+			{pointer}
+			week={data.weeks[hoveredColumn.index]}
+			current={hoveredColumn.current}
+			bars={hoveredColumn.bars}
+			totalMinutes={data.totals[hoveredColumn.index]}
+			highlightedId={hoveredSegment?.id}
+			duration={hoverDuration}
+		/>
 	{/if}
 </div>
 
@@ -369,37 +326,5 @@
 		fill: color-mix(in srgb, var(--paper) 16%, transparent);
 		stroke: color-mix(in srgb, var(--ink) 65%, transparent);
 		pointer-events: none;
-	}
-	.weekly-hours-tooltip {
-		position: fixed;
-		z-index: 50;
-		pointer-events: none;
-		max-width: min(260px, 70vw);
-		overflow-wrap: anywhere;
-		padding: 8px 10px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
-		color: var(--ink);
-		font-size: 12px;
-		box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent);
-	}
-	.week-status {
-		color: var(--muted);
-	}
-	.tooltip-series {
-		margin-inline: -4px;
-		padding-inline: 4px;
-		border-radius: 3px;
-	}
-	.tooltip-series.highlighted {
-		background: color-mix(in srgb, var(--ink) 8%, transparent);
-	}
-	.swatch {
-		display: inline-block;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		margin-inline-end: 6px;
 	}
 </style>

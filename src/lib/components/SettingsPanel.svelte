@@ -78,91 +78,145 @@
 	const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
 </script>
 
-<div
-	class="flex-1 overflow-auto px-[var(--app-gutter)] py-3"
-	id="settings-panel"
-	role="tabpanel"
-	aria-labelledby="tab-settings"
->
-	<div class="flex flex-wrap items-center gap-2">
-		<button
-			type="button"
-			class="era-btn inline-flex items-center gap-1.5"
-			disabled={importing}
-			onclick={exportData}
-		>
-			<Download size={16} strokeWidth={1.7} aria-hidden="true" />
-			Export data
-		</button>
-		<button
-			type="button"
-			class="era-btn inline-flex items-center gap-1.5"
-			disabled={importing}
-			onclick={() => fileInput.click()}
-		>
-			<Upload size={16} strokeWidth={1.7} aria-hidden="true" />
-			Import data
-		</button>
-		<input
-			type="file"
-			accept=".json,application/json"
-			hidden
-			bind:this={fileInput}
-			onchange={chooseBackup}
-		/>
-	</div>
-	{#if status}<p class="mt-3 text-[13px] text-[var(--muted)]" role="status">{status}</p>{/if}
-	{#if error}<p class="mt-3 text-[13px] text-[var(--danger)]" role="alert">{error}</p>{/if}
-	{#if pending}
-		<div class="mt-3 grid gap-2 border-l-2 border-[var(--accent)] pl-3" role="group" aria-label="Import summary">
-			<p class="m-0 text-[13px] text-[var(--muted)]">
-				Import data for <strong class="text-[var(--ink)]">{days(pending.preview.days)}</strong>. Existing values will be
-				overwritten on
-				<strong class="text-[var(--ink)]">{days(pending.preview.overwrittenDays)}</strong>.
-			</p>
-			{#if pending.preview.overwritesOtherData}
-				<p class="m-0 text-[13px] text-[var(--muted)]">
-					This also updates existing settings, measure definitions, reminders, or eras.
-				</p>
-			{/if}
-			<div class="flex flex-wrap items-center gap-2">
-				<button type="button" class="era-btn" disabled={importing} onclick={confirmImport}
-					>Confirm import</button
-				>
-				<button
-					type="button"
-					class="era-btn"
-					disabled={importing}
-					onclick={() => {
-						pending = undefined;
-						status = error = '';
-					}}>Cancel</button
-				>
-			</div>
-		</div>
-	{/if}
-	<div class="mt-4 flex flex-wrap items-center gap-2">
-		<label class="inline-flex items-center gap-1 text-[12px]">
-			Grid color
-			<input
-				type="color"
-				class="h-7 w-9 cursor-pointer rounded border border-[var(--line)] bg-transparent p-0.5"
-				value={timelineColor}
-				disabled={importing}
-				onchange={(event) => app.setTimelineColor(event.currentTarget.value)}
-			/>
-		</label>
-		<span class="inline-flex items-center gap-1 text-[12px]" aria-hidden="true">
-			<span class="h-[18px] w-[18px] rounded-[1px] bg-[var(--year-light)]"></span>
-			<span class="h-[18px] w-[18px] rounded-[1px] bg-[var(--year-dark)]"></span>
-		</span>
-		{#if timelineColor !== DEFAULT_TIMELINE_COLOR}
+<div class="row">
+	<button
+		type="button"
+		class="era-btn icon-action"
+		disabled={importing}
+		onclick={exportData}
+	>
+		<Download size={16} strokeWidth={1.7} aria-hidden="true" />
+		Export data
+	</button>
+	<button
+		type="button"
+		class="era-btn icon-action"
+		disabled={importing}
+		onclick={() => fileInput.click()}
+	>
+		<Upload size={16} strokeWidth={1.7} aria-hidden="true" />
+		Import data
+	</button>
+	<input
+		type="file"
+		accept=".json,application/json"
+		hidden
+		bind:this={fileInput}
+		onchange={chooseBackup}
+	/>
+</div>
+{#if status}<p class="status" role="status">{status}</p>{/if}
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if pending}
+	<div class="import-summary" role="group" aria-label="Import summary">
+		<p>
+			Import data for <strong>{days(pending.preview.days)}</strong>. Existing values will be
+			overwritten on
+			<strong>{days(pending.preview.overwrittenDays)}</strong>.
+		</p>
+		{#if pending.preview.overwritesOtherData}
+			<p>This also updates existing settings, measure definitions, reminders, or eras.</p>
+		{/if}
+		<div class="row">
+			<button type="button" class="era-btn" disabled={importing} onclick={confirmImport}
+				>Confirm import</button
+			>
 			<button
 				type="button"
 				class="era-btn"
 				disabled={importing}
-				onclick={() => app.setTimelineColor(DEFAULT_TIMELINE_COLOR)}>Reset grid color</button
+				onclick={() => {
+					pending = undefined;
+					status = error = '';
+				}}>Cancel</button
 			>
-		{/if}
+		</div>
 	</div>
+{/if}
+<div class="row color-row">
+	<label class="color-label">
+		Grid color
+		<input
+			type="color"
+			value={timelineColor}
+			disabled={importing}
+			onchange={(event) => app.setTimelineColor(event.currentTarget.value)}
+		/>
+	</label>
+	<span class="swatches" aria-hidden="true">
+		<span class="swatch-light"></span>
+		<span class="swatch-dark"></span>
+	</span>
+	{#if timelineColor !== DEFAULT_TIMELINE_COLOR}
+		<button
+			type="button"
+			class="era-btn"
+			disabled={importing}
+			onclick={() => app.setTimelineColor(DEFAULT_TIMELINE_COLOR)}>Reset grid color</button
+		>
+	{/if}
 </div>
+
+<style>
+	.row,
+	.icon-action,
+	.color-label,
+	.swatches {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.icon-action {
+		display: inline-flex;
+		gap: 6px;
+	}
+	.status,
+	.error,
+	.import-summary {
+		margin-top: 12px;
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.error {
+		color: var(--danger);
+	}
+	.import-summary {
+		display: grid;
+		gap: 8px;
+		border-left: 2px solid var(--accent);
+		padding-left: 12px;
+	}
+	strong {
+		color: var(--ink);
+	}
+	.color-row {
+		margin-top: 16px;
+	}
+	.color-label,
+	.swatches {
+		display: inline-flex;
+		gap: 4px;
+		font-size: 12px;
+	}
+	input[type='color'] {
+		width: 36px;
+		height: 28px;
+		padding: 2px;
+		border: 1px solid var(--line);
+		border-radius: 4px;
+		cursor: pointer;
+	}
+	.swatch-light,
+	.swatch-dark {
+		width: 18px;
+		height: 18px;
+		border-radius: 1px;
+	}
+	.swatch-light {
+		background: var(--year-light);
+	}
+	.swatch-dark {
+		background: var(--year-dark);
+	}
+</style>

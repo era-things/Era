@@ -67,3 +67,72 @@ export function weeklyHours(
 	}
 	return { weeks, series: [...widgetSeries, ...eraSeries], totals };
 }
+
+export type WeeklyHoursData = ReturnType<typeof weeklyHours>;
+
+export type WeeklyBar = {
+	id: string;
+	name: string;
+	color: string;
+	minutes: number;
+	regular: boolean;
+	y: number;
+	height: number;
+};
+
+export type WeeklyColumn = {
+	index: number;
+	bars: WeeklyBar[];
+	regularTop: number;
+	current: boolean;
+};
+
+export function weeklyDotCenters(cell: number, dotSpacing = 6): number[] {
+	const count = Math.max(1, Math.floor(cell / dotSpacing));
+	const first = (cell - (count - 1) * dotSpacing) / 2;
+	return Array.from({ length: count }, (_, index) => first + index * dotSpacing);
+}
+
+export function weeklyHoursScale(totals: readonly number[], height: number, inset: number) {
+	const bottom = height - inset;
+	const interval = Math.max(1, Math.ceil(Math.max(0, ...totals) / 180));
+	const ticks = [3 * interval, 2 * interval, interval, 0];
+	const pixelsPerMinute = (height - 2 * inset) / (60 * ticks[0]);
+	return { bottom, ticks, pixelsPerMinute };
+}
+
+export function weeklyHoursColumns(
+	data: WeeklyHoursData,
+	start: number,
+	end: number,
+	bottom: number,
+	pixelsPerMinute: number,
+	currentMonday: DateKey
+): WeeklyColumn[] {
+	const weeks: WeeklyColumn[] = [];
+	for (let index = start; index < end; index++) {
+		if (!data.totals[index]) continue;
+		let y = bottom;
+		let regularTop = bottom;
+		const bars: WeeklyBar[] = [];
+		for (const source of data.series) {
+			const minutes = source.minutes[index];
+			if (!minutes) continue;
+			const barHeight = minutes * pixelsPerMinute;
+			y -= barHeight;
+			const regular = 'widget' in source;
+			if (regular) regularTop = y;
+			bars.push({
+				id: source.id,
+				name: source.name,
+				color: source.color,
+				minutes,
+				regular,
+				y,
+				height: barHeight
+			});
+		}
+		weeks.push({ index, bars, regularTop, current: data.weeks[index] === currentMonday });
+	}
+	return weeks;
+}

@@ -24,7 +24,7 @@
 	});
 </script>
 
-<section class="markdown-preview" class:compact aria-label={regionLabel}>
+<section class="era-note markdown-preview" class:compact aria-label={regionLabel}>
 	{#if html !== undefined}
 		{@html html}
 	{:else}
@@ -34,18 +34,13 @@
 
 <style>
 	.markdown-preview {
-		min-width: 0;
-		min-height: 96px;
 		max-height: 400px;
+		padding: 8px;
 		overflow: auto;
 		overflow-wrap: anywhere;
-		border: 1px solid transparent;
-		border-radius: 6px;
-		background: var(--surface-subtle);
-		font-size: 13px;
 	}
 	.compact {
-		min-height: 0;
+		padding: 0;
 		background: transparent;
 	}
 	.plain-text {
@@ -77,9 +72,6 @@
 	}
 	.markdown-preview :global(.task) {
 		list-style: none;
-	}
-	.markdown-preview :global(input[type='checkbox']) {
-		accent-color: var(--accent);
 	}
 	.markdown-preview :global(blockquote) {
 		border-inline-start: 2px solid var(--muted);

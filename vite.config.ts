@@ -1,6 +1,5 @@
 import adapter from '@sveltejs/adapter-bun';
 import { sveltekit } from '@sveltejs/kit/vite';
-import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -29,5 +28,5 @@ export default defineConfig({
 	},
 	ssr: { external: ['bun:sqlite'] },
 	// The JSON API checks browser origins itself and also accepts bodyless HTTP DELETEs.
-	plugins: [tailwindcss(), sveltekit({ adapter: adapter({ precompress: true }), csrf: { trustedOrigins: ['*'] } })]
+	plugins: [sveltekit({ adapter: adapter({ precompress: true }), csrf: { trustedOrigins: ['*'] } })]
 });

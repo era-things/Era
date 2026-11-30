@@ -16,10 +16,17 @@
 </script>
 
 {#if expandable}
-	<details class="widget-drawer [grid-area:1/1]" out:pop>
+	<details class="widget-drawer" out:pop>
 		<summary class={['widget-row', rowClass]}>{@render row()}</summary>
 		{@render drawer?.()}
 	</details>
 {:else}
-	<div class={['widget-row [grid-area:1/1]', rowClass]}>{@render row()}</div>
+	<div class={['widget-row', rowClass]}>{@render row()}</div>
 {/if}
+
+<style>
+	.widget-drawer,
+	div.widget-row {
+		grid-area: 1 / 1;
+	}
+</style>

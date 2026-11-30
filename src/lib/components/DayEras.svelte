@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Popover } from 'bits-ui';
+	import X from '@lucide/svelte/icons/x';
 	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
 	import { eraPalette } from '../eras';
+	import MenuPopover from './MenuPopover.svelte';
 
 	let { day }: { day: DateKey } = $props();
 
@@ -11,6 +12,9 @@
 	const entries = $derived(app.data.eraDays[day] ?? {});
 	let choosing = $state(false);
 	const choices = $derived(eras.filter((era) => !era.archived && !entries[era.id]?.marked));
+	const choiceItems = $derived(
+		choices.map((era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright }))
+	);
 	const linked = $derived(eras.filter(({ id }) => entries[id]));
 
 	function mark(id: string, marked: boolean) {
@@ -20,50 +24,45 @@
 
 {#if linked.length || eras.some(({ archived }) => !archived)}
 	<div class="day-eras" role="group" aria-label="Day eras">
-		<Popover.Root open={choosing && choices.length > 0} onOpenChange={(next) => (choosing = next)}>
-			<div class="tags">
-				{#each linked as era (era.id)}
-					<span class="tag" style:--era-fill={eraPalette(era).faint}>
-						<a href={'/eras?era=' + era.id} title={era.name}>{era.name}</a>
-						{#if entries[era.id]?.marked}
-							<button
-								type="button"
-								aria-label={'Unmark ' + era.name}
-								onclick={() => mark(era.id, false)}>×</button
-							>
-						{/if}
-					</span>
-				{/each}
-				<Popover.Trigger class="add-era" hidden={!choices.length}>+ Era</Popover.Trigger>
-			</div>
-			<Popover.Content
-				class="choices"
-				role="group"
-				aria-label="Choose era"
-				side="bottom"
-				sideOffset={4}
-				align="start"
-				trapFocus={false}
-			>
-				{#each choices as era (era.id)}
-					<button
-						type="button"
-						onclick={() => {
-							if (mark(era.id, true)) choosing = false;
-						}}
-					>
-						<span class="era-swatch" style:background={eraPalette(era).bright} aria-hidden="true"
-						></span>
-						{era.name}
-					</button>
-				{/each}
-			</Popover.Content>
-		</Popover.Root>
+		<MenuPopover
+			open={choosing && choices.length > 0}
+			onOpenChange={(next) => (choosing = next)}
+			items={choiceItems}
+			triggerClass="add-era"
+			triggerLabel="+ Era"
+			triggerHidden={!choices.length}
+			menuClass="choices"
+			menuRole="group"
+			menuAriaLabel="Choose era"
+			onselect={(item) => mark(item.id, true)}
+		>
+			{#snippet wrapTrigger(button)}
+				<div class="tags">
+					{#each linked as era (era.id)}
+						<span class="tag" style:--era-fill={eraPalette(era).faint}>
+							<a class="era-truncate" href={'/eras?era=' + era.id} title={era.name}>{era.name}</a>
+							{#if entries[era.id]?.marked}
+								<button
+									type="button"
+									class="era-icon-btn sm"
+									aria-label={'Unmark ' + era.name}
+									onclick={() => mark(era.id, false)}
+									><X size={12} strokeWidth={1.75} aria-hidden="true" /></button
+								>
+							{/if}
+						</span>
+					{/each}
+					{@render button()}
+				</div>
+			{/snippet}
+		</MenuPopover>
 	</div>
 {/if}
 
 <style>
 	.day-eras {
+		--menu-hover: var(--hover-soft);
+		--icon-btn-hover: var(--hover-soft);
 		margin-top: 10px;
 		font-size: 12px;
 	}
@@ -82,52 +81,22 @@
 	}
 	a {
 		padding: 3px 5px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		color: var(--ink);
-		text-decoration: none;
 	}
 	a:hover {
 		text-decoration: underline;
 	}
-	a:focus-visible {
-		outline: 2px solid var(--accent);
-	}
-	.day-eras :global(button),
-	button {
-		border: 0;
-		border-radius: 3px;
-		padding: 3px 5px;
-		background: transparent;
-		color: var(--muted);
-	}
-	.day-eras :global(button:hover),
-	button:hover {
-		background: var(--hover-soft);
-	}
-	.tag button {
-		flex-shrink: 0;
-	}
 	.day-eras :global(.add-era) {
 		border: 1px solid var(--line);
+		border-radius: 3px;
+		padding: 3px 5px;
+		color: var(--muted);
+	}
+	.day-eras :global(.add-era:hover) {
+		background: var(--hover-soft);
 	}
 	.day-eras :global(.choices) {
-		z-index: 20;
 		display: grid;
 		min-width: 160px;
-		padding: 4px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
-		box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
-	}
-	.day-eras :global(.choices button) {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 6px;
-		text-align: left;
-		overflow-wrap: anywhere;
 	}
 </style>

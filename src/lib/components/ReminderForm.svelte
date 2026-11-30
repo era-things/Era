@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { isDateKey, type DateKey } from '../calendar';
 	import DatePicker from './DatePicker.svelte';
+	import FormActions from './FormActions.svelte';
 	import {
 		PERIODIC_PERIODS,
 		createReminder,
@@ -98,7 +99,6 @@
 </script>
 
 <form
-	class="grid gap-3 p-3"
 	onsubmit={save}
 	aria-label={reminder
 		? 'Edit reminder: ' + reminder.text
@@ -106,9 +106,9 @@
 			? 'New one-off reminder'
 			: 'New periodic reminder'}
 >
-	<div class={['grid gap-2.5', kind === 'once' ? 'grid-cols-[minmax(0,1fr)_148px]' : 'grid-cols-2']}>
-		<label class={['era-form-label', kind === 'periodic' && 'col-span-full']}
-			>Text<textarea class="era-field h-8 resize-y" bind:this={textInput} bind:value={draft.text} rows="1" maxlength="500" required
+	<div class={['fields', kind]}>
+		<label class={['era-form-label', kind === 'periodic' && 'full-row']}
+			>Text<textarea class="era-field" bind:this={textInput} bind:value={draft.text} rows="1" maxlength="500" required
 			></textarea></label
 		>
 		{#if kind === 'periodic'}<label class="era-form-label"
@@ -118,21 +118,21 @@
 			>{/if}
 		<DatePicker label="Starting date" bind:value={draft.start} {today} />
 	</div>
-	<div class="flex flex-wrap items-center gap-2.5">
-		<div class="flex flex-wrap items-center gap-2 text-[12px]">
-			<label class="flex cursor-pointer items-center gap-2"
-				><input class="size-4 accent-accent" type="checkbox" bind:checked={draft.overrideEmoji} /><span
+	<div class="footer-row">
+		<div class="override-controls">
+			<label class="override-toggle"
+				><input type="checkbox" bind:checked={draft.overrideEmoji} /><span
 					>Override emoji with ❗</span
 				></label
 			>
 			{#if draft.overrideEmoji}
-				<div class="flex items-center gap-2">
-					<select aria-label="Show override" class="era-field w-28" bind:value={draft.leadMode}
+				<div class="lead-inputs">
+					<select aria-label="Show override" class="era-field lead-mode" bind:value={draft.leadMode}
 						><option value="days">Days before</option><option value="always">Always</option></select
 					>
 					{#if draft.leadMode === 'days'}<input
 							aria-label="Days before"
-							class="era-field w-16"
+							class="era-field lead-days"
 							type="number"
 							min="0"
 							step="1"
@@ -143,20 +143,76 @@
 				</div>
 			{/if}
 		</div>
-		<div class="ml-auto flex flex-wrap gap-2">
-			<button type="submit" class="era-btn era-btn-primary" disabled={!dirty}
-				>{reminder ? 'Save changes' : 'Create reminder'}</button
-			>
-			{#if reminder}
-				{#if dirty}<button type="button" class="era-btn" onclick={reset}>Reset</button>{/if}
-				{#if ondelete}<button
-						type="button"
-						class="era-btn"
-						aria-label={'Delete reminder: ' + reminder.text}
-						onclick={ondelete}>Delete</button
-					>{/if}
-			{:else if oncancel}<button type="button" class="era-btn" onclick={oncancel}>Cancel</button>{/if}
-		</div>
+		<FormActions
+			class="actions"
+			submitLabel={reminder ? 'Save changes' : 'Create reminder'}
+			submitDisabled={!dirty}
+			onreset={reminder && dirty ? reset : undefined}
+			ondelete={reminder ? ondelete : undefined}
+			deleteAriaLabel={reminder ? 'Delete reminder: ' + reminder.text : undefined}
+			oncancel={reminder ? undefined : oncancel}
+		/>
 	</div>
 	{#if error}<p role="alert" class="era-error">{error}</p>{/if}
 </form>
+
+<style>
+	form {
+		display: grid;
+		gap: 12px;
+		padding: 12px;
+	}
+	.fields {
+		display: grid;
+		gap: 10px;
+	}
+	.fields.once {
+		grid-template-columns: minmax(0, 1fr) 148px;
+	}
+	.fields.periodic {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.full-row {
+		grid-column: 1 / -1;
+	}
+	textarea.era-field {
+		height: 32px;
+		resize: vertical;
+	}
+	.footer-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+	.override-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		font-size: 12px;
+	}
+	.override-toggle {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	input[type='checkbox'] {
+		width: 16px;
+		height: 16px;
+	}
+	.lead-inputs {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.lead-mode {
+		width: 112px;
+	}
+	.lead-days {
+		width: 64px;
+	}
+	.footer-row :global(.actions) {
+		margin-left: auto;
+	}
+</style>

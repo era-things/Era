@@ -109,7 +109,7 @@
 <div class="era-grid-toolbar">
 	{#if markableEras.length}
 		<button
-			class="era-mark-range"
+			class="era-btn-sm era-mark-range"
 			type="button"
 			aria-label="Mark range"
 			aria-expanded={rangePicking}
@@ -149,12 +149,12 @@
 							? 'Choose the other end'
 							: 'Choose two days'}</span
 				>
-				<select aria-label="Era to mark" bind:value={rangeEraId}>
+				<select class="era-btn-sm" aria-label="Era to mark" bind:value={rangeEraId}>
 					{#each markableEras as era (era.id)}<option value={era.id}>{era.name}</option>{/each}
 				</select>
-				<button type="button" disabled={!rangeEnd} onclick={() => apply(true)}>Mark days</button>
-				<button type="button" disabled={!rangeEnd} onclick={() => apply(false)}>Unmark days</button>
-				<button type="button" onclick={cancel}>Cancel</button>
+				<button class="era-btn-sm" type="button" disabled={!rangeEnd} onclick={() => apply(true)}>Mark days</button>
+				<button class="era-btn-sm" type="button" disabled={!rangeEnd} onclick={() => apply(false)}>Unmark days</button>
+				<button class="era-btn-sm" type="button" onclick={cancel}>Cancel</button>
 			</div>
 		{/if}
 		{#if recentMark}
@@ -164,7 +164,7 @@
 					{recentMark.dates.length}
 					{recentMark.dates.length === 1 ? 'day' : 'days'}</span
 				>
-				<button type="button" onclick={undo}>Undo</button>
+				<button class="era-btn-sm" type="button" onclick={undo}>Undo</button>
 			</div>
 		{/if}
 	</div>
@@ -217,17 +217,6 @@
 	.preview-date {
 		flex: none;
 		color: var(--ink);
-	}
-	.era-mark-range,
-	.era-grid-feedback :is(button, select) {
-		min-height: 28px;
-		padding: 2px 7px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
-		color: var(--ink);
-		font: inherit;
-		font-size: 12px;
 	}
 	.era-mark-range {
 		grid-column: 1;

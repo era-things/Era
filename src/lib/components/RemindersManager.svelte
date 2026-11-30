@@ -22,43 +22,81 @@
 	}
 </script>
 
-<div class="flex-1 overflow-auto p-6 max-[560px]:p-4" id="reminders-panel" role="tabpanel" aria-labelledby="tab-reminders">
-	<div class="mx-auto max-w-[984px] max-[720px]:max-w-[480px]">
-		<div class="grid grid-cols-[repeat(2,minmax(0,480px))] items-start gap-6 max-[720px]:grid-cols-[minmax(0,480px)]">
-			{#each groups as group (group.value)}
-				<section class="min-w-0" aria-label={group.label + ' reminders'} use:reflow>
-					<div class="mb-2.5 flex items-center justify-between gap-3">
-						<h2 class="m-0 text-[13px] font-semibold text-[var(--muted)]">{group.label}</h2>
-						<button
-							type="button"
-							class="era-btn"
-							aria-label={'New ' + group.label.toLowerCase() + ' reminder'}
-							disabled={creating[group.value]}
-							onclick={() => (creating[group.value] = true)}>+ New</button
-						>
-					</div>
-					{#if creating[group.value]}
-						<div class="mb-3 border border-[var(--line)]">
-							<ReminderForm
-								kind={group.value}
-								{selected}
-								{today}
-								onsave={(reminder) => create(reminder, group.value)}
-								oncancel={() => (creating[group.value] = false)}
-							/>
-						</div>
-					{/if}
-					{#each reminders.filter( (r) => (group.value === 'once' ? r.period === 'once' : r.period !== 'once') ) as reminder (reminder.id)}
-						<ReminderEditor
-							{reminder}
+<div class="reminders-container">
+	<div class="reminders-columns">
+		{#each groups as group (group.value)}
+			<section aria-label={group.label + ' reminders'} use:reflow>
+				<div class="group-header">
+					<h2>{group.label}</h2>
+					<button
+						type="button"
+						class="era-btn"
+						aria-label={'New ' + group.label.toLowerCase() + ' reminder'}
+						disabled={creating[group.value]}
+						onclick={() => (creating[group.value] = true)}>+ New</button
+					>
+				</div>
+				{#if creating[group.value]}
+					<div class="era-card create-box">
+						<ReminderForm
+							kind={group.value}
 							{selected}
 							{today}
-							onsave={app.saveReminder}
-							ondelete={app.deleteReminder}
+							onsave={(reminder) => create(reminder, group.value)}
+							oncancel={() => (creating[group.value] = false)}
 						/>
-					{/each}
-				</section>
-			{/each}
-		</div>
+					</div>
+				{/if}
+				{#each reminders.filter( (r) => (group.value === 'once' ? r.period === 'once' : r.period !== 'once') ) as reminder (reminder.id)}
+					<ReminderEditor
+						{reminder}
+						{selected}
+						{today}
+						onsave={app.saveReminder}
+						ondelete={app.deleteReminder}
+					/>
+				{/each}
+			</section>
+		{/each}
 	</div>
 </div>
+
+<style>
+	.reminders-container {
+		max-width: 984px;
+		margin-inline: auto;
+	}
+	.reminders-columns {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 480px));
+		align-items: start;
+		gap: 24px;
+	}
+	section {
+		min-width: 0;
+	}
+	.group-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 10px;
+	}
+	h2 {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.create-box {
+		padding: 0;
+		margin-bottom: 12px;
+	}
+	@media (max-width: 720px) {
+		.reminders-container {
+			max-width: 480px;
+		}
+		.reminders-columns {
+			grid-template-columns: minmax(0, 480px);
+		}
+	}
+</style>

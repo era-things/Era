@@ -42,30 +42,27 @@
 </script>
 
 <div
-	class={[
-		'grid w-full',
-		hasSkins ? 'grid-rows-[minmax(var(--preview-height),auto)_32px]' : 'grid-rows-[minmax(var(--preview-height),auto)]'
-	]}
+	class={['preview-root', hasSkins && 'has-skins']}
 	style:--preview-height={definition.placement === 'time' ? '26px' : '52px'}
 	role="group"
 	aria-label={definition.name + ' appearance'}
 >
-	<div class="w-full min-w-0" role="img" aria-label={definition.name + ' appearance preview'}>
-		<div class="preview-stage relative grid min-h-(--preview-height) items-center overflow-hidden" inert>
+	<div class="preview-box" role="img" aria-label={definition.name + ' appearance preview'}>
+		<div class="preview-stage" inert>
 			{#if definition.compact}
-				{#key settings.skin}<div class="preview-slide absolute inset-0 grid place-items-center" in:slide={direction} out:slide={-direction}>
-						<div class="w-[min(148px,100%)]"><BuiltInWidget widget={sample} /></div>
+				{#key settings.skin}<div class="preview-slide" in:slide={direction} out:slide={-direction}>
+						<div class="preview-compact"><BuiltInWidget widget={sample} /></div>
 					</div>{/key}
 			{:else}<BuiltInWidget widget={sample} />{/if}
 		</div>
 	</div>
-	{#if hasSkins}<div class="flex items-center justify-center gap-2">
+	{#if hasSkins}<div class="skin-controls">
 			{#each [-1, 1] as step}
-				{#if step === 1}<span class="min-w-14 text-center text-[12px] text-muted" aria-live="polite"
+				{#if step === 1}<span class="skin-name" aria-live="polite"
 						>{definition.skins.find(({ id }) => id === settings.skin)?.name}</span
 					>{/if}
 				<button
-					class="grid size-8 place-items-center rounded border-0 bg-transparent p-0 text-muted hover:bg-hover"
+					class="era-icon-btn lg"
 					type="button"
 					aria-label={`${step < 0 ? 'Previous' : 'Next'} ${definition.name} appearance`}
 					onclick={() => cycle(step)}
@@ -74,3 +71,46 @@
 			{/each}
 		</div>{/if}
 </div>
+
+<style>
+	.preview-root {
+		display: grid;
+		width: 100%;
+		grid-template-rows: minmax(var(--preview-height), auto);
+	}
+	.preview-root.has-skins {
+		grid-template-rows: minmax(var(--preview-height), auto) 32px;
+	}
+	.preview-box {
+		width: 100%;
+		min-width: 0;
+	}
+	.preview-stage {
+		position: relative;
+		display: grid;
+		align-items: center;
+		min-height: var(--preview-height);
+		overflow: hidden;
+	}
+	.preview-slide {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+	}
+	.preview-compact {
+		width: min(148px, 100%);
+	}
+	.skin-controls {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+	.skin-name {
+		min-width: 56px;
+		text-align: center;
+		font-size: 12px;
+		color: var(--muted);
+	}
+</style>

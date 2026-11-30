@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { changeDurationPart, formatDurationPart } from '../duration';
+	import { inlineCommitHandlers } from '../inline-input';
 
 	const units = ['hours', 'minutes'] as const;
 
@@ -49,7 +50,7 @@
 		{#if editable}
 			<label
 				><input
-					class="era-num"
+					class="era-num era-inline-input"
 					class:hours={unit === 'hours'}
 					type="number"
 					aria-label={labelPrefix + ' ' + unit}
@@ -60,12 +61,8 @@
 					placeholder="—"
 					value={partValue}
 					{readonly}
-					oninput={(event) => event.currentTarget.setCustomValidity('')}
-					onfocus={(event) => event.currentTarget.select()}
+					{...inlineCommitHandlers}
 					onchange={(event) => change(event, unit)}
-					onkeydown={(event) => {
-						if (event.key === 'Enter') event.currentTarget.blur();
-					}}
 				/><span>{unit === 'hours' ? 'h' : 'm'}</span></label
 			>
 		{:else}
@@ -78,6 +75,8 @@
 
 <style>
 	.duration-inputs {
+		--inline-accent: var(--duration-accent, var(--accent));
+		--inline-invalid: var(--duration-invalid, var(--danger));
 		display: flex;
 		align-items: baseline;
 		flex-shrink: 0;
@@ -97,17 +96,10 @@
 	}
 	input {
 		width: 2ch;
-		min-width: 0;
 		height: 20px;
-		padding: 0;
-		border: 0;
-		border-radius: 2px;
 		color: var(--duration-ink, var(--ink));
-		background: transparent;
-		font: inherit;
 		font-size: 16px;
 		line-height: 20px;
-		font-variant-numeric: tabular-nums;
 		text-align: left;
 	}
 	input.hours {
@@ -116,15 +108,7 @@
 		min-width: 1ch;
 		max-width: 2ch;
 	}
-	input:focus-visible {
-		outline: 2px solid var(--duration-accent, var(--accent));
-		outline-offset: 0;
-	}
-	input:invalid {
-		outline: 2px solid var(--duration-invalid, var(--danger));
-	}
 	input::placeholder {
 		color: var(--duration-muted, var(--muted));
-		opacity: 1;
 	}
 </style>

@@ -44,11 +44,11 @@
 	}
 </script>
 
-<section class="rounded border border-[#d8c8a7] bg-(--nutrition-surface) p-2.5 [--nutrition-hover:#e8dfca] [--nutrition-row-height:28px] [--nutrition-surface:#f5eddb]" aria-label="Nutrition">
-	<div class="mb-2 flex items-center justify-between gap-2">
-		<h3 class="text-[12px] font-semibold">Nutrition</h3>
+<section class="nutrition" aria-label="Nutrition">
+	<div class="header">
+		<h3>Nutrition</h3>
 		<button
-			class="flex min-h-6 items-center gap-1 rounded-[3px] border-0 bg-transparent px-1 py-0.5 text-[12px] text-muted hover:bg-(--nutrition-hover)"
+			class="items-toggle"
 			type="button"
 			aria-expanded={itemsOpen}
 			aria-controls={itemsId}
@@ -65,37 +65,29 @@
 			{items.length === 1 ? 'item' : 'items'}
 		</button>
 	</div>
-	<dl class="flex flex-wrap items-baseline gap-x-2.5 gap-y-2" aria-label="Day nutrition totals">
+	<dl class="totals" aria-label="Day nutrition totals">
 		{#each NUTRIENTS as nutrient (nutrient.key)}
 			{@const calories = nutrient.key === 'kcal'}
-			<div
-				class={[
-					'flex items-baseline gap-1 rounded-[3px] py-1 whitespace-nowrap',
-					calories ? 'mr-1.5' : 'bg-[color-mix(in_srgb,var(--nutrient-color)_15%,transparent)] px-[7px]'
-				]}
-				style:--nutrient-color={nutrient.color}
-			>
-				<dt class={['text-[11px]', calories ? 'text-muted' : 'w-[1ch]']} aria-label={nutrient.label}>{nutrient.shortLabel}</dt>
-				<dd class={['-order-1 font-semibold tabular-nums', calories ? 'text-[22px]' : 'min-w-[3ch] text-center text-[14px]']}>
-					{number.format(totals[nutrient.key])}
-				</dd>
+			<div class={['nutrient', calories && 'calories']} style:--nutrient-color={nutrient.color}>
+				<dt aria-label={nutrient.label}>{nutrient.shortLabel}</dt>
+				<dd>{number.format(totals[nutrient.key])}</dd>
 			</div>
 		{/each}
 	</dl>
 	<div id={itemsId}>
 		{#if itemsOpen}
-			<div class="mt-3" use:reflow transition:unfold>
+			<div class="items-body" use:reflow transition:unfold>
 				{#if items.length}
-					<table class="mt-2.5 w-full table-fixed border-collapse text-[13px]" aria-label="Nutrition items" transition:pop>
+					<table aria-label="Nutrition items" transition:pop>
 						<colgroup>
-							<col class="w-[46px]" />
+							<col class="col-qty" />
 							<col />
-							<col class="w-[calc(5ch+4px)]" />
+							<col class="col-kcal" />
 							{#each NUTRIENTS.slice(1) as nutrient (nutrient.key)}
-								<col class="w-[calc(3ch+12px)]" />
+								<col class="col-macro" />
 							{/each}
 						</colgroup>
-						<thead class="[&_th]:px-1.5 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-normal [&_th]:text-muted">
+						<thead>
 							<tr>
 								<th scope="col" aria-label="Quantity">Q</th>
 								<th scope="col">Name</th>
@@ -117,8 +109,8 @@
 						</tbody>
 					</table>
 				{/if}
-				{#if !readonly}<div class="relative mt-0.5 flex items-center gap-0.5">
-						<button class="flex h-(--nutrition-row-height) w-7 items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-[20px] text-ink hover:bg-(--nutrition-hover)" type="button" aria-label="Add item" onclick={() => add()}
+				{#if !readonly}<div class="items-actions">
+						<button class="era-icon-btn add-item" type="button" aria-label="Add item" onclick={() => add()}
 							><Plus size={16} strokeWidth={1.7} aria-hidden="true" /></button
 						>
 						{#if getNutritionHistory}<NutritionHistory load={getNutritionHistory} onselect={add} />{/if}
@@ -127,3 +119,117 @@
 		{/if}
 	</div>
 </section>
+
+<style>
+	.nutrition {
+		--nutrition-hover: #e8dfca;
+		--nutrition-row-height: 28px;
+		--nutrition-surface: #f5eddb;
+		padding: 10px;
+		border: 1px solid #d8c8a7;
+		border-radius: 4px;
+		background: var(--nutrition-surface);
+	}
+	.header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 8px;
+	}
+	h3 {
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.items-toggle {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 24px;
+		padding: 2px 4px;
+		border-radius: 3px;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.items-toggle:hover,
+	.add-item:hover {
+		background: var(--nutrition-hover);
+	}
+	.totals {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 8px 10px;
+	}
+	.nutrient {
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
+		padding: 4px 7px;
+		border-radius: 3px;
+		white-space: nowrap;
+		background: color-mix(in srgb, var(--nutrient-color) 15%, transparent);
+	}
+	.nutrient.calories {
+		margin-right: 6px;
+		padding-inline: 0;
+		background: transparent;
+	}
+	dt {
+		font-size: 11px;
+		width: 1ch;
+	}
+	.calories dt {
+		width: auto;
+		color: var(--muted);
+	}
+	dd {
+		order: -1;
+		min-width: 3ch;
+		text-align: center;
+		font-size: 14px;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.calories dd {
+		min-width: auto;
+		font-size: 22px;
+	}
+	.items-body {
+		margin-top: 12px;
+	}
+	table {
+		margin-top: 10px;
+		width: 100%;
+		table-layout: fixed;
+		font-size: 13px;
+	}
+	.col-qty {
+		width: 46px;
+	}
+	.col-kcal {
+		width: calc(5ch + 4px);
+	}
+	.col-macro {
+		width: calc(3ch + 12px);
+	}
+	thead th {
+		padding-inline: 6px;
+		text-align: left;
+		font-size: 11px;
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.items-actions {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		margin-top: 2px;
+	}
+	.add-item {
+		height: var(--nutrition-row-height);
+		color: var(--ink);
+		font-size: 20px;
+	}
+</style>

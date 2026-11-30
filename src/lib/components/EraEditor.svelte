@@ -10,6 +10,7 @@
 	} from '../eras';
 	import type { PaletteId } from '../measures';
 	import { createResourceId } from '../resource-id';
+	import FormActions from './FormActions.svelte';
 	import MarkdownNote from './MarkdownNote.svelte';
 	import PalettePicker from './PalettePicker.svelte';
 
@@ -44,7 +45,7 @@
 	}
 </script>
 
-<form class="grid gap-2.5 rounded border border-[var(--line)] p-3" onsubmit={submit}>
+<form class="era-card" onsubmit={submit}>
 	<label class="era-form-label"
 		>Name<input class="era-field" required maxlength={ERA_NAME_LIMIT} bind:value={name} /></label
 	>
@@ -70,12 +71,16 @@
 		</select>
 	</label>
 	<PalettePicker legend="Color" name="era-color" bind:value={palette} />
-	<div class="flex flex-wrap gap-2">
-		<button
-			class="era-btn era-btn-primary disabled:opacity-100 disabled:border-[var(--line)] disabled:bg-[var(--hover)] disabled:text-[var(--muted)]"
-			type="submit"
-			disabled={!name.trim() || descriptionTooLong}>{era ? 'Save changes' : 'Create era'}</button
-		>
-		<button class="era-btn" type="button" onclick={oncancel}>Cancel</button>
-	</div>
+	<FormActions
+		submitLabel={era ? 'Save changes' : 'Create era'}
+		submitDisabled={!name.trim() || descriptionTooLong}
+		{oncancel}
+	/>
 </form>
+
+<style>
+	form {
+		display: grid;
+		gap: 10px;
+	}
+</style>

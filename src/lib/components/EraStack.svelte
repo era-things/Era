@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { getAppState } from '../app-state.svelte';
 	import { activeSortedEras, type Era } from '../eras';
+	import Disclosure from './Disclosure.svelte';
 	import EraCard from './EraCard.svelte';
 	import EraEditor from './EraEditor.svelte';
 
@@ -39,33 +40,60 @@
 	/>
 {/snippet}
 
-<div class="grid gap-2.5 p-4">
+<div class="era-stack">
 	<button
-		class="era-btn justify-self-end"
+		class="era-btn new-era"
 		type="button"
 		disabled={creating}
 		onclick={() => (creating = true)}>+ New era</button
 	>
 	{#if creating}
-		<h2 class="m-0 text-[15px] font-semibold">New era</h2>
+		<h2>New era</h2>
 		<EraEditor onsave={create} oncancel={() => (creating = false)} />
 	{/if}
-	{#if unavailable}<p class="m-0 py-2 text-[13px] text-[var(--muted)]">Era unavailable.</p>{/if}
+	{#if unavailable}<p class="unavailable">Era unavailable.</p>{/if}
 	{#each orderedEras as era (era.id)}
 		{@render card(era)}
 	{/each}
 	{#if archivedEras.length}
-		<details class="border-t border-[var(--line)]" bind:open={archivedOpen}>
-			<summary class="cursor-pointer px-1 py-2 text-[12px] text-[var(--muted)]"
-				>Archived ({archivedEras.length})</summary
-			>
-			{#if archivedOpen}
-				<div class="grid gap-2.5">
-					{#each archivedEras as era (era.id)}
-						{@render card(era)}
-					{/each}
-				</div>
-			{/if}
-		</details>
+		<Disclosure class="archived-eras" lazy bind:open={archivedOpen}>
+			{#snippet summary()}Archived ({archivedEras.length}){/snippet}
+			<div class="archived-list">
+				{#each archivedEras as era (era.id)}
+					{@render card(era)}
+				{/each}
+			</div>
+		</Disclosure>
 	{/if}
 </div>
+
+<style>
+	.era-stack,
+	.archived-list {
+		display: grid;
+		gap: 10px;
+	}
+	.era-stack {
+		padding: 16px;
+	}
+	.new-era {
+		justify-self: end;
+	}
+	h2 {
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.unavailable {
+		padding-block: 8px;
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.era-stack :global(.archived-eras) {
+		border-top: 1px solid var(--line);
+	}
+	.era-stack :global(.archived-eras > summary) {
+		padding: 8px 4px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+</style>

@@ -12,8 +12,20 @@
 	} = $props();
 </script>
 
-<div class="flex flex-wrap items-center gap-2 bg-[#f5e5e8] p-3 text-[12px]">
+<div class="delete-confirm">
 	<span>{message}</span>
 	<button type="button" class="era-btn" onclick={onconfirm}>{confirmLabel}</button>
 	<button type="button" class="era-btn" onclick={oncancel}>Cancel</button>
 </div>
+
+<style>
+	.delete-confirm {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 12px;
+		background: #f5e5e8;
+		font-size: 12px;
+	}
+</style>

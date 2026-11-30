@@ -44,11 +44,6 @@
 	.share-track span {
 		flex: 0 0 auto;
 	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
 	li {
 		display: grid;
 		grid-template-columns: 6px minmax(0, 1fr) auto 4.25ch;

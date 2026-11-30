@@ -126,18 +126,13 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-	.statistic dd {
-		margin: 0;
-	}
 	.statistic dd button {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		min-height: 24px;
 		padding: 0 3px;
-		border: 0;
 		border-radius: 4px;
-		background: transparent;
 		font-weight: inherit;
 		overflow-wrap: anywhere;
 	}

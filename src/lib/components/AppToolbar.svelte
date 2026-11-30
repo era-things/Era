@@ -40,6 +40,7 @@
 	<nav class="range-controls" aria-label="Timeline range" hidden={section !== 'calendar'}>
 		<button
 			type="button"
+			class="era-icon-btn lg"
 			aria-label="Previous ten years"
 			title="Previous ten years"
 			disabled={firstYear <= 1910}
@@ -48,6 +49,7 @@
 		<span class="range-label" aria-live="polite">{firstYear}–{lastYear}</span>
 		<button
 			type="button"
+			class="era-icon-btn lg"
 			aria-label="Next ten years"
 			title="Next ten years"
 			disabled={firstYear >= 2090}
@@ -102,6 +104,7 @@
 	>
 		<button
 			type="button"
+			class="era-icon-btn lg"
 			aria-label="Zoom out"
 			title="Zoom out"
 			disabled={zoomIndex === 0}
@@ -116,6 +119,7 @@
 		>
 		<button
 			type="button"
+			class="era-icon-btn lg"
 			aria-label="Zoom in"
 			title="Zoom in"
 			disabled={zoomIndex === ZOOM_LEVELS.length - 1}
@@ -140,7 +144,6 @@
 	h1 {
 		font-size: 15px;
 		font-weight: 650;
-		margin: 0;
 	}
 	.range-controls {
 		display: flex;
@@ -151,28 +154,24 @@
 		font-size: 13px;
 		font-variant-numeric: tabular-nums;
 	}
-	.toolbar :is(button, :global(.view-tabs a)) {
-		background: transparent;
+	.toolbar :is(.zoom-readout, .today-button, :global(.era-tab)) {
 		border: 1px solid transparent;
 		border-radius: 3px;
-		min-width: 32px;
 		height: 32px;
 		padding: 0 8px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 	}
-	.toolbar :is(button:hover:not(:disabled), :global(.view-tabs a:hover)) {
+	.toolbar :is(.zoom-readout, .today-button):hover:not(:disabled) {
 		background: var(--hover);
 	}
-	:global(.view-tabs a:focus-visible) {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+	.toolbar .era-icon-btn {
+		color: inherit;
 	}
 	.toolbar .today-button {
 		font-size: 12px;
 		border-color: #cad3c8;
-		margin-left: 0;
 	}
 	.zoom-controls {
 		display: flex;
@@ -191,18 +190,9 @@
 		align-items: center;
 		gap: 2px;
 	}
-	.toolbar :global(.view-tabs a) {
-		display: inline-flex;
-		align-items: center;
-		color: inherit;
-		text-decoration: none;
-		font-size: 12px;
+	.toolbar :global(.era-tab) {
+		border-width: 0 0 2px;
 		border-radius: 0;
-		border-bottom: 2px solid transparent;
-	}
-	.toolbar :global(.view-tabs a[aria-selected='true']) {
-		border-bottom-color: var(--accent);
-		color: var(--accent);
 	}
 	@media (max-width: 560px) {
 		.toolbar {
@@ -214,10 +204,9 @@
 		}
 		:global(.view-tabs) {
 			order: 4;
-			flex-basis: auto;
 			flex-wrap: wrap;
 		}
-		.toolbar :global(.view-tabs a) {
+		.toolbar :global(.era-tab) {
 			padding-inline: 5px;
 		}
 		.zoom-controls {

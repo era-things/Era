@@ -29,18 +29,18 @@
 </script>
 
 <aside
-	class="day-panel min-w-0 overflow-auto border-l border-[var(--line)] p-5 max-[560px]:p-3"
+	class="day-panel"
 	aria-label={label}
 	aria-busy={!app.scope.days.includes(selected)}
 	use:reflow
 >
-	<div class="mb-4 flex flex-wrap items-start gap-3">
+	<div class="panel-header">
 		<EmojiSelector
 			day={selected}
 			value={app.data.emojis[selected] ?? ''}
 			onchange={app.setEmoji}
 		/>
-		<div class="panel-date min-w-0 flex-[1_1_140px]" aria-live="polite" aria-atomic="true">
+		<div class="panel-date" aria-live="polite" aria-atomic="true">
 			<h2><time datetime={selected}>{formatDate(selected)}</time></h2>
 		</div>
 	</div>
@@ -48,6 +48,7 @@
 		<nav class="day-navigation" aria-label="Day navigation">
 			<button
 				type="button"
+				class="era-icon-btn"
 				aria-label="Previous day"
 				title="Previous day"
 				disabled={selected <= String(firstYear).padStart(4, '0') + '-01-01'}
@@ -57,6 +58,7 @@
 			</button>
 			<button
 				type="button"
+				class="era-icon-btn"
 				aria-label="Next day"
 				title="Next day"
 				disabled={selected >= String(lastYear).padStart(4, '0') + '-12-31'}
@@ -77,11 +79,27 @@
 </aside>
 
 <style>
+	.day-panel {
+		min-width: 0;
+		overflow: auto;
+		border-left: 1px solid var(--line);
+		padding: 20px;
+	}
+	.panel-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 12px;
+		margin-bottom: 16px;
+	}
+	.panel-date {
+		flex: 1 1 140px;
+		min-width: 0;
+	}
 	.day-panel h2 {
 		font-size: 15px;
 		font-weight: 600;
 		line-height: 1.5;
-		margin: 0;
 	}
 	.panel-relative {
 		font-size: 12px;
@@ -96,18 +114,11 @@
 		gap: 4px;
 	}
 	.day-navigation button {
-		display: grid;
-		place-items: center;
-		padding: 0;
-		background: var(--surface-subtle);
-		color: var(--muted);
+		--icon-btn-hover: var(--hover-soft);
 		border: 1px solid transparent;
-		border-radius: 5px;
-		width: 28px;
-		height: 28px;
+		background: var(--surface-subtle);
 	}
 	.day-navigation button:hover:not(:disabled) {
-		background: var(--hover-soft);
 		border-color: var(--line);
 		color: var(--accent);
 	}
@@ -115,6 +126,9 @@
 		background: #d3dfcf;
 	}
 	@media (max-width: 560px) {
+		.day-panel {
+			padding: 12px;
+		}
 		.day-panel h2 {
 			font-size: 13px;
 		}

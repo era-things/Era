@@ -6,6 +6,7 @@
 
 <script lang="ts">
 	import { createContext, onDestroy } from 'svelte';
+	import X from '@lucide/svelte/icons/x';
 	import type Picker from 'emoji-picker-element/picker';
 	import emojiDataUrl from 'emoji-picker-element-data/en/emojibase/data.json?url';
 	import { normalizeEmoji } from '../day-emojis';
@@ -78,7 +79,9 @@
 	<header>
 		<h3 id={id + '-title'}>Emoji</h3>
 		<button type="button" class="clear-button" disabled={!value} onclick={() => choose('')}>Clear emoji</button>
-		<button type="button" class="close-button" aria-label="Close emoji picker" onclick={() => dialog.close()}>×</button>
+		<button type="button" class="era-icon-btn lg close-button" aria-label="Close emoji picker" onclick={() => dialog.close()}
+			><X size={18} strokeWidth={1.75} aria-hidden="true" /></button
+		>
 	</header>
 	{#if loading}<p role="status">Loading emoji…</p>{/if}
 	{#if loadError}<p role="alert">{loadError}</p>
@@ -108,25 +111,20 @@
 		margin-bottom: 8px;
 	}
 	h3 {
-		margin: 0;
 		font-size: 14px;
 		font-weight: 600;
 	}
-	.emoji-dialog header button {
-		border: 0;
-		background: transparent;
+	.clear-button {
 		height: 32px;
 		border-radius: 3px;
-	}
-	.clear-button {
 		margin-left: auto;
 		font-size: 12px;
 	}
 	.close-button {
+		color: var(--ink);
 		font-size: 22px;
-		width: 32px;
 	}
-	.emoji-dialog header button:hover:not(:disabled) {
+	.clear-button:hover:not(:disabled) {
 		background: var(--hover);
 	}
 	.emoji-dialog p {

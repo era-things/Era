@@ -143,10 +143,6 @@
 		display: grid;
 		gap: 10px;
 		min-width: 0;
-		padding: 12px;
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		background: var(--paper);
 	}
 	.era-heading,
 	.history-summary,
@@ -160,31 +156,19 @@
 		justify-content: space-between;
 	}
 	h2 {
-		margin: 0;
 		font-size: 15px;
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
-	.era-swatch {
-		display: inline-block;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--era-color);
-	}
 	.era-title .era-swatch {
 		margin-inline-end: 8px;
+		background: var(--era-color);
 	}
 	.active {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		font-size: 12px;
-		cursor: pointer;
-	}
-	.active input {
-		margin: 0;
-		accent-color: var(--accent);
 	}
 	.history {
 		margin-top: 6px;

@@ -234,27 +234,25 @@
 	.vertical-years {
 		position: relative;
 	}
+	.vertical-years h2,
+	.horizontal-years h2 {
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
 	.vertical-years h2 {
 		position: absolute;
 		left: 0;
-		margin: 0;
 		font-size: 13px;
-		font-weight: 500;
-		font-variant-numeric: tabular-nums;
 		line-height: var(--cell);
 	}
-	.vertical-years .current-year {
+	:is(.vertical-years, .horizontal-years) .current-year {
 		color: var(--accent);
 		font-weight: 750;
 	}
-	.vertical-days {
+	.vertical-days,
+	.horizontal-days {
 		position: relative;
 		contain: layout style;
-	}
-	@media (max-width: 560px) {
-		.vertical-timeline {
-			padding-inline: 8px;
-		}
 	}
 	.horizontal-timeline {
 		--month-row-height: 14px;
@@ -304,10 +302,7 @@
 		inset-inline: calc(100% + 4px) auto;
 	}
 	.horizontal-years h2 {
-		margin: 0;
 		font-size: 9px;
-		font-weight: 500;
-		font-variant-numeric: tabular-nums;
 		line-height: inherit;
 		opacity: 0.63;
 	}
@@ -316,10 +311,6 @@
 		color: var(--muted);
 		font-size: 8px;
 		white-space: nowrap;
-	}
-	.horizontal-years .current-year {
-		color: var(--accent);
-		font-weight: 750;
 	}
 	.weekday-labels {
 		grid-column: 1;
@@ -346,10 +337,9 @@
 	.horizontal-days {
 		grid-column: 2;
 		grid-row: 2;
-		position: relative;
-		contain: layout style;
 	}
 	@media (max-width: 560px) {
+		.vertical-timeline,
 		.horizontal-timeline {
 			padding-inline: 8px;
 		}

@@ -170,12 +170,12 @@
 		onToday={tl.goToToday}
 	/>
 	{#if app.error}
-		<p role="alert">
-			{app.error}
+		<p class="app-error" role="alert">
+			<span>{app.error}</span>
 			{#if app.retryable}
-				<button onclick={app.flush}>Retry</button>
+				<button type="button" class="era-btn" onclick={app.flush}>Retry</button>
 			{:else}
-				<button onclick={app.dismiss}>Dismiss</button>
+				<button type="button" class="era-btn" onclick={app.dismiss}>Dismiss</button>
 			{/if}
 		</p>
 	{/if}
@@ -203,26 +203,60 @@
 				{/snippet}
 			</EraWorkspace>
 		</div>
-	{:else if section === 'today'}
+	{:else}
 		<div
-			class="flex-1 min-h-0 overflow-auto"
-			id="today-panel"
+			class={['era-page', section === 'today' && 'today-panel']}
+			id={activeView.id + '-panel'}
 			role="tabpanel"
-			aria-labelledby="tab-today"
+			aria-labelledby={'tab-' + activeView.id}
 		>
-			<div
-				class="grid grid-cols-[repeat(3,minmax(280px,1fr))] min-w-[840px] max-w-[1200px] min-h-full mx-auto [&>.day-panel]:border-t-2 [&>.day-panel]:border-t-transparent [&>.day-panel:first-child]:border-l-0 [&>.day-panel:nth-child(2)]:border-t-[var(--accent)]"
-			>
-				{#each [-1, 0, 1] as offset (offset)}
-					{@const day = addDays(app.today, offset)}
-					{@render dayPanel(day, relativeDay(day, app.today))}
-				{/each}
-			</div>
+			{#if section === 'today'}
+				<div class="today-grid">
+					{#each [-1, 0, 1] as offset (offset)}
+						{@const day = addDays(app.today, offset)}
+						{@render dayPanel(day, relativeDay(day, app.today))}
+					{/each}
+				</div>
+			{:else if data.extra?.section === 'reminders'}
+				<data.extra.Component selected={tl.selected} />
+			{:else if data.extra}
+				<data.extra.Component />
+			{/if}
 		</div>
-	{:else if data.extra?.section === 'reminders'}
-		<data.extra.Component selected={tl.selected} />
-	{:else if data.extra}
-		<data.extra.Component />
 	{/if}
 </main>
 <EmojiPickerDialog bind:this={emojiDialog} id={emojiDialogId} />
+
+<style>
+	.app-error {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 6px var(--app-gutter);
+		border-bottom: 1px solid var(--line);
+		background: #f5e5e8;
+		color: var(--danger);
+		font-size: 12px;
+	}
+	.today-panel {
+		padding: 0;
+	}
+	.today-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(280px, 1fr));
+		min-width: 840px;
+		max-width: 1200px;
+		min-height: 100%;
+		margin-inline: auto;
+	}
+	.today-grid > :global(.day-panel) {
+		border-top: 2px solid transparent;
+	}
+	.today-grid > :global(.day-panel:first-child) {
+		border-left: 0;
+	}
+	.today-grid > :global(.day-panel:nth-child(2)) {
+		border-top-color: var(--accent);
+	}
+</style>
