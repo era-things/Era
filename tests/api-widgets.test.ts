@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { mutateNutrition } from '../src/lib/calendar-mutations';
-import { handleApi } from '../src/lib/server/api';
+import { createApiApp } from '../src/lib/server/api';
 import { emptyCalendar } from '../src/lib/calendar-records';
 import { apiTestClient } from './api-client-helper';
 
@@ -50,14 +50,12 @@ test('API writes use ordinary fields, reject malformed values, and return struct
 		expect(store.read()).toEqual(emptyCalendar());
 		expect((await call('days/2026-11-17/widgets/missing', 'PUT', { value: 1 })).status).toBe(404);
 		expect((await call('data', 'PUT', {})).status).toBe(405);
-		const badJson = await handleApi(
+		const badJson = await createApiApp(() => store).fetch(
 			new Request('http://era.test/api/measures', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: '{'
-			}),
-			'measures',
-			store
+			})
 		);
 		expect(badJson.status).toBe(400);
 		expect((await badJson.json()).error.code).toBe('invalid_json');

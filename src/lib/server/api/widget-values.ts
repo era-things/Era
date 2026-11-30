@@ -12,7 +12,7 @@ import { isVisible, manualWidgetValue, widgetValue } from '../../widget-data';
 import { WIDGETS, automatedExtraFor, widgetFor, type WidgetId, type WidgetValues } from '../../widgets';
 import { fail, invalid, object, parseBody } from './shared';
 
-export function widgetId(value: string): WidgetId {
+export function widgetId(value: string | undefined): WidgetId {
 	if (!WIDGETS.some((widget) => widget.id === value))
 		fail(404, 'widget_not_found', 'Unknown widget.', 'id');
 	return value as WidgetId;

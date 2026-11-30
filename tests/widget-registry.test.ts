@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { WIDGETS, validWidgetValue } from '../src/lib/widgets';
-import { handleApi } from '../src/lib/server/api';
+import { createApiApp } from '../src/lib/server/api';
 import { openCalendar } from '../src/lib/server/database';
 import { widgetBody } from '../src/lib/api-values';
 import { decode } from '../src/lib/calendar-records';
@@ -8,6 +8,7 @@ import { changeDurationPart, formatDurationPart } from '../src/lib/duration';
 
 test('every registered widget has valid defaults and a sample that round-trips through its API kind', async () => {
 	const store = openCalendar(':memory:');
+	const app = createApiApp(() => store);
 	try {
 		for (const widget of WIDGETS) {
 			expect(validWidgetValue(widget.id, widget.initial)).toBe(true);
@@ -15,14 +16,12 @@ test('every registered widget has valid defaults and a sample that round-trips t
 			const body = widgetBody(widget.id, widget.sample);
 			expect(Object.keys(body)).toEqual(widget.fields.map((field) => field.name));
 			const path = `days/2026-11-17/widgets/${widget.id}`;
-			const response = await handleApi(
+			const response = await app.fetch(
 				new Request(`http://era.test/api/${path}`, {
 					method: 'PUT',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify(body)
-				}),
-				path,
-				store
+				})
 			);
 			expect(response.status, widget.id).toBe(200);
 			expect((await response.json()).value).toEqual(body);

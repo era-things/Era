@@ -7,9 +7,9 @@ import { screenAppSchema, type ScreenApp } from '../../screen-apps';
 import { dayItemRoutes, nonBlankItemId } from './day-items';
 import { fail } from './shared';
 
-const phoneAppRoutes = dayItemRoutes<ScreenApp>({
-	collectionPath: /^days\/(?<date>[^/]+)\/widgets\/phone\/apps$/,
-	itemPath: /^days\/(?<date>[^/]+)\/widgets\/phone\/apps\/(?<id>[\s\S]+)$/,
+export const phoneAppRoutes = dayItemRoutes<ScreenApp>({
+	collectionPath: '/days/:date/widgets/phone/apps',
+	itemPath: '/days/:date/widgets/phone/apps/:id{.+}',
 	idField: 'package',
 	parseId: nonBlankItemId,
 	schema: screenAppSchema,
@@ -24,10 +24,10 @@ const phoneAppRoutes = dayItemRoutes<ScreenApp>({
 	}
 });
 
-const gitHubRepositoryRoutes = dayItemRoutes<GitHubRepository>({
-	collectionPath: /^days\/(?<date>[^/]+)\/github-activity\/repositories$/,
-	// The router decodes the path, including the slash in an encoded owner/name.
-	itemPath: /^days\/(?<date>[^/]+)\/github-activity\/repositories\/(?<id>[\s\S]+)$/,
+export const gitHubRepositoryRoutes = dayItemRoutes<GitHubRepository>({
+	collectionPath: '/days/:date/github-activity/repositories',
+	// Matches both encoded and unencoded owner/name segments.
+	itemPath: '/days/:date/github-activity/repositories/:id{.+}',
 	idField: 'name',
 	parseId: nonBlankItemId,
 	normalizeId: repositoryKey,
@@ -44,5 +44,3 @@ const gitHubRepositoryRoutes = dayItemRoutes<GitHubRepository>({
 		};
 	}
 });
-
-export const activityItemRoutes = [...phoneAppRoutes, ...gitHubRepositoryRoutes];

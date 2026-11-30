@@ -1,3 +1,5 @@
+import { Hono, type Context } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as v from 'valibot';
 import type { CalendarData } from '../../data-export';
 import type { Measure } from '../../measures';
@@ -5,23 +7,24 @@ import { dateKeySchema, isRecord, resourceIdSchema } from '../../validation';
 import type { openCalendar } from '../database';
 
 export type Store = ReturnType<typeof openCalendar>;
-export type ApiMethod = 'GET' | 'PUT' | 'PATCH' | 'POST' | 'DELETE';
-export type ApiContext = {
-	store: Store;
-	headers: Headers;
-	url: URL;
-	body: unknown;
-	params: Record<string, string>;
-	method: string;
-};
-export type ApiHandler = (context: ApiContext) => Response | Promise<Response>;
-export type ApiRoute = { pattern: RegExp; methods: Partial<Record<ApiMethod, ApiHandler>> };
-export const reply = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
-	Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } });
+export type ApiEnv = { Variables: { store: Store } };
+export type ApiContext = Context<ApiEnv>;
+export type ApiRouter = Hono<ApiEnv>;
+
+export const apiRouter = () => new Hono<ApiEnv>();
+
+export const reply = (
+	c: ApiContext,
+	value: unknown,
+	status: ContentfulStatusCode = 200,
+	headers: Record<string, string> = {}
+) => c.json(value, status, { 'cache-control': 'no-store', ...headers });
+
+export const noContent = (c: ApiContext) => c.body(null, 204);
 
 export class ApiError extends Error {
 	constructor(
-		public status: number,
+		public status: ContentfulStatusCode,
 		public code: string,
 		message: string,
 		public field?: string
@@ -30,14 +33,27 @@ export class ApiError extends Error {
 	}
 }
 
-export function fail(status: number, code: string, message: string, field?: string): never {
+export function fail(
+	status: ContentfulStatusCode,
+	code: string,
+	message: string,
+	field?: string
+): never {
 	throw new ApiError(status, code, message, field);
 }
 
-export const noContent = () => new Response(null, { status: 204 });
-
 export function invalid(message: string, field: string): never {
 	return fail(400, 'invalid_value', message, field);
+}
+
+export async function readJson(c: ApiContext): Promise<unknown> {
+	if (c.req.header('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
+		fail(415, 'unsupported_media_type', 'Use Content-Type: application/json.');
+	try {
+		return await c.req.json<unknown>();
+	} catch {
+		fail(400, 'invalid_json', 'Request body is not valid JSON.', 'body');
+	}
 }
 
 export function parseBody<TSchema extends v.GenericSchema>(
@@ -86,7 +102,7 @@ export function resourceId(value: unknown, field = 'id'): string {
 	return parseBody(resourceIdSchema, value, 'Use 1–80 letters, digits, or hyphens.', field);
 }
 
-export function dayKey(value: string | null) {
+export function dayKey(value: string | undefined) {
 	return parseBody(dateKeySchema, value, 'Use a real calendar date in YYYY-MM-DD format.', 'date');
 }
 

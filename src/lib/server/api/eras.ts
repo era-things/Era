@@ -15,20 +15,25 @@ import { removeNestedEntry, upsertById } from '../../records';
 import { dateKeySchema, trimmedInputString } from '../../validation';
 import { currentEraDay } from '../era-day';
 import {
+	apiRouter,
 	dayKey,
 	findOr404,
 	invalid,
 	noContent,
 	parseBody,
+	readJson,
 	reply,
 	resourceId,
-	type ApiContext,
-	type ApiRoute
+	type ApiContext
 } from './shared';
 
 const eraInputSchema = v.strictObject({
 	name: trimmedInputString(1, ERA_NAME_LIMIT, `Use 1–${ERA_NAME_LIMIT} characters.`),
-	description: trimmedInputString(0, ERA_DESCRIPTION_LIMIT, `Use up to ${ERA_DESCRIPTION_LIMIT} characters.`),
+	description: trimmedInputString(
+		0,
+		ERA_DESCRIPTION_LIMIT,
+		`Use up to ${ERA_DESCRIPTION_LIMIT} characters.`
+	),
 	archived: v.boolean(),
 	linkedValue: eraSchema.entries.linkedValue,
 	palette: v.optional(v.nullable(paletteIdSchema)),
@@ -44,11 +49,13 @@ const patchMarksSchema = v.strictObject({
 const findEra = (data: CalendarData, id: string) =>
 	findOr404(data.eras, id, 'era_not_found', 'Unknown era.');
 
-function saveEra({ store, params, body, method }: ApiContext) {
-	const id = resourceId(params.id);
+async function saveEra(c: ApiContext) {
+	const body = await readJson(c);
+	const method = c.req.method;
+	const id = resourceId(c.req.param('id'));
 	const payload = parseBody(method === 'PUT' ? eraInputSchema : eraPatchSchema, body);
 	const { active, palette, ...fields } = payload;
-	const next = store.updateGlobals((data) => {
+	const next = c.get('store').updateGlobals((data) => {
 		const previous =
 			method === 'PATCH' ? findEra(data, id) : data.eras.find((item) => item.id === id);
 		const archived = fields.archived ?? previous?.archived ?? false;
@@ -73,69 +80,61 @@ function saveEra({ store, params, body, method }: ApiContext) {
 			eras: upsertById(data.eras, era)
 		};
 	});
-	return reply(findEra(next, id));
+	return reply(c, findEra(next, id));
 }
 
-function deleteEra({ store, params }: ApiContext) {
-	const id = resourceId(params.id);
-	store.update((data) => ({
-		...data,
-		eras: data.eras.filter((era) => era.id !== id),
-		eraDays: removeNestedEntry(data.eraDays, id)
-	}));
-	return noContent();
-}
-
-function patchMarks({ store, params, body }: ApiContext) {
-	const id = resourceId(params.id);
-	const { mark = [], unmark = [] } = parseBody(patchMarksSchema, body);
-	const marking = new Set(mark);
-	if (unmark.some((date) => marking.has(date)))
-		invalid('A date can only be marked or unmarked in one request.', 'unmark');
-	store.updateEraMarks([...mark, ...unmark], (data) => {
-		findEra(data, id);
-		return { ...data, eraDays: setEraMarks(data.eraDays, id, mark, unmark) };
-	});
-	return noContent();
-}
-
-function updateValue({ store, params, body, method }: ApiContext) {
-	const id = resourceId(params.id);
-	const date = dayKey(params.date);
-	const kind = params.kind;
+async function updateValue(c: ApiContext) {
+	const body = c.req.method === 'PUT' ? await readJson(c) : undefined;
+	const id = resourceId(c.req.param('id'));
+	const date = dayKey(c.req.param('date'));
+	const kind = c.req.param('kind');
 	if (!isEraValueKind(kind)) invalid('Choose boolean, number, or hours.', 'kind');
 	let value = null;
-	if (method === 'PUT') {
+	if (body !== undefined) {
 		const input = parseBody(v.strictObject({ value: v.unknown() }), body).value;
 		if (!isEraValue(kind, input)) invalid('Enter a valid linked value.', 'value');
 		value = input;
 	}
-	store.updateDay(date, (data) => {
+	c.get('store').updateDay(date, (data) => {
 		findEra(data, id);
 		return { ...data, eraDays: setEraValue(data.eraDays, date, id, kind, value) };
 	});
-	return noContent();
+	return noContent(c);
 }
 
-export const eraRoutes = [
-	{ pattern: /^eras$/, methods: { GET: ({ store }) => reply({ eras: store.readGlobals().eras }) } },
-	{
-		pattern: /^eras\/(?<id>[^/]+)$/,
-		methods: {
-			GET: ({ store, params }) => {
-				const id = resourceId(params.id);
-				const era = findEra(store.readGlobals(), id);
-				const days = Object.fromEntries(store.readEraHistory(id, null, -1).map(({ date, entry }) => [date, entry]));
-				return reply({ ...era, days });
-			},
-			PUT: saveEra,
-			PATCH: saveEra,
-			DELETE: deleteEra
-		}
-	},
-	{ pattern: /^eras\/(?<id>[^/]+)\/days$/, methods: { PATCH: patchMarks } },
-	{
-		pattern: /^days\/(?<date>[^/]+)\/eras\/(?<id>[^/]+)\/values\/(?<kind>[^/]+)$/,
-		methods: { PUT: updateValue, DELETE: updateValue }
-	}
-] satisfies ApiRoute[];
+export const eraRoutes = apiRouter()
+	.get('/eras', (c) => reply(c, { eras: c.get('store').readGlobals().eras }))
+	.get('/eras/:id', (c) => {
+		const store = c.get('store');
+		const id = resourceId(c.req.param('id'));
+		const era = findEra(store.readGlobals(), id);
+		const days = Object.fromEntries(
+			store.readEraHistory(id, null, -1).map(({ date, entry }) => [date, entry])
+		);
+		return reply(c, { ...era, days });
+	})
+	.put('/eras/:id', saveEra)
+	.patch('/eras/:id', saveEra)
+	.delete('/eras/:id', (c) => {
+		const id = resourceId(c.req.param('id'));
+		c.get('store').update((data) => ({
+			...data,
+			eras: data.eras.filter((era) => era.id !== id),
+			eraDays: removeNestedEntry(data.eraDays, id)
+		}));
+		return noContent(c);
+	})
+	.patch('/eras/:id/days', async (c) => {
+		const { mark = [], unmark = [] } = parseBody(patchMarksSchema, await readJson(c));
+		const id = resourceId(c.req.param('id'));
+		const marking = new Set(mark);
+		if (unmark.some((date) => marking.has(date)))
+			invalid('A date can only be marked or unmarked in one request.', 'unmark');
+		c.get('store').updateEraMarks([...mark, ...unmark], (data) => {
+			findEra(data, id);
+			return { ...data, eraDays: setEraMarks(data.eraDays, id, mark, unmark) };
+		});
+		return noContent(c);
+	})
+	.put('/days/:date/eras/:id/values/:kind', updateValue)
+	.delete('/days/:date/eras/:id/values/:kind', updateValue);

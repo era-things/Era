@@ -1,28 +1,23 @@
 import * as v from 'valibot';
 import { WIDGETS, setWidgetSettings, widgetFor, widgetSettingsSchema } from '../../widgets';
-import { parseBody, reply, type ApiContext, type ApiRoute } from './shared';
+import { apiRouter, parseBody, readJson, reply } from './shared';
 import { definition, widgetId } from './widget-values';
 
-function listWidgets({ store }: ApiContext) {
-	const data = store.readGlobals();
-	return reply({ widgets: WIDGETS.map((item) => definition(data, item.id)) });
-}
-
-function getWidget({ store, params }: ApiContext) {
-	return reply(definition(store.readGlobals(), widgetId(params.id)));
-}
-
-function updateWidget({ store, body, params }: ApiContext) {
-	const id = widgetId(params.id);
-	const patch = parseBody(v.partial(widgetSettingsSchema(widgetFor(id))), body);
-	const data = store.updateGlobals((current) => ({
-		...current,
-		layout: setWidgetSettings(current.layout, id, patch)
-	}));
-	return reply(definition(data, id));
-}
-
-export const widgetRoutes = [
-	{ pattern: /^widgets$/, methods: { GET: listWidgets } },
-	{ pattern: /^widgets\/(?<id>[^/]+)$/, methods: { GET: getWidget, PATCH: updateWidget } }
-] satisfies ApiRoute[];
+export const widgetRoutes = apiRouter()
+	.get('/widgets', (c) => {
+		const data = c.get('store').readGlobals();
+		return reply(c, { widgets: WIDGETS.map((item) => definition(data, item.id)) });
+	})
+	.get('/widgets/:id', (c) =>
+		reply(c, definition(c.get('store').readGlobals(), widgetId(c.req.param('id'))))
+	)
+	.patch('/widgets/:id', async (c) => {
+		const body = await readJson(c);
+		const id = widgetId(c.req.param('id'));
+		const patch = parseBody(v.partial(widgetSettingsSchema(widgetFor(id))), body);
+		const data = c.get('store').updateGlobals((current) => ({
+			...current,
+			layout: setWidgetSettings(current.layout, id, patch)
+		}));
+		return reply(c, definition(data, id));
+	});

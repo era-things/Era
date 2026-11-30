@@ -1,6 +1,43 @@
 import { test, expect } from './fixtures';
 import { eraToday } from '../../src/lib/calendar';
 
+test('the HTTP adapter uses resource methods and validates JSON on matched writes', async ({
+	request
+}) => {
+	const head = await request.head('/api/events');
+	expect(head.status()).toBe(200);
+	expect(head.headers()['content-type']).toBe('text/event-stream');
+	expect(await head.text()).toBe('');
+
+	const options = await request.fetch('/api/measures', {
+		method: 'OPTIONS',
+		headers: { origin: 'https://example.com' }
+	});
+	expect(options.status()).toBe(405);
+	expect(options.headers().allow).toBe('GET, HEAD, POST');
+	expect(await options.json()).toMatchObject({ error: { code: 'method_not_allowed' } });
+
+	const malformed = { data: Buffer.from('{'), headers: { 'content-type': 'application/json' } };
+	const mismatch = await request.put('/api/events', malformed);
+	expect(mismatch.status()).toBe(405);
+	expect(mismatch.headers().allow).toBe('GET, HEAD');
+	const missing = await request.post('/api/unknown-resource', malformed);
+	expect(missing.status()).toBe(404);
+	expect(await missing.json()).toMatchObject({ error: { code: 'not_found' } });
+
+	const mediaType = await request.post('/api/measures', {
+		data: '{}',
+		headers: { 'content-type': 'text/plain' }
+	});
+	expect(mediaType.status()).toBe(415);
+	expect(await mediaType.json()).toMatchObject({ error: { code: 'unsupported_media_type' } });
+	const invalidJson = await request.post('/api/measures', malformed);
+	expect(invalidJson.status()).toBe(400);
+	expect(await invalidJson.json()).toMatchObject({
+		error: { code: 'invalid_json', field: 'body' }
+	});
+});
+
 test('an HTTP agent can discover widgets, create a measure, and populate values visible in the app', async ({
 	page,
 	request

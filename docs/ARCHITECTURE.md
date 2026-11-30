@@ -20,12 +20,12 @@ definition and icon.
 
 ## API
 
-`src/lib/server/api.ts` handles common request parsing, route lookup, method
-selection, and error responses. Resource modules in `src/lib/server/api/` register
-URL patterns and method-to-handler tables for widgets, days, measures, and
-reminders. Shared HTTP validation lives in `shared.ts`. `day-items.ts` derives
-accepted fields from each item schema. `api-values.ts` encodes widget values and
-`widget-values.ts` parses them on the server.
+SvelteKit forwards `/api` requests to the Hono app in `src/lib/server/api.ts`,
+which handles cross-site write checks and structured error responses. Resource
+modules in `src/lib/server/api/` register their routes and parse JSON in handlers
+that accept a body. `shared.ts` reads JSON and formats validation errors.
+`day-items.ts` derives accepted fields from each item schema. `api-values.ts`
+encodes widget values and `widget-values.ts` parses them on the server.
 
 The public contract and examples are in [API.md](API.md).
 

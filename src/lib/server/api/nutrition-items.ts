@@ -1,23 +1,13 @@
 import { foodItemSchema, nutritionBatchSchema, type FoodItem } from '../../nutrition';
 import { applyNutritionChanges, setWidgetValue } from '../../widget-data';
 import { dayItemRoutes } from './day-items';
-import { dayKey, fail, parseBody, reply, resourceId, type ApiContext } from './shared';
+import { dayKey, fail, parseBody, readJson, reply, resourceId } from './shared';
 
-function patchItems({ store, params, body }: ApiContext) {
-	const day = dayKey(params.date);
-	const { changes } = parseBody(nutritionBatchSchema, body);
-	const saved = store.updateDay(day, (data) => {
-		const next = applyNutritionChanges(data, day, changes);
-		if (!next) fail(404, 'food_item_not_found', 'Unknown food item.', 'id');
-		return next;
-	});
-	return reply({ items: saved.nutrition[day] ?? [] });
-}
+const collectionPath = '/days/:date/widgets/nutrition/items';
 
 export const nutritionItemRoutes = dayItemRoutes<FoodItem>({
-	collectionPath: /^days\/(?<date>[^/]+)\/widgets\/nutrition\/items$/,
-	collectionMethods: { PATCH: patchItems },
-	itemPath: /^days\/(?<date>[^/]+)\/widgets\/nutrition\/items\/(?<id>[^/]+)$/,
+	collectionPath,
+	itemPath: `${collectionPath}/:id`,
 	idField: 'id',
 	parseId: resourceId,
 	schema: foodItemSchema,
@@ -25,4 +15,13 @@ export const nutritionItemRoutes = dayItemRoutes<FoodItem>({
 	notFoundCode: 'food_item_not_found',
 	read: (data, date) => data.nutrition[date],
 	write: (data, date, items) => setWidgetValue(data, date, 'nutrition', items)
+}).patch(collectionPath, async (c) => {
+	const { changes } = parseBody(nutritionBatchSchema, await readJson(c));
+	const day = dayKey(c.req.param('date'));
+	const saved = c.get('store').updateDay(day, (data) => {
+		const next = applyNutritionChanges(data, day, changes);
+		if (!next) fail(404, 'food_item_not_found', 'Unknown food item.', 'id');
+		return next;
+	});
+	return reply(c, { items: saved.nutrition[day] ?? [] });
 });

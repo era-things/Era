@@ -3,14 +3,14 @@ import { upsertById } from '../../records';
 import { reminderSchema, type Reminder } from '../../reminders';
 import { resourceIdSchema, trimmedInputString } from '../../validation';
 import {
+	apiRouter,
 	findOr404,
 	invalid,
 	noContent,
 	parseBody,
+	readJson,
 	reply,
-	resourceId,
-	type ApiContext,
-	type ApiRoute
+	resourceId
 } from './shared';
 
 const putReminderSchema = v.strictObject({
@@ -23,41 +23,35 @@ const putReminderSchema = v.strictObject({
 	completedDates: reminderSchema.entries.completedDates
 });
 
-function listReminders({ store }: ApiContext) {
-	return reply({ reminders: store.readGlobals().reminders });
-}
-
-function getReminder({ store, params }: ApiContext) {
-	return reply(
-		findOr404(store.readGlobals().reminders, resourceId(params.id), 'reminder_not_found', 'Unknown reminder.')
-	);
-}
-
-function putReminder({ store, body, params }: ApiContext) {
-	const id = resourceId(params.id);
-	const payload = parseBody(putReminderSchema, body);
-	if (payload.id !== undefined && payload.id !== id) invalid('ID must match the URL.', 'id');
-	const reminder: Reminder = { ...payload, id };
-	store.updateGlobals((data) => ({
-		...data,
-		reminders: upsertById(data.reminders, reminder)
-	}));
-	return reply(reminder);
-}
-
-function deleteReminder({ store, params }: ApiContext) {
-	const id = resourceId(params.id);
-	store.updateGlobals((data) => ({
-		...data,
-		reminders: data.reminders.filter((item) => item.id !== id)
-	}));
-	return noContent();
-}
-
-export const reminderRoutes = [
-	{ pattern: /^reminders$/, methods: { GET: listReminders } },
-	{
-		pattern: /^reminders\/(?<id>[^/]+)$/,
-		methods: { GET: getReminder, PUT: putReminder, DELETE: deleteReminder }
-	}
-] satisfies ApiRoute[];
+export const reminderRoutes = apiRouter()
+	.get('/reminders', (c) => reply(c, { reminders: c.get('store').readGlobals().reminders }))
+	.get('/reminders/:id', (c) =>
+		reply(
+			c,
+			findOr404(
+				c.get('store').readGlobals().reminders,
+				resourceId(c.req.param('id')),
+				'reminder_not_found',
+				'Unknown reminder.'
+			)
+		)
+	)
+	.put('/reminders/:id', async (c) => {
+		const payload = parseBody(putReminderSchema, await readJson(c));
+		const id = resourceId(c.req.param('id'));
+		if (payload.id !== undefined && payload.id !== id) invalid('ID must match the URL.', 'id');
+		const reminder: Reminder = { ...payload, id };
+		c.get('store').updateGlobals((data) => ({
+			...data,
+			reminders: upsertById(data.reminders, reminder)
+		}));
+		return reply(c, reminder);
+	})
+	.delete('/reminders/:id', (c) => {
+		const id = resourceId(c.req.param('id'));
+		c.get('store').updateGlobals((data) => ({
+			...data,
+			reminders: data.reminders.filter((item) => item.id !== id)
+		}));
+		return noContent(c);
+	});

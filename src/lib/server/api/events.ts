@@ -1,45 +1,46 @@
-import { calendar } from '../../../lib/server/database';
-import type { RequestHandler } from './$types';
+import type { ApiContext } from './shared';
 
 const encoder = new TextEncoder();
 const heartbeat = encoder.encode(': keep-alive\n\n');
 const headers = { 'content-type': 'text/event-stream', 'cache-control': 'no-store' };
 
-export const HEAD: RequestHandler = () => new Response(null, { headers });
+export function revisionEvents(c: ApiContext) {
+	if (c.req.method === 'HEAD') return c.body(null, 200, headers);
 
-export const GET: RequestHandler = ({ request }) => {
-	const { signal } = request;
-	let cleanup: () => void;
+	const { signal } = c.req.raw;
+	const store = c.get('store');
+	let cleanup: (() => void) | undefined;
 	const stream = new ReadableStream<Uint8Array>({
 		start(controller) {
 			if (signal.aborted) {
 				controller.close();
 				return;
 			}
-			const store = calendar();
+			const close = () => {
+				cleanup?.();
+				controller.close();
+			};
 			const sendRevision = () => {
-				if ((controller.desiredSize ?? 0) < 0) abort();
+				// Close lagging streams so EventSource can reconnect at the latest revision.
+				if ((controller.desiredSize ?? 0) < 0) close();
 				else controller.enqueue(encoder.encode(`data: ${store.revision()}\n\n`));
 			};
 			const unsubscribe = store.subscribe(sendRevision);
 			const timer = setInterval(() => {
 				if ((controller.desiredSize ?? 0) > 0) controller.enqueue(heartbeat);
 			}, 15_000);
-			const abort = () => {
-				cleanup();
-				controller.close();
-			};
 			cleanup = () => {
 				unsubscribe();
 				clearInterval(timer);
-				signal.removeEventListener('abort', abort);
+				signal.removeEventListener('abort', close);
+				cleanup = undefined;
 			};
-			signal.addEventListener('abort', abort, { once: true });
+			signal.addEventListener('abort', close, { once: true });
 			sendRevision();
 		},
 		cancel() {
 			cleanup?.();
 		}
 	});
-	return new Response(stream, { headers });
-};
+	return c.body(stream, 200, headers);
+}
