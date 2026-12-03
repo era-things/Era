@@ -262,15 +262,34 @@ test('deleting an era via edit requires confirmation and deletes all marked days
 	await expect(focusCard).toHaveCount(0);
 	await expect(keepCard).toBeVisible();
 	await expect(page).toHaveURL(/\/eras$/);
-	await expect(page.locator('#day-' + dayB)).toHaveAttribute('data-era-state', 'none');
+	await expect(page.locator('#day-' + dayB)).not.toHaveAttribute('data-era-state');
 	await expect
 		.poll(async () => (await request.get('/api/eras/focus')).status())
 		.toBe(404);
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await expect(stack.getByRole('article', { name: 'Focus' })).toHaveCount(0);
-	await expect(page.locator('#day-' + dayB)).toHaveAttribute('data-era-state', 'none');
+	await expect(page.locator('#day-' + dayB)).not.toHaveAttribute('data-era-state');
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).eraDays)
 		.toEqual({ [dayA]: { keep: { marked: true } } });
+});
+
+test('eras support custom hex colors in editor and timeline display', async ({ page, request }) => {
+	const today = await fetchToday(request);
+	await gotoReady(page, '/eras');
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
+	await page.getByRole('button', { name: 'New era' }).click();
+	await page.getByLabel('Name', { exact: true }).fill('Sunset');
+	const hexInput = page.getByLabel('Custom hex color', { exact: true });
+	await hexInput.fill('#e11d48');
+	await page.getByRole('button', { name: 'Create era' }).click();
+
+	const card = page.getByRole('article', { name: 'Sunset' });
+	await card.getByRole('button', { name: 'Mark date range' }).click();
+	await card.getByRole('button', { name: 'Mark days', exact: true }).click();
+	await expect(page.locator('#day-' + today)).toHaveCSS('background-color', 'rgb(239, 133, 156)');
+	await expect
+		.poll(async () => (await (await request.get('/api/data')).json()).eras[0].palette)
+		.toBe('#e11d48');
 });

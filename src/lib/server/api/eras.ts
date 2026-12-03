@@ -10,7 +10,7 @@ import {
 	setEraValue,
 	type Era
 } from '../../eras';
-import { paletteIdSchema } from '../../measures';
+import { eraColorSchema } from '../../measures';
 import { removeNestedEntry, upsertById } from '../../records';
 import { dateKeySchema, trimmedInputString } from '../../validation';
 import { currentEraDay } from '../era-day';
@@ -36,7 +36,15 @@ const eraInputSchema = v.strictObject({
 	),
 	archived: v.boolean(),
 	linkedValue: eraSchema.entries.linkedValue,
-	palette: v.optional(v.nullable(paletteIdSchema)),
+	palette: v.optional(
+		v.nullable(
+			v.pipe(
+				v.string('Choose a palette or valid #rrggbb hex color.'),
+				v.transform((value) => value.trim().toLowerCase()),
+				eraColorSchema
+			)
+		)
+	),
 	active: v.optional(v.boolean('Use true or false.'))
 });
 const eraPatchSchema = v.partial(eraInputSchema);

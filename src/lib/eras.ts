@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
 import { durationSchema, formatDuration } from './duration';
-import { paletteFor, paletteIdSchema, type PaletteId } from './measures';
+import { eraColorSchema, paletteFor } from './measures';
 import {
 	dateKeySchema,
 	plainRecordSchema,
@@ -30,7 +30,7 @@ export const eraSchema = v.pipe(
 		description: storedTrimmedString(0, ERA_DESCRIPTION_LIMIT),
 		archived: v.boolean(),
 		linkedValue: v.picklist(['none', 'boolean', 'number', 'hours']),
-		palette: v.exactOptional(paletteIdSchema),
+		palette: v.exactOptional(eraColorSchema),
 		autoMarkedThrough: v.exactOptional(dateKeySchema)
 	}),
 	v.check((era) => !era.archived || era.autoMarkedThrough === undefined)

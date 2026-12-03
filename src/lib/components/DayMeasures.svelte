@@ -1,8 +1,9 @@
 <script module lang="ts">
-	import type { Measure, MeasureValue } from '../measures';
+	import type { EraColor, Measure, MeasureValue } from '../measures';
 
-	export type DayMeasure = Omit<Measure, 'type'> & {
+	export type DayMeasure = Omit<Measure, 'type' | 'palette'> & {
 		type: Measure['type'] | 'number';
+		palette: EraColor;
 		value: MeasureValue;
 		onchange: (value: MeasureValue) => void;
 		onremove: () => void;

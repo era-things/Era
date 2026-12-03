@@ -8,7 +8,7 @@
 		type Era,
 		type EraLinkedValue
 	} from '../eras';
-	import type { PaletteId } from '../measures';
+	import type { EraColor } from '../measures';
 	import { createResourceId } from '../resource-id';
 	import DeleteConfirm from './DeleteConfirm.svelte';
 	import FormActions from './FormActions.svelte';
@@ -29,7 +29,7 @@
 
 	let name = $state(untrack(() => era?.name ?? ''));
 	let description = $state(untrack(() => era?.description ?? ''));
-	let palette = $state<PaletteId>(untrack(() => eraPalette(era ?? {}).id));
+	let palette = $state<EraColor>(untrack(() => eraPalette(era ?? {}).id));
 	let linkedValue = $state<EraLinkedValue>(untrack(() => era?.linkedValue ?? 'none'));
 	let deleting = $state(false);
 	const descriptionTooLong = $derived(description.trim().length > ERA_DESCRIPTION_LIMIT);
@@ -74,7 +74,7 @@
 			{/each}
 		</select>
 	</label>
-	<PalettePicker legend="Color" name="era-color" bind:value={palette} />
+	<PalettePicker legend="Color" name="era-color" allowCustom bind:value={palette} />
 	<FormActions
 		submitLabel={era ? 'Save changes' : 'Create era'}
 		submitDisabled={!name.trim() || descriptionTooLong}

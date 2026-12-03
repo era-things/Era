@@ -123,6 +123,9 @@ test('active eras move to the top of the stack and stay active after reload', as
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await stackTab.click();
 	await expect(active).toBeChecked();
+	await expect(drawer.getByText('Auto-marks daily')).toBeVisible();
+	await drawer.getByRole('button', { name: 'Mark today', exact: true }).click();
+	await expect(drawer.getByRole('button', { name: 'Mark today', exact: true })).toHaveCount(0);
 	await expect(titles).toHaveText(['Second era', 'First era']);
 	await active.uncheck();
 	await expect(titles).toHaveText(['First era', 'Second era']);
@@ -217,3 +220,33 @@ extendedTimelineTest(
 		await expect(list).toHaveCount(0);
 	}
 );
+
+test('range picking previews hovered spans, works in vertical grid view, and launches from era cards', async ({
+	page,
+	request
+}) => {
+	const today = await fetchToday(request);
+	const [first, middle, last] = [-2, -1, 0].map((offset) => addDays(today, offset));
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [{ id: 'sprint', name: 'Sprint', description: '', archived: false, linkedValue: 'none' }]
+	});
+	await gotoReady(page, '/');
+	const square = (day: string) => page.locator('#day-' + day);
+	await page.getByRole('button', { name: 'Mark range', exact: true }).click();
+	await square(first).click();
+	await square(last).hover();
+	await expect(page.locator('.range-day')).toHaveCount(3);
+	const range = page.getByRole('group', { name: 'Mark grid date range' });
+	await expect(range).toContainText('3 days');
+	await square(last).click();
+	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
+	await expect(square(middle)).toHaveAttribute('data-era-state', 'marked');
+
+	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
+	const card = page.getByRole('article', { name: 'Sprint' });
+	await card.getByRole('button', { name: 'Mark date range' }).click();
+	await card.getByRole('button', { name: 'Pick on grid', exact: true }).click();
+	await expect(page.getByRole('group', { name: 'Mark grid date range' })).toBeVisible();
+});

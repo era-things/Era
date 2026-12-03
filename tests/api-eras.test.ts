@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { currentEraDay } from '../src/lib/server/era-day';
-import { eraIntensity, eraNumberRange } from '../src/lib/eras';
+import { eraIntensity, eraNumberRange, eraPalette } from '../src/lib/eras';
 import { addDays } from '../src/lib/calendar';
 import { apiTestClient } from './api-client-helper';
 
@@ -76,6 +76,42 @@ test('deleting an era removes its definition and all marked days and values', as
 		expect((await call('eras/sprint')).status).toBe(404);
 		expect(store.read().eras.map((era) => era.id)).toEqual(['other']);
 		expect(store.read().eraDays).toEqual({ '2026-11-17': { other: { marked: true } } });
+	} finally {
+		store.db.close();
+	}
+});
+
+test('eras support custom hex colors with derived shades and reject invalid colors', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		expect(
+			(
+				await call('eras/bad', 'PUT', {
+					name: 'Bad',
+					description: '',
+					archived: false,
+					linkedValue: 'none',
+					palette: 'not-a-color'
+				})
+			).status
+		).toBe(400);
+
+		const created = await call('eras/custom', 'PUT', {
+			name: 'Custom',
+			description: '',
+			archived: false,
+			linkedValue: 'none',
+			palette: ' #E11D48 '
+		});
+		expect(created.status).toBe(200);
+		expect(await created.json()).toMatchObject({ id: 'custom', palette: '#e11d48' });
+		expect(eraPalette({ palette: '#e11d48' })).toEqual({
+			id: '#e11d48',
+			name: '#e11d48',
+			faint: '#fbdfe5',
+			medium: '#ef859c',
+			bright: '#e11d48'
+		});
 	} finally {
 		store.db.close();
 	}

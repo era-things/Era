@@ -2,11 +2,16 @@
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import type { Snippet } from 'svelte';
 	import { getAppState } from '../app-state.svelte';
-	import { formatDate, type DateKey } from '../calendar';
+	import { daysBetween, formatDate, type DateKey } from '../calendar';
 	import { datesToMark, type Era } from '../eras';
 
-	let { visibleEras, toolbar }: {
+	let {
+		visibleEras,
+		hoveredDay,
+		toolbar
+	}: {
 		visibleEras: Era[];
+		hoveredDay?: DateKey;
 		toolbar: Snippet<[markButton?: Snippet]>;
 	} = $props();
 
@@ -21,14 +26,18 @@
 	let recentMark = $state<{ id: string; dates: DateKey[]; marked: boolean }>();
 
 	const markableEras = $derived(eras.filter((era) => !era.archived));
+	const previewEnd = $derived(rangeEnd ?? hoveredDay);
 	const markRange = $derived<readonly [DateKey, DateKey] | undefined>(
-		rangeAnchor && rangeEnd
-			? rangeAnchor <= rangeEnd
-				? [rangeAnchor, rangeEnd]
-				: [rangeEnd, rangeAnchor]
+		rangeAnchor && previewEnd
+			? rangeAnchor <= previewEnd
+				? [rangeAnchor, previewEnd]
+				: [previewEnd, rangeAnchor]
 			: rangeAnchor
 				? [rangeAnchor, rangeAnchor]
 				: undefined
+	);
+	const rangeDayCount = $derived(
+		markRange && previewEnd ? daysBetween(markRange[0], markRange[1]) + 1 : 0
 	);
 
 	export function getMarkRange() {
@@ -48,10 +57,20 @@
 		return true;
 	}
 
-	function start() {
+	export function startForEra(id: string) {
+		start(id);
+	}
+
+	function start(preferredEraId?: string) {
 		rangePicking = true;
 		rangeAnchor = rangeEnd = undefined;
-		rangeEraId = visibleEras.find((era) => !era.archived)?.id ?? markableEras[0]?.id ?? '';
+		rangeEraId =
+			(preferredEraId && markableEras.some((era) => era.id === preferredEraId)
+				? preferredEraId
+				: undefined) ??
+			visibleEras.find((era) => !era.archived)?.id ??
+			markableEras[0]?.id ??
+			'';
 	}
 
 	function apply(marked: boolean) {
@@ -98,8 +117,8 @@
 		{#if rangePicking}
 			<div class="era-range-tools" role="group" aria-label="Mark grid date range">
 				<span role="status"
-					>{rangeEnd && markRange
-						? formatDate(markRange[0]) + ' – ' + formatDate(markRange[1])
+					>{markRange && previewEnd
+						? `${formatDate(markRange[0])} – ${formatDate(markRange[1])} (${rangeDayCount} ${rangeDayCount === 1 ? 'day' : 'days'})`
 						: rangeAnchor
 							? 'Choose the other end'
 							: 'Choose two days'}</span
@@ -129,7 +148,7 @@
 	.era-grid-feedback {
 		display: grid;
 		gap: 6px;
-		margin: 2px var(--era-grid-margin) 6px;
+		margin: 4px var(--era-grid-margin, 12px) 6px;
 		font-size: 12px;
 	}
 	.era-range-tools {

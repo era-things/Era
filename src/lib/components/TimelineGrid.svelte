@@ -208,7 +208,7 @@
 				{selected}
 				emoji={displayedEmoji(day)}
 				eraColors={eraColors?.[day]}
-				inRange={horizontal && markRange && day >= markRange[0] && day <= markRange[1]}
+				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
 				{onNavigate}
 				horizontalStep={horizontal ? 7 : 1}

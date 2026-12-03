@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { PALETTES } from '../measures';
+	import type { Palette } from '../measures';
 
-	let { palette, label }: { palette: (typeof PALETTES)[number]; label?: string } = $props();
+	let { palette, label }: { palette: Palette; label?: string } = $props();
 </script>
 
 <span

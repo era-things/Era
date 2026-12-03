@@ -23,6 +23,7 @@
 		unavailable,
 		onShowEra,
 		onDeleteEra,
+		onPickEraRange,
 		dayEditor
 	}: {
 		sidebarTab?: SidebarTab;
@@ -32,6 +33,7 @@
 		unavailable: boolean;
 		onShowEra: (id: string) => void;
 		onDeleteEra?: (id: string) => void;
+		onPickEraRange?: (id: string) => void;
 		dayEditor: Snippet;
 	} = $props();
 
@@ -150,7 +152,7 @@
 			{@render dayEditor()}
 		</Tabs.Content>
 		<Tabs.Content value="eras" id="sidebar-panel-eras" class="era-sidebar-panel" tabindex={-1}>
-			<EraStack {unavailable} onshow={onShowEra} ondelete={onDeleteEra} />
+			<EraStack {unavailable} onshow={onShowEra} ondelete={onDeleteEra} onpickrange={onPickEraRange} />
 		</Tabs.Content>
 	</Tabs.Root>
 </aside>

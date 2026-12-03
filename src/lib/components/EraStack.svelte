@@ -11,11 +11,13 @@
 	let {
 		unavailable,
 		onshow,
-		ondelete
+		ondelete,
+		onpickrange
 	}: {
 		unavailable: boolean;
 		onshow: (id: string) => void;
 		ondelete?: (id: string) => void;
+		onpickrange?: (id: string) => void;
 	} = $props();
 
 	const app = getAppState();
@@ -46,10 +48,12 @@
 		{era}
 		summary={app.eraSummaries[era.id]}
 		{today}
+		markedToday={Boolean(app.data.eraDays[today]?.[era.id]?.marked)}
 		onsave={app.saveEra}
 		onmark={app.changeEraMarks}
 		{onshow}
 		ondelete={remove}
+		{onpickrange}
 	/>
 {/snippet}
 

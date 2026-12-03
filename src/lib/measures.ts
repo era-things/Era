@@ -18,11 +18,25 @@ export const PALETTES = [
 	{ id: 'teal', name: 'Teal', faint: '#e0efed', medium: '#84bdb6', bright: '#287c73' }
 ] as const;
 export type PaletteId = (typeof PALETTES)[number]['id'];
+export type CustomColor = `#${string}`;
+export type EraColor = PaletteId | CustomColor;
+export type Palette = { id: EraColor; name: string; faint: string; medium: string; bright: string };
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/;
+export const isHexColor = (value: unknown): value is CustomColor =>
+	typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 export const paletteIdSchema = v.picklist(
 	PALETTES.map((p) => p.id) as [PaletteId, ...PaletteId[]],
 	'Unknown color palette.'
 );
+export const eraColorSchema = v.pipe(
+	v.string('Choose a palette or valid #rrggbb hex color.'),
+	v.check(
+		(value) => PALETTES.some((p) => p.id === value) || HEX_COLOR.test(value),
+		'Choose a palette or valid lowercase #rrggbb hex color.'
+	)
+) as v.GenericSchema<string, EraColor>;
 export const measureTypeSchema = v.picklist(['uint', 'boolean'], 'Use uint or boolean.');
 export const measureSchema = v.strictObject({
 	id: resourceIdSchema,
@@ -67,7 +81,27 @@ export type MeasuresState = {
 	days: Record<DateKey, Record<string, MeasureValue>>;
 };
 export const emptyMeasures = (): MeasuresState => ({ definitions: [], days: {} });
-export const paletteFor = (id: PaletteId) => PALETTES.find((p) => p.id === id)!;
+
+function mixWithWhite(hex: string, weight: number): string {
+	const value = Number.parseInt(hex.slice(1), 16);
+	const r = Math.round(((value >> 16) & 0xff) * weight + 255 * (1 - weight));
+	const g = Math.round(((value >> 8) & 0xff) * weight + 255 * (1 - weight));
+	const b = Math.round((value & 0xff) * weight + 255 * (1 - weight));
+	return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+export function paletteFor(id: EraColor): Palette {
+	const preset = PALETTES.find((p) => p.id === id);
+	if (preset) return preset;
+	const hex: CustomColor = isHexColor(id) ? (id.toLowerCase() as CustomColor) : PALETTES[0].bright;
+	return {
+		id: hex,
+		name: hex,
+		faint: mixWithWhite(hex, 0.14),
+		medium: mixWithWhite(hex, 0.54),
+		bright: hex
+	};
+}
 
 export function removeMeasure(state: MeasuresState, id: string): MeasuresState {
 	return {

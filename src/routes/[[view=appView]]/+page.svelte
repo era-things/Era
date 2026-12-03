@@ -190,6 +190,7 @@
 				bind:eraVisibility={tl.eraVisibility}
 				bind:sidebarTab={tl.sidebarTab}
 				{displayedEmoji}
+				hoveredDay={tl.hoveredDay}
 				previewDay={tl.previewDay}
 				{eraId}
 				{routeEra}

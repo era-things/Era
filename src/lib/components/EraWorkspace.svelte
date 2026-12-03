@@ -13,6 +13,7 @@
 	let {
 		horizontal,
 		displayedEmoji,
+		hoveredDay,
 		previewDay,
 		eraId,
 		routeEra,
@@ -24,6 +25,7 @@
 	}: {
 		horizontal: boolean;
 		displayedEmoji: (day: DateKey) => string;
+		hoveredDay?: DateKey;
 		previewDay: DateKey;
 		eraId: string | null;
 		routeEra: Era | undefined;
@@ -48,7 +50,7 @@
 	let sidebar = $state<EraSidebar>();
 	let rangeTools = $state<EraRangeTools>();
 
-	const markRange = $derived(horizontal ? rangeTools?.getMarkRange() : undefined);
+	const markRange = $derived(rangeTools?.getMarkRange());
 	const visibleEras = $derived(
 		eraVisibility ? eras.filter(({ id }) => eraVisibility?.has(id)) : routeEra ? [routeEra] : eras
 	);
@@ -77,7 +79,7 @@
 	}
 
 	function pickGridDay(day: DateKey, extend = false) {
-		if (horizontal && rangeTools?.pickDay(day, extend)) return;
+		if (rangeTools?.pickDay(day, extend)) return;
 		onSelectDay(day);
 	}
 
@@ -134,11 +136,7 @@
 	class={['view-workspace', horizontal ? 'with-era-workspace' : 'with-day-panel']}
 >
 	<div class="era-timeline" bind:clientWidth={eraTimelineWidth}>
-		{#if horizontal}
-			<EraRangeTools bind:this={rangeTools} {visibleEras} {toolbar} />
-		{:else}
-			{@render toolbar()}
-		{/if}
+		<EraRangeTools bind:this={rangeTools} {visibleEras} {hoveredDay} {toolbar} />
 		{@render timeline(visibleEras, markRange, pickGridDay)}
 	</div>
 	<EraSidebar
@@ -150,6 +148,7 @@
 		unavailable={eraId !== null && !routeEra}
 		onShowEra={isolateEra}
 		onDeleteEra={removeEraVisibility}
+		onPickEraRange={(id) => rangeTools?.startForEra(id)}
 		{dayEditor}
 	/>
 </div>
@@ -209,8 +208,10 @@
 	@media (max-width: 375px) {
 		.with-day-panel .timeline-toolbar {
 			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
 		}
 		.with-day-panel .day-preview {
+			grid-column: 1 / -1;
 			justify-self: end;
 		}
 	}

@@ -14,18 +14,22 @@
 		era,
 		summary,
 		today,
+		markedToday = false,
 		onsave,
 		onmark,
 		onshow,
-		ondelete
+		ondelete,
+		onpickrange
 	}: {
 		era: Era;
 		summary?: EraSummary;
 		today: DateKey;
+		markedToday?: boolean;
 		onsave: (era: Era) => boolean;
 		onmark: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		onshow: (id: string) => void;
 		ondelete?: (id: string) => boolean;
+		onpickrange?: (id: string) => void;
 	} = $props();
 
 	const titleId = $props.id();
@@ -36,6 +40,8 @@
 	let rangeError = $state('');
 	let historyOpen = $state(false);
 	const dayCount = $derived(summary?.count ?? 0);
+	const palette = $derived(eraPalette(era));
+	const active = $derived(!era.archived && era.autoMarkedThrough !== undefined);
 
 	function toggleArchive() {
 		if (onsave({ ...era, archived: !era.archived, autoMarkedThrough: undefined }))
@@ -48,26 +54,35 @@
 		rangeError = '';
 	}
 
-	function markRange(event: SubmitEvent) {
-		event.preventDefault();
+	function submitRange(marked: boolean) {
 		const dates = datesToMark(from, through);
 		if (!dates) {
 			rangeError = 'Enter a start and end date in order.';
 			return;
 		}
-		if (onmark(era.id, dates, [])) rangeOpen = false;
+		if (onmark(era.id, marked ? dates : [], marked ? [] : dates)) rangeOpen = false;
+	}
+
+	function markRange(event: SubmitEvent) {
+		event.preventDefault();
+		submitRange(true);
 	}
 </script>
 
-<article class="era-card" aria-labelledby={titleId}>
+<article
+	class="era-card"
+	aria-labelledby={titleId}
+	style:--era-color={palette.bright}
+	style:--era-faint={palette.faint}
+>
 	<div class="era-heading">
-		<h2 id={titleId} class="era-title" style:--era-color={eraPalette(era).bright}>
+		<h2 id={titleId} class="era-title">
 			<span class="era-swatch" aria-hidden="true"></span>{era.name}
 		</h2>
 		<div class="era-actions">
 			<button type="button" class="era-btn" onclick={() => onshow(era.id)}>Show on grid</button>
 			{#if !era.archived}
-				<label class="active">
+				<label class={['active', active && 'checked']}>
 					<input
 						type="checkbox"
 						checked={era.autoMarkedThrough !== undefined}
@@ -84,6 +99,16 @@
 			<button type="button" class="era-btn" onclick={toggleArchive}>{era.archived ? 'Restore' : 'Archive'}</button>
 		</div>
 	</div>
+	{#if active}
+		<div class="active-note">
+			<span>Auto-marks daily</span>
+			{#if !markedToday}
+				<button type="button" class="era-btn-sm" onclick={() => onmark(era.id, [today], [])}
+					>Mark today</button
+				>
+			{/if}
+		</div>
+	{/if}
 	{#if editing}
 		<EraEditor
 			{era}
@@ -134,6 +159,17 @@
 				<DatePicker label="From" bind:value={from} {today} />
 				<DatePicker label="Through" bind:value={through} {today} />
 				<button class="era-btn era-btn-primary" type="submit">Mark days</button>
+				<button class="era-btn" type="button" onclick={() => submitRange(false)}>Unmark days</button>
+				{#if onpickrange}
+					<button
+						class="era-btn"
+						type="button"
+						onclick={() => {
+							rangeOpen = false;
+							onpickrange(era.id);
+						}}>Pick on grid</button
+					>
+				{/if}
 				{#if rangeError}<p role="alert" class="era-error">{rangeError}</p>{/if}
 			</form>
 		{/if}
@@ -178,6 +214,19 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 12px;
+	}
+	.active.checked {
+		padding: 2px 7px;
+		border: 1px solid color-mix(in srgb, var(--era-color) 42%, var(--line));
+		border-radius: 4px;
+		background: var(--era-faint);
+	}
+	.active-note {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 12px;
+		color: var(--muted);
 	}
 	.history {
 		margin-top: 6px;
