@@ -205,7 +205,7 @@
 						patternUnits="userSpaceOnUse"
 						patternTransform="rotate(-45)"
 					>
-						<rect width="3" height="7" fill="white" opacity="0.32" />
+						<rect width="2" height="7" fill="white" opacity="0.16" />
 					</pattern>
 				</defs>
 				{#each ticks as hours (hours)}

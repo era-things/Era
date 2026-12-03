@@ -10,6 +10,7 @@
 	} from '../eras';
 	import type { PaletteId } from '../measures';
 	import { createResourceId } from '../resource-id';
+	import DeleteConfirm from './DeleteConfirm.svelte';
 	import FormActions from './FormActions.svelte';
 	import MarkdownNote from './MarkdownNote.svelte';
 	import PalettePicker from './PalettePicker.svelte';
@@ -17,17 +18,20 @@
 	let {
 		era,
 		onsave,
-		oncancel
+		oncancel,
+		ondelete
 	}: {
 		era?: Era;
 		onsave: (era: Era) => void;
 		oncancel: () => void;
+		ondelete?: () => boolean;
 	} = $props();
 
 	let name = $state(untrack(() => era?.name ?? ''));
 	let description = $state(untrack(() => era?.description ?? ''));
 	let palette = $state<PaletteId>(untrack(() => eraPalette(era ?? {}).id));
 	let linkedValue = $state<EraLinkedValue>(untrack(() => era?.linkedValue ?? 'none'));
+	let deleting = $state(false);
 	const descriptionTooLong = $derived(description.trim().length > ERA_DESCRIPTION_LIMIT);
 
 	function submit(event: SubmitEvent) {
@@ -74,8 +78,19 @@
 	<FormActions
 		submitLabel={era ? 'Save changes' : 'Create era'}
 		submitDisabled={!name.trim() || descriptionTooLong}
+		ondelete={era && ondelete ? () => (deleting = true) : undefined}
 		{oncancel}
 	/>
+	{#if era && ondelete && deleting}
+		<DeleteConfirm
+			message={`Are you sure you want to delete ${era.name} and all its marked days?`}
+			confirmLabel="Delete era"
+			onconfirm={() => {
+				if (ondelete()) deleting = false;
+			}}
+			oncancel={() => (deleting = false)}
+		/>
+	{/if}
 </form>
 
 <style>

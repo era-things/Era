@@ -2,10 +2,14 @@ import { test, expect } from 'bun:test';
 import { emptyCalendar } from '../src/lib/calendar-records';
 import {
 	mutateDayMeasure,
+	mutateDeleteEra,
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
 	mutateEmoji,
+	mutateEraMarks,
+	mutateEraValue,
 	mutateNutrition,
+	mutateSaveEra,
 	mutateSaveMeasure,
 	mutateSaveReminder,
 	mutateWidgetSettings,
@@ -119,6 +123,13 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 	const { store, call } = apiTestClient();
 	try {
 		const day = '2026-11-17';
+		const era = {
+			id: 'focus',
+			name: 'Focus',
+			description: 'Deep work',
+			archived: false,
+			linkedValue: 'number' as const
+		};
 		const reminder = createReminder('Walk', day);
 		const measure = { id: 'read', name: 'Read', type: 'boolean' as const, palette: 'green' as const };
 		const applyMutations = (
@@ -152,6 +163,9 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			(d) => mutateEmoji(d, day, '⭐'),
 			(d) => mutateSaveMeasure(d, measure),
 			(d) => mutateDayMeasure(d, day, 'read', false),
+			(d) => mutateSaveEra(d, era),
+			(d) => mutateEraMarks(d, era.id, [day], []),
+			(d) => mutateEraValue(d, '2026-11-16', era.id, 'number', 4),
 			(d) => mutateSaveReminder(d, reminder)
 		]);
 
@@ -164,6 +178,7 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 
 		const backward = applyMutations(forward.data, [
 			(d) => mutateEmoji(d, day, ''),
+			(d) => mutateDeleteEra(d, era.id),
 			(d) => mutateDeleteMeasure(d, measure.id),
 			(d) => mutateDeleteReminder(d, reminder.id),
 			(d) => mutateWidgetSettings(d, 'steps', { skin: 'simple', visibility: 'available' })
@@ -174,6 +189,41 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 		for (const edit of backward.requests)
 			expect((await call(edit.url.slice('/api/'.length), edit.method, edit.body)).ok).toBe(true);
 		expect(store.read()).toEqual(emptyCalendar());
+	} finally {
+		store.db.close();
+	}
+});
+
+test('calendar timeline base includes numeric trend series and invalidates on edits', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		const day = '2026-11-17';
+		const older = '2026-09-17';
+		store.update((data) => ({
+			...data,
+			measures: {
+				definitions: [{ id: 'water', name: 'Water', type: 'uint', palette: 'blue' }],
+				days: { [day]: { water: 5 }, [older]: { water: 2 } }
+			},
+			counters: { [day]: { weight: 72.5, steps: 9000 }, [older]: { weight: 74 } },
+			nutrition: {
+				[day]: [{ id: 'a', name: 'Meal', quantity: 1, kcal: 800, protein: 40, fat: 25, carbs: 90 }]
+			}
+		}));
+		const path = `calendar?days=2026-11-20&timeline=2026-10-01,2026-12-31`;
+		const first = await call(path);
+		expect(first.status).toBe(200);
+		const baseTag = first.headers.get('x-era-calendar-base')!;
+		const { base } = await first.json();
+		expect(base.data.counters).toEqual({ [day]: { weight: 72.5, steps: 9000 } });
+		expect(base.data.measures.days).toEqual({ [day]: { water: 5 } });
+		expect(base.data.nutrition[day]).toHaveLength(1);
+
+		await call(`days/${day}/widgets/weight/automated`, 'PUT', { value: 72.1 });
+		const updated = await call(path, 'GET', undefined, { 'x-era-calendar-base': baseTag });
+		expect(updated.headers.get('x-era-calendar-base')).not.toBe(baseTag);
+		const payload = await updated.json();
+		expect(payload.base.data.automated).toEqual({ [day]: { weight: 72.1 } });
 	} finally {
 		store.db.close();
 	}

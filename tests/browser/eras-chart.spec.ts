@@ -360,3 +360,126 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 	await expect(chart).toHaveCount(0);
 	await expect(trigger).toHaveText('Other hours');
 });
+
+extendedTimelineTest(
+	'numeric trends render stacked tracks below weekly hours with independent scales, tooltip, and persistence',
+	async ({ page, request }) => {
+		const today = await fetchToday(request);
+		const currentMonday = addDays(today, -weekdayOffset(today));
+		const prevMonday = addDays(currentMonday, -7);
+		const prevTuesday = addDays(prevMonday, 1);
+		const earlierMonday = addDays(currentMonday, -21);
+		const midMonday = addDays(currentMonday, -14);
+		await seedData(request, {
+			...emptyCalendar(),
+			eras: [
+				{
+					id: 'project',
+					name: 'Project',
+					description: '',
+					archived: false,
+					linkedValue: 'hours',
+					palette: 'blue'
+				},
+				{
+					id: 'pages',
+					name: 'Pages',
+					description: '',
+					archived: false,
+					linkedValue: 'number',
+					palette: 'rose'
+				}
+			],
+			eraDays: {
+				[prevMonday]: {
+					project: { values: { hours: 120 } },
+					pages: { values: { number: 35 } }
+				}
+			},
+			measures: {
+				definitions: [{ id: 'water', name: 'Water', type: 'uint', palette: 'teal' }],
+				days: { [prevMonday]: { water: 6 }, [prevTuesday]: { water: 8 } }
+			},
+			counters: {
+				[earlierMonday]: { weight: 73.5 },
+				[prevMonday]: { weight: 72.0, steps: 8000 },
+				[prevTuesday]: { weight: 73.0, steps: 10000 },
+				[currentMonday]: { weight: 71.8, steps: 11000 }
+			},
+			nutrition: {
+				[prevMonday]: [
+					{ id: 'meal', name: 'Meal', quantity: 1, kcal: 2000, protein: 120, fat: 70, carbs: 210 }
+				]
+			}
+		});
+
+		await gotoReady(page, '/eras');
+		const hoursChart = page.getByRole('img', { name: 'Weekly hours', exact: true });
+		const weightTrack = page.getByRole('img', { name: 'Weight weekly trend', exact: true });
+		const stepsTrack = page.getByRole('img', { name: 'Steps weekly trend', exact: true });
+		const nutritionTrack = page.getByRole('img', { name: 'Nutrition weekly trend', exact: true });
+		await expect(hoursChart).toBeVisible();
+		await expect(weightTrack).toBeVisible();
+		await expect(stepsTrack).toBeVisible();
+		await expect(nutritionTrack).toBeVisible();
+
+		const hoursBox = (await hoursChart.boundingBox())!;
+		const weightBox = (await weightTrack.boundingBox())!;
+		const stepsBox = (await stepsTrack.boundingBox())!;
+		const nutritionBox = (await nutritionTrack.boundingBox())!;
+		expect(weightBox.y).toBeGreaterThan(hoursBox.y + hoursBox.height);
+		expect(stepsBox.y).toBeGreaterThan(weightBox.y + weightBox.height);
+		expect(nutritionBox.y).toBeGreaterThan(stepsBox.y + stepsBox.height);
+
+		const filter = page.getByRole('navigation', { name: 'Chart trend sources' });
+		const trigger = filter.locator('button[aria-expanded]');
+		await expect(trigger).toHaveText('Trends (3)');
+
+		const scales = page.locator('.trends-scale');
+		await expect(scales).toHaveCount(3);
+		await expect(scales.nth(0)).toContainText('74');
+		await expect(scales.nth(1)).toContainText('15k');
+		await expect(scales.nth(2)).toContainText('2k');
+
+		const weightDots = weightTrack.locator('circle');
+		await weightDots.nth(1).scrollIntoViewIfNeeded();
+		await weightDots.nth(1).hover();
+		const tooltip = page.getByRole('tooltip');
+		await expect(nutritionTrack.locator('.bar-part-label')).toHaveText(['120', '70', '210']);
+		await expect(tooltip.locator('.tooltip-series').nth(0)).toHaveText(/Weight.*72\.5 kg.*72–73.*2d/);
+		await expect(tooltip.locator('.tooltip-series').nth(1)).toHaveText(
+			/Steps.*9,000.*8,000–10,000.*2d/
+		);
+		await expect(tooltip.locator('.tooltip-series').nth(2)).toHaveText(/Nutrition.*2,000 kcal.*1d/);
+		await expect(tooltip.locator('.tooltip-part').nth(0)).toHaveText(/Undefined.*50 kcal.*3%/);
+		await expect(tooltip.locator('.tooltip-part').nth(1)).toHaveText(
+			/Carbs.*210 g.*840 kcal.*42%/
+		);
+		await expect(tooltip.locator('.tooltip-part').nth(2)).toHaveText(/Fat.*70 g.*630 kcal.*32%/);
+		await expect(tooltip.locator('.tooltip-part').nth(3)).toHaveText(
+			/Protein.*120 g.*480 kcal.*24%/
+		);
+		await expect(tooltip.locator('.tooltip-series.highlighted')).toContainText('Weight');
+
+		const midDayBox = (await page.locator('#day-' + midMonday).boundingBox())!;
+		await page.mouse.move(midDayBox.x + midDayBox.width / 2, weightBox.y + weightBox.height / 2);
+		await expect(tooltip.locator('.tooltip-series').nth(0)).toHaveText(
+			/Weight.*~73 kg.*interpolated/
+		);
+
+		await trigger.click();
+		const panel = page.getByRole('group', { name: 'Visible trend sources' });
+		await panel.getByRole('button', { name: 'Water', exact: true }).click();
+		await panel.getByRole('button', { name: 'Pages', exact: true }).click();
+		await expect(trigger).toHaveText('Trends (5)');
+		await expect(page.locator('.trends-track')).toHaveCount(5);
+
+		await page.reload();
+		await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+		await expect(trigger).toHaveText('Trends (5)');
+		await trigger.click();
+		await panel.getByRole('button', { name: 'None', exact: true }).click();
+		await expect(page.locator('.trends-track')).toHaveCount(0);
+		await expect(trigger).toHaveText('Trends');
+	}
+);

@@ -13,7 +13,7 @@ import {
 } from './eras';
 import { removeMeasure, setDayMeasure, type Measure, type MeasureValue } from './measures';
 import { nutritionBatchSchema, type FoodItemChange } from './nutrition';
-import { upsertById } from './records';
+import { removeNestedEntry, upsertById } from './records';
 import { setReminderCompleted, type Reminder } from './reminders';
 import { applyNutritionChanges, attachWidget, manualWidgetValue, setWidgetValue } from './widget-data';
 import {
@@ -71,6 +71,18 @@ export function mutateSaveEra(data: CalendarData, era: Era): MutationResult {
 	return {
 		data: { ...data, eras: upsertById(data.eras, era) },
 		requests
+	};
+}
+
+export function mutateDeleteEra(data: CalendarData, id: string): MutationResult {
+	if (!data.eras.some((era) => era.id === id)) return { data, requests: [] };
+	return {
+		data: {
+			...data,
+			eras: data.eras.filter((era) => era.id !== id),
+			eraDays: removeNestedEntry(data.eraDays, id)
+		},
+		requests: [{ url: `/api/eras/${id}`, method: 'DELETE' }]
 	};
 }
 

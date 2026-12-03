@@ -219,3 +219,58 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 		.poll(async () => (await (await request.get('/api/eras/' + id)).json()).archived)
 		.toBe(false);
 });
+
+test('deleting an era via edit requires confirmation and deletes all marked days', async ({
+	page,
+	request
+}) => {
+	const today = await fetchToday(request);
+	const [dayA, dayB] = [-2, -1].map((offset) => addDays(today, offset));
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{ id: 'focus', name: 'Focus', description: '', archived: false, linkedValue: 'number' },
+			{ id: 'keep', name: 'Keep', description: '', archived: false, linkedValue: 'none' }
+		],
+		eraDays: {
+			[dayA]: {
+				focus: { marked: true, values: { number: 3 } },
+				keep: { marked: true }
+			},
+			[dayB]: {
+				focus: { marked: true }
+			}
+		}
+	});
+	await gotoReady(page, '/eras?era=focus');
+	const stack = page.getByRole('tabpanel', { name: 'Eras stack' });
+	const focusCard = stack.getByRole('article', { name: 'Focus' });
+	const keepCard = stack.getByRole('article', { name: 'Keep' });
+
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
+	await focusCard.getByRole('button', { name: 'Edit', exact: true }).click();
+	await focusCard.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(
+		focusCard.getByText('Are you sure you want to delete Focus and all its marked days?')
+	).toBeVisible();
+	await focusCard.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+	await expect(focusCard.getByRole('button', { name: 'Delete era' })).toHaveCount(0);
+	await expect(focusCard).toBeVisible();
+
+	await focusCard.getByRole('button', { name: 'Delete', exact: true }).click();
+	await focusCard.getByRole('button', { name: 'Delete era', exact: true }).click();
+	await expect(focusCard).toHaveCount(0);
+	await expect(keepCard).toBeVisible();
+	await expect(page).toHaveURL(/\/eras$/);
+	await expect(page.locator('#day-' + dayB)).toHaveAttribute('data-era-state', 'none');
+	await expect
+		.poll(async () => (await request.get('/api/eras/focus')).status())
+		.toBe(404);
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	await expect(stack.getByRole('article', { name: 'Focus' })).toHaveCount(0);
+	await expect(page.locator('#day-' + dayB)).toHaveAttribute('data-era-state', 'none');
+	await expect
+		.poll(async () => (await (await request.get('/api/data')).json()).eraDays)
+		.toEqual({ [dayA]: { keep: { marked: true } } });
+});

@@ -14,7 +14,7 @@ import {
 	isDailyRecordKind,
 	records
 } from '../calendar-records';
-import { HOUR_WIDGETS } from '../widgets';
+import { COUNTERS, HOUR_WIDGETS } from '../widgets';
 import type { Era, EraDay } from '../eras';
 import { currentEraDay } from './era-day';
 
@@ -73,15 +73,29 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const eraDayRows = (first?: DateKey, last?: DateKey) => [
 		...rowsFor('era-mark', first, last), ...rowsFor('era-value', first, last)
 	];
-	const hourIds = new Set<string>(HOUR_WIDGETS.map(({ id }) => id));
-	const hourIdsJson = JSON.stringify([...hourIds]);
-	const timelineRecordKinds = ['era-mark', 'era-value', 'emoji', 'sleep', 'time-value'] as const;
+	const timelineAutomatedIds = new Set<string>([
+		...HOUR_WIDGETS.map(({ id }) => id),
+		...COUNTERS.map(({ id }) => id),
+		'nutrition'
+	]);
+	const timelineAutomatedIdsJson = JSON.stringify([...timelineAutomatedIds]);
+	const timelineRecordKinds = [
+		'era-mark',
+		'era-value',
+		'emoji',
+		'sleep',
+		'time-value',
+		'counter-value',
+		'nutrition-day',
+		'food',
+		'value'
+	] as const;
 	function readCalendarBase(timeline: CalendarScope['timeline']) {
 		const rows = globalRows();
 		if (timeline) {
 			const [first, last] = timeline;
 			for (const kind of timelineRecordKinds) rows.push(...rowsFor(kind, first, last));
-			rows.push(...rowsFor('automated-value', first, last, hourIdsJson));
+			rows.push(...rowsFor('automated-value', first, last, timelineAutomatedIdsJson));
 		}
 		return decode(rows);
 	}
@@ -105,7 +119,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		if (kind === 'era' || kind === 'era-mark' || kind === 'era-value') changedEras++;
 		if (
 			timelineRecordKinds.some((name) => name === kind) ||
-			(kind === 'automated-value' && id && hourIds.has(id))
+			(kind === 'automated-value' && id && timelineAutomatedIds.has(id))
 		)
 			changedTimeline++;
 	}

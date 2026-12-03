@@ -10,10 +10,12 @@
 
 	let {
 		unavailable,
-		onshow
+		onshow,
+		ondelete
 	}: {
 		unavailable: boolean;
 		onshow: (id: string) => void;
+		ondelete?: (id: string) => void;
 	} = $props();
 
 	const app = getAppState();
@@ -29,6 +31,14 @@
 		creating = false;
 		void goto(eraHref(page.url.pathname, era.id), { reset: false });
 	}
+
+	function remove(id: string) {
+		if (!app.deleteEra(id)) return false;
+		ondelete?.(id);
+		if (page.url.searchParams.get('era') === id)
+			void goto(eraHref(page.url.pathname), { reset: false });
+		return true;
+	}
 </script>
 
 {#snippet card(era: Era)}
@@ -39,6 +49,7 @@
 		onsave={app.saveEra}
 		onmark={app.changeEraMarks}
 		{onshow}
+		ondelete={remove}
 	/>
 {/snippet}
 

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as v from 'valibot';
 import {
+	foodItemCalorieBreakdown,
+	nutritionCalorieBreakdown,
 	nutritionDaysSchema,
 	nutritionTotals,
 	previousNutritionItems,
@@ -131,4 +133,67 @@ test('previous items exclude current/future days and blank rows, deduplicating r
 		),
 		[recent, variation, snack]
 	);
+});
+
+test('Atwater calorie breakdown treats input kcal as ground truth and assigns calorie-only or deficient items to undefined', () => {
+	// Lunch: 25.5*4=102 P, 12*9=108 F, 55*4=220 C -> 430 <= 450 (>= 70%), 20 kcal difference is undefined.
+	assert.deepEqual(foodItemCalorieBreakdown(lunch), {
+		kcal: 450,
+		protein: 102,
+		fat: 108,
+		carbs: 220,
+		undefined: 20
+	});
+
+	// Snack: 0.4 + 22.5 + 80.8 = 103.7 > 100 -> macros scale proportionally to sum to 100 kcal.
+	const snackBreakdown = foodItemCalorieBreakdown(snack);
+	assert.equal(snackBreakdown.kcal, 100);
+	assert.equal(snackBreakdown.undefined, 0);
+	assert.ok(
+		Math.abs(snackBreakdown.protein + snackBreakdown.fat + snackBreakdown.carbs - 100) < 1e-9
+	);
+
+	// Calorie-only or macro-deficient items (< 70% coverage) fall entirely into undefined.
+	const calorieOnly: FoodItem = {
+		id: 'takeout',
+		name: 'Takeout',
+		quantity: 2,
+		kcal: 400,
+		protein: 0,
+		fat: 0,
+		carbs: 0
+	};
+	assert.deepEqual(foodItemCalorieBreakdown(calorieOnly), {
+		kcal: 800,
+		protein: 0,
+		fat: 0,
+		carbs: 0,
+		undefined: 800
+	});
+
+	const partialMacros: FoodItem = {
+		id: 'partial',
+		name: 'Partial',
+		quantity: 1,
+		kcal: 500,
+		protein: 20, // 80 kcal
+		fat: 10, // 90 kcal
+		carbs: 30 // 120 kcal -> 290 < 350 (70%)
+	};
+	assert.deepEqual(foodItemCalorieBreakdown(partialMacros), {
+		kcal: 500,
+		protein: 0,
+		fat: 0,
+		carbs: 0,
+		undefined: 500
+	});
+
+	const combined = nutritionCalorieBreakdown([lunch, calorieOnly]);
+	assert.deepEqual(combined, {
+		kcal: 1250,
+		protein: 102,
+		fat: 108,
+		carbs: 220,
+		undefined: 820
+	});
 });

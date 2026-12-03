@@ -96,6 +96,13 @@
 		if (eraId === null) eraVisibility = undefined;
 		else void goto(eraHref(page.url.pathname), { reset: false });
 	}
+
+	function removeEraVisibility(id: string) {
+		if (!eraVisibility?.has(id)) return;
+		const next = new Set(eraVisibility);
+		next.delete(id);
+		eraVisibility = next.size ? next : undefined;
+	}
 </script>
 
 {#snippet toolbar(markButton?: Snippet)}
@@ -142,6 +149,7 @@
 		resizable={horizontal}
 		unavailable={eraId !== null && !routeEra}
 		onShowEra={isolateEra}
+		onDeleteEra={removeEraVisibility}
 		{dayEditor}
 	/>
 </div>

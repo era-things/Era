@@ -76,6 +76,59 @@ export function nutritionTotals(items: FoodItem[]): Nutrients {
 	return totals;
 }
 
+export const ATWATER_KCAL_PER_GRAM = { protein: 4, fat: 9, carbs: 4 } as const;
+export const MACRO_COVERAGE_THRESHOLD = 0.7;
+
+export type NutritionCalorieBreakdown = {
+	kcal: number;
+	protein: number;
+	fat: number;
+	carbs: number;
+	undefined: number;
+};
+
+export function foodItemCalorieBreakdown(item: FoodItem): NutritionCalorieBreakdown {
+	const kcal = item.kcal * item.quantity;
+	if (kcal <= 0) return { kcal: 0, protein: 0, fat: 0, carbs: 0, undefined: 0 };
+	const protein = item.protein * item.quantity * ATWATER_KCAL_PER_GRAM.protein;
+	const fat = item.fat * item.quantity * ATWATER_KCAL_PER_GRAM.fat;
+	const carbs = item.carbs * item.quantity * ATWATER_KCAL_PER_GRAM.carbs;
+	const macroKcal = protein + fat + carbs;
+	if (macroKcal < kcal * MACRO_COVERAGE_THRESHOLD) {
+		return { kcal, protein: 0, fat: 0, carbs: 0, undefined: kcal };
+	}
+	if (macroKcal > kcal) {
+		const scale = kcal / macroKcal;
+		return {
+			kcal,
+			protein: protein * scale,
+			fat: fat * scale,
+			carbs: carbs * scale,
+			undefined: 0
+		};
+	}
+	return { kcal, protein, fat, carbs, undefined: kcal - macroKcal };
+}
+
+export function nutritionCalorieBreakdown(items: readonly FoodItem[]): NutritionCalorieBreakdown {
+	const totals: NutritionCalorieBreakdown = {
+		kcal: 0,
+		protein: 0,
+		fat: 0,
+		carbs: 0,
+		undefined: 0
+	};
+	for (const item of items) {
+		const part = foodItemCalorieBreakdown(item);
+		totals.kcal += part.kcal;
+		totals.protein += part.protein;
+		totals.fat += part.fat;
+		totals.carbs += part.carbs;
+		totals.undefined += part.undefined;
+	}
+	return totals;
+}
+
 /** Most recent unique recipes before this day; quantity does not define a recipe. */
 export function previousNutritionItems(days: NutritionDays, before: DateKey): FoodItem[] {
 	const seen = new Set<string>();

@@ -15,9 +15,10 @@
 	} from '../timeline-grid';
 	import { timelineOffset } from '../timeline-position';
 	import type { ViewMode } from '../view-state';
-	import type { HourWidgetData } from '../widgets';
+	import type { CalendarData } from '../data-export';
 	import DaySquare from './DaySquare.svelte';
 	import WeeklyHours from './WeeklyHours.svelte';
+	import WeeklyTrends from './WeeklyTrends.svelte';
 
 	const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -52,7 +53,7 @@
 		eras: Era[];
 		eraDays: EraDays;
 		eraSummaries: Record<string, EraSummary>;
-		widgetData: HourWidgetData;
+		widgetData: CalendarData;
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
 		onhoverday: (key?: DateKey) => void;
@@ -67,6 +68,8 @@
 	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns));
 	let start = $state(0);
 	let end = $state(0);
+	let visibleFirstColumn = $state(0);
+	let visibleLastColumn = $state(0);
 	let windowLayout: TimelineLayout | undefined;
 	let currentWindow: TimelineWindow | undefined;
 	function pinnedIndex(day: DateKey | undefined) {
@@ -130,6 +133,13 @@
 
 	export function updateWindow(viewport: HTMLElement, offset = timelineOffset(viewport, grid!)) {
 		if (!grid) return;
+		if (horizontal) {
+			visibleFirstColumn = Math.max(0, Math.floor((-offset.x + 30) / layout.pitch));
+			visibleLastColumn = Math.min(
+				layout.cols,
+				Math.ceil((-offset.x + viewport.clientWidth) / layout.pitch)
+			);
+		}
 		const next = layout.window(
 			horizontal ? -offset.x : -offset.y,
 			horizontal ? viewport.clientWidth : viewport.clientHeight,
@@ -217,6 +227,22 @@
 			{hoveredDay}
 			firstColumn={layout.cellAt(start).column}
 			lastColumn={end > start ? layout.cellAt(end - 1).column + 1 : 0}
+			cell={layout.cell}
+			pitch={layout.pitch}
+		/>
+		<WeeklyTrends
+			{eras}
+			{eraDays}
+			trendData={widgetData}
+			measures={widgetData.measures}
+			firstDay={range.first}
+			lastDay={range.last}
+			{today}
+			{hoveredDay}
+			firstColumn={layout.cellAt(start).column}
+			lastColumn={end > start ? layout.cellAt(end - 1).column + 1 : 0}
+			{visibleFirstColumn}
+			{visibleLastColumn}
 			cell={layout.cell}
 			pitch={layout.pitch}
 		/>

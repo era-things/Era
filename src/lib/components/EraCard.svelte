@@ -16,7 +16,8 @@
 		today,
 		onsave,
 		onmark,
-		onshow
+		onshow,
+		ondelete
 	}: {
 		era: Era;
 		summary?: EraSummary;
@@ -24,6 +25,7 @@
 		onsave: (era: Era) => boolean;
 		onmark: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		onshow: (id: string) => void;
+		ondelete?: (id: string) => boolean;
 	} = $props();
 
 	const titleId = $props.id();
@@ -89,6 +91,13 @@
 				if (onsave(next)) editing = false;
 			}}
 			oncancel={() => (editing = false)}
+			ondelete={ondelete
+				? () => {
+						if (!ondelete(era.id)) return false;
+						editing = false;
+						return true;
+					}
+				: undefined}
 		/>
 	{:else if era.description}
 		<MarkdownPreview value={era.description} compact regionLabel="Era description" />

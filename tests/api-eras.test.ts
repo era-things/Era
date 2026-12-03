@@ -50,3 +50,33 @@ test('era shading uses the recorded number range and saturates hours at eight', 
 	]);
 	expect(eraIntensity('none', { values: { hours: 480 } })).toBe(0);
 });
+
+test('deleting an era removes its definition and all marked days and values', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		await call('eras/sprint', 'PUT', {
+			name: 'Sprint',
+			description: '',
+			archived: false,
+			linkedValue: 'number'
+		});
+		await call('eras/other', 'PUT', {
+			name: 'Other',
+			description: '',
+			archived: false,
+			linkedValue: 'none'
+		});
+		await call('eras/sprint/days', 'PATCH', { mark: ['2026-11-16', '2026-11-17'] });
+		await call('eras/other/days', 'PATCH', { mark: ['2026-11-17'] });
+		await call('days/2026-11-18/eras/sprint/values/number', 'PUT', { value: 9 });
+
+		const deleted = await call('eras/sprint', 'DELETE');
+		expect(deleted.status).toBe(204);
+		expect((await call('eras/sprint', 'DELETE')).status).toBe(204);
+		expect((await call('eras/sprint')).status).toBe(404);
+		expect(store.read().eras.map((era) => era.id)).toEqual(['other']);
+		expect(store.read().eraDays).toEqual({ '2026-11-17': { other: { marked: true } } });
+	} finally {
+		store.db.close();
+	}
+});

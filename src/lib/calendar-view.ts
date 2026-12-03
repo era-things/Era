@@ -53,9 +53,14 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 		eras: base.eras,
 		reminders: base.reminders,
 		layout: base.layout,
-		measures: { definitions: base.measures.definitions, days: days.measures.days },
+		measures: {
+			definitions: base.measures.definitions,
+			days: joinDays(base.measures.days, days.measures.days)
+		},
 		eraDays: joinDays(base.eraDays, days.eraDays),
 		emojis: joinDays(base.emojis, days.emojis),
+		counters: joinDays(base.counters, days.counters),
+		nutrition: joinDays(base.nutrition, days.nutrition),
 		sleep: joinDays(base.sleep, days.sleep),
 		time: joinDays(base.time, days.time),
 		automated: joinDays(base.automated, days.automated, (hours, all) =>
