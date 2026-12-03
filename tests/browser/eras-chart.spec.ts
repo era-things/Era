@@ -243,7 +243,10 @@ extendedTimelineTest(
 			.toBeLessThan(0.5);
 		const hourSources = page.getByRole('navigation', { name: 'Chart time sources' });
 		await hourSources.getByRole('button', { name: 'Other hours', exact: true }).click();
-		await hourSources.getByRole('button', { name: 'Gym time', exact: true }).click();
+		await page
+			.getByRole('group', { name: 'Visible time sources' })
+			.getByRole('button', { name: 'Gym time', exact: true })
+			.click();
 		const gym = chart.locator('[fill^="color-mix("][fill*="#d69aa8"]');
 		await expect(gym).toHaveCount(2);
 		await expect(training).toHaveCount(2);
@@ -274,10 +277,7 @@ extendedTimelineTest(
 	}
 );
 
-test('regular time sources can populate the weekly chart without eras', async ({
-	page,
-	request
-}) => {
+extendedTimelineTest('regular time fills the chart without eras', async ({ page, request }) => {
 	const today = await fetchToday(request);
 	const monday = addDays(today, -weekdayOffset(today) - 7);
 	const tuesday = addDays(monday, 1);
@@ -301,16 +301,19 @@ test('regular time sources can populate the weekly chart without eras', async ({
 	const chartRegion = page.locator('.hours-chart');
 	const filter = chartRegion.getByRole('navigation', { name: 'Chart time sources' });
 	const trigger = filter.locator('button[aria-expanded]');
-	const panel = filter.getByRole('group', { name: 'Visible time sources' });
+	const panel = page.getByRole('group', { name: 'Visible time sources' });
 	const sleepSource = panel.getByRole('button', { name: 'Sleep', exact: true });
 	const gymSource = panel.getByRole('button', { name: 'Gym time', exact: true });
 	const chart = page.getByRole('img', { name: 'Weekly hours', exact: true });
 	const sleep = chart.locator('[fill^="color-mix("][fill*="#b49bd1"]');
 	const gym = chart.locator('[fill^="color-mix("][fill*="#d69aa8"]');
 
+	const timeline = page.getByRole('group', { name: 'Timeline grid' });
+	expect(await timeline.evaluate((panel) => panel.scrollWidth > panel.clientWidth)).toBe(true);
 	await expect(chart).toHaveCount(0);
 	await trigger.click();
 	await expect(panel.getByRole('button', { name: 'None', pressed: true })).toBeVisible();
+	await expect(sleepSource).toBeInViewport({ ratio: 1 });
 	await sleepSource.click();
 	await gymSource.click();
 	await expect(trigger).toHaveText('Other hours (2)');
@@ -320,9 +323,11 @@ test('regular time sources can populate the weekly chart without eras', async ({
 	const chartBounds = (await chart.boundingBox())!;
 	const regionBounds = (await chartRegion.boundingBox())!;
 	const triggerBounds = (await trigger.boundingBox())!;
+	const weekdayBounds = (await timeline.locator('.weekday-labels').boundingBox())!;
+	const visibleChartStart = Math.max(chartBounds.x, weekdayBounds.x + weekdayBounds.width);
 	expect(regionBounds.height).toBeCloseTo(chartBounds.height);
-	expect(triggerBounds.x - chartBounds.x).toBeLessThan(12);
-	expect(triggerBounds.x).toBeGreaterThanOrEqual(chartBounds.x);
+	expect(triggerBounds.x - visibleChartStart).toBeLessThan(12);
+	expect(triggerBounds.x).toBeGreaterThanOrEqual(visibleChartStart);
 	expect(triggerBounds.y - chartBounds.y).toBeLessThan(12);
 	expect(triggerBounds.y).toBeGreaterThanOrEqual(chartBounds.y);
 	const dottedBars = chart.locator('[fill^="url("]');

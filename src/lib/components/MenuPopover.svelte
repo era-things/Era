@@ -24,6 +24,7 @@
 		menuClass,
 		menuRole,
 		menuAriaLabel,
+		portal = false,
 		side = 'bottom',
 		sideOffset = 4,
 		align = 'start',
@@ -47,6 +48,7 @@
 		menuClass?: string;
 		menuRole?: string;
 		menuAriaLabel?: string;
+		portal?: boolean;
 		side?: 'top' | 'bottom' | 'left' | 'right';
 		sideOffset?: number;
 		align?: 'start' | 'center' | 'end';
@@ -92,38 +94,40 @@
 	{:else}
 		{@render triggerButton()}
 	{/if}
-	<Popover.Content
-		class={['era-popover', menuClass]}
-		role={menuRole}
-		aria-label={menuAriaLabel}
-		{side}
-		{sideOffset}
-		{align}
-		trapFocus={false}
-		{onOpenAutoFocus}
-		onCloseAutoFocus={(event) => {
-			if (!suppressCloseFocus) return;
-			suppressCloseFocus = false;
-			event.preventDefault();
-		}}
-	>
-		{#if children}
-			{@render children()}
-		{:else if items}
-			{#each items as item (item.id)}
-				<button type="button" class="era-menu-item" onclick={() => select(item)}>
-					{#if item.color}
-						<span class="era-swatch" style:background={item.color} aria-hidden="true"></span>
-					{/if}
-					{item.name}
-				</button>
-			{/each}
-			{#if !items.length && emptyText}
-				<p class="menu-empty">{emptyText}</p>
+	<Popover.Portal disabled={!portal}>
+		<Popover.Content
+			class={['era-popover', menuClass]}
+			role={menuRole}
+			aria-label={menuAriaLabel}
+			{side}
+			{sideOffset}
+			{align}
+			trapFocus={false}
+			{onOpenAutoFocus}
+			onCloseAutoFocus={(event) => {
+				if (!suppressCloseFocus) return;
+				suppressCloseFocus = false;
+				event.preventDefault();
+			}}
+		>
+			{#if children}
+				{@render children()}
+			{:else if items}
+				{#each items as item (item.id)}
+					<button type="button" class="era-menu-item" onclick={() => select(item)}>
+						{#if item.color}
+							<span class="era-swatch" style:background={item.color} aria-hidden="true"></span>
+						{/if}
+						{item.name}
+					</button>
+				{/each}
+				{#if !items.length && emptyText}
+					<p class="menu-empty">{emptyText}</p>
+				{/if}
 			{/if}
-		{/if}
-		{@render footer?.(close)}
-	</Popover.Content>
+			{@render footer?.(close)}
+		</Popover.Content>
+	</Popover.Portal>
 </Popover.Root>
 
 <style>

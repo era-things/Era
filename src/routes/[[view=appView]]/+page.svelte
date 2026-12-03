@@ -30,10 +30,8 @@
 
 	const activeView = $derived(appViewForPath('/' + (page.params.view ?? ''))!);
 	const section = $derived(activeView.section);
-	const eraId = $derived(page.url.searchParams.get('era'));
-	const routeEra = $derived(
-		activeView.id === 'eras' ? app.data.eras.find(({ id }) => id === eraId) : undefined
-	);
+	const eraId = $derived(section === 'calendar' ? page.url.searchParams.get('era') : null);
+	const routeEra = $derived(app.data.eras.find(({ id }) => id === eraId));
 	const latestEraDay = $derived(routeEra && app.eraSummaries[routeEra.id]?.latest);
 
 	const tl = createTimelineController({
@@ -100,7 +98,7 @@
 </svelte:head>
 
 {#snippet timeline(
-	eras: Era[] | undefined,
+	eras: Era[],
 	markRange: readonly [DateKey, DateKey] | undefined,
 	onSelect: (day: DateKey, extend?: boolean) => void
 )}

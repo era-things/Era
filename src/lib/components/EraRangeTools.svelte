@@ -1,45 +1,18 @@
 <script lang="ts">
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
+	import type { Snippet } from 'svelte';
 	import { getAppState } from '../app-state.svelte';
-	import { asDate, formatDate, monthDayFormat, type DateKey } from '../calendar';
-	import { activeSortedEras, datesToMark, eraPalette, type Era } from '../eras';
-	import VisibilityDropdown from './VisibilityDropdown.svelte';
+	import { formatDate, type DateKey } from '../calendar';
+	import { datesToMark, type Era } from '../eras';
 
-	let {
-		visibleEras,
-		visibleEraIds,
-		previewDay,
-		displayedEmoji,
-		onResetVisibility,
-		onToggleVisibility,
-		onIsolateEra
-	}: {
+	let { visibleEras, toolbar }: {
 		visibleEras: Era[];
-		visibleEraIds: ReadonlySet<string>;
-		previewDay: DateKey;
-		displayedEmoji: (day: DateKey) => string;
-		onResetVisibility: () => void;
-		onToggleVisibility: (id: string) => void;
-		onIsolateEra: (id: string) => void;
+		toolbar: Snippet<[markButton?: Snippet]>;
 	} = $props();
 
 	const app = getAppState();
 	const eras = $derived(app.data.eras);
 	const eraDays = $derived(app.data.eraDays);
-
-	const selectedEra = $derived(
-		visibleEraIds.size === 1 ? eras.find(({ id }) => visibleEraIds.has(id)) : undefined
-	);
-	const filterLabel = $derived(
-		visibleEraIds.size === eras.length ? 'All' : (selectedEra?.name ?? 'Custom')
-	);
-	const eraOption = (era: Era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright });
-	const filterGroups = $derived([
-		{ options: activeSortedEras(eras).map(eraOption) },
-		...(eras.some(({ archived }) => archived)
-			? [{ label: 'Archived', options: eras.filter(({ archived }) => archived).map(eraOption) }]
-			: [])
-	]);
 
 	let rangePicking = $state(false);
 	let rangeAnchor = $state<DateKey>();
@@ -106,38 +79,20 @@
 	}}
 />
 
-<div class="era-grid-toolbar">
-	{#if markableEras.length}
-		<button
-			class="era-btn-sm era-mark-range"
-			type="button"
-			aria-label="Mark range"
-			aria-expanded={rangePicking}
-			onclick={() => (rangePicking ? cancel() : start())}
-			title="Mark range (or Shift-click two days)"
-		>
-			<CalendarPlus size={16} strokeWidth={1.5} aria-hidden="true" />
-		</button>
-	{/if}
-	<div class="era-filter-row">
-		<VisibilityDropdown
-			label={filterLabel}
-			accessibleLabel="Eras"
-			panelLabel="Visible eras"
-			groups={filterGroups}
-			visibleIds={visibleEraIds}
-			onreset={onResetVisibility}
-			ontoggle={onToggleVisibility}
-			onisolate={onIsolateEra}
-		/>
-	</div>
-	<div class="era-day-preview" role="group" aria-label="Day preview">
-		<time class="preview-date" datetime={previewDay} title={formatDate(previewDay)}
-			>{displayedEmoji(previewDay)}
-			{monthDayFormat.format(asDate(previewDay))}</time
-		>
-	</div>
-</div>
+{#snippet markButton()}
+	<button
+		class="era-btn-sm era-mark-range"
+		type="button"
+		aria-label="Mark range"
+		aria-expanded={rangePicking}
+		onclick={() => (rangePicking ? cancel() : start())}
+		title="Mark range (or Shift-click two days)"
+	>
+		<CalendarPlus size={16} strokeWidth={1.5} aria-hidden="true" />
+	</button>
+{/snippet}
+
+{@render toolbar(markableEras.length ? markButton : undefined)}
 {#if rangePicking || recentMark}
 	<div class="era-grid-feedback">
 		{#if rangePicking}
@@ -171,21 +126,6 @@
 {/if}
 
 <style>
-	.era-grid-toolbar {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 0.8fr);
-		align-items: center;
-		gap: 8px;
-		margin: 8px var(--era-grid-margin) 3px;
-		z-index: 5;
-	}
-	.era-filter-row {
-		grid-column: 2;
-		min-width: 0;
-	}
-	.era-filter-row:first-child {
-		grid-column: 1 / 3;
-	}
 	.era-grid-feedback {
 		display: grid;
 		gap: 6px;
@@ -199,27 +139,8 @@
 		gap: 4px 8px;
 		min-width: 0;
 	}
-	.era-day-preview {
-		grid-column: 3;
-		justify-self: end;
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		min-width: 0;
-		max-width: 100%;
-		min-height: 28px;
-		color: var(--muted);
-		font-size: 12px;
-		white-space: nowrap;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.preview-date {
-		flex: none;
-		color: var(--ink);
-	}
 	.era-mark-range {
-		grid-column: 1;
+		flex: none;
 		display: grid;
 		place-items: center;
 		width: 28px;
@@ -229,11 +150,5 @@
 	.era-mark-range[aria-expanded='true'] {
 		background: var(--hover);
 		color: var(--accent);
-	}
-	@media (max-width: 640px) {
-		.era-grid-toolbar {
-			grid-template-columns: auto minmax(0, 1fr) minmax(48px, 15vw);
-			gap: 4px;
-		}
 	}
 </style>

@@ -19,7 +19,7 @@ export const load: PageServerLoad = ({ cookies, params, url, untrack }) => {
 		if (view?.section === 'today') return { days: daysAround(today, 1) };
 		if (view?.section !== 'calendar') return { days: [] };
 		const requested = url.searchParams.get('day');
-		const eraId = view.id === 'eras' ? url.searchParams.get('era') : null;
+		const eraId = url.searchParams.get('era');
 		const eras = eraId ? store.readGlobals().eras : [];
 		const era = eras.find(({ id }) => id === eraId);
 		const selected = isDateKey(requested) ? requested :

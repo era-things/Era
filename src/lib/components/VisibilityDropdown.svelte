@@ -10,6 +10,7 @@
 		label,
 		accessibleLabel,
 		panelLabel,
+		portal = false,
 		groups,
 		visibleIds,
 		onreset,
@@ -20,6 +21,7 @@
 		label: string;
 		accessibleLabel: string;
 		panelLabel: string;
+		portal?: boolean;
 		groups: { label?: string; options: Option[] }[];
 		visibleIds: ReadonlySet<string>;
 		onreset: () => void;
@@ -64,9 +66,10 @@
 <nav aria-label={accessibleLabel}>
 	<MenuPopover
 		triggerClass="era-btn-sm trigger"
-		menuClass="selector-panel"
+		menuClass="era-visibility-panel"
 		menuRole="group"
 		menuAriaLabel={panelLabel}
+		{portal}
 		sideOffset={3}
 	>
 		{#snippet trigger(open)}
@@ -114,7 +117,7 @@
 	nav :global(button[aria-expanded='true']) {
 		background: var(--hover);
 	}
-	nav :global(.selector-panel) {
+	:global(.era-visibility-panel) {
 		display: grid;
 		gap: 2px;
 		width: min(250px, calc(100vw - 64px));

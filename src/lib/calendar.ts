@@ -26,6 +26,7 @@ const fullDate = utcDateFormat({
 export const monthYearFormat = utcDateFormat({ month: 'long', year: 'numeric' });
 export const shortMonthFormat = utcDateFormat({ month: 'short' });
 export const monthDayFormat = utcDateFormat({ month: 'short', day: 'numeric' });
+export const shortDateFormat = utcDateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 export const weekdayDateFormat = utcDateFormat({
 	weekday: 'short',
 	month: 'short',

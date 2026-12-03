@@ -4,6 +4,98 @@ import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
+const fullTimelineTest = test.extend({ timelineDays: 'full' });
+
+fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async ({ page, request }) => {
+	const today = await fetchToday(request);
+	const yesterday = addDays(today, -1);
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{
+				id: 'project',
+				name: 'Project',
+				description: '',
+				archived: false,
+				palette: 'violet',
+				linkedValue: 'none'
+			},
+			{
+				id: 'study',
+				name: 'Study',
+				description: '',
+				archived: true,
+				palette: 'teal',
+				linkedValue: 'none'
+			}
+		],
+		eraDays: {
+			[today]: { project: { marked: true }, study: { marked: true } },
+			[yesterday]: { project: { marked: true } }
+		}
+	});
+	await gotoReady(page, '/');
+	const timeline = page.getByRole('group', { name: 'Timeline grid' });
+	const square = timeline.locator('#day-' + today);
+	const preview = page.getByRole('group', { name: 'Day preview' }).locator('time');
+	await expect(preview).toHaveAttribute('datetime', today);
+	await timeline.locator('#day-' + yesterday).hover();
+	await expect(preview).toHaveAttribute('datetime', yesterday);
+	await expect(preview).toContainText(yesterday.slice(0, 4));
+	await preview.hover();
+	await expect(preview).toHaveAttribute('datetime', today);
+	const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
+	const trigger = selector.locator('button[aria-expanded]');
+	const filters = selector.getByRole('group', { name: 'Visible eras' });
+	await expect(trigger).toHaveText('All');
+	await expect(square).toHaveAttribute('data-era-state', 'overlap');
+	await trigger.click();
+	await filters.getByRole('button', { name: 'Project' }).click();
+	await expect(trigger).toHaveText('Study');
+	await expect(square).toHaveCSS('background-color', 'rgb(132, 189, 182)');
+	await filters.getByRole('button', { name: 'Study' }).press('Escape');
+
+	const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
+	const dayTab = sidebar.getByRole('tab', { name: 'Selected day' });
+	const stackTab = sidebar.getByRole('tab', { name: 'Eras stack' });
+	const day = sidebar.getByRole('complementary', { name: 'Selected day' });
+	await expect(day).toBeVisible();
+	await dayTab.press('ArrowRight');
+	await expect(stackTab).toBeFocused();
+	const project = sidebar.getByRole('article', { name: 'Project' });
+	await project.getByRole('button', { name: 'Show on grid' }).click();
+	await expect(trigger).toHaveText('Project');
+	await expect(square).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+	await project.getByRole('button', { name: 'Days 2' }).click();
+	await project.locator(`a[href$="&day=${yesterday}"]`).click();
+	await expect(page).toHaveURL('/?era=project&day=' + yesterday);
+	await expect(day.locator('time')).toHaveAttribute('datetime', yesterday);
+	await expect(dayTab).toHaveAttribute('aria-selected', 'true');
+
+	await trigger.click();
+	await filters.getByRole('button', { name: 'All', exact: true }).click();
+	await expect(page).toHaveURL('/');
+	await expect(square).toHaveAttribute('data-era-state', 'overlap');
+	const filterTop = (await trigger.boundingBox())!.y;
+	const moved = await timeline.evaluate((panel) => {
+		const top = panel.scrollTop;
+		panel.scrollTop += top > 300 ? -300 : 300;
+		return panel.scrollTop !== top;
+	});
+	expect(moved).toBe(true);
+	await expect(trigger).toBeInViewport();
+	expect((await trigger.boundingBox())!.y).toBe(filterTop);
+
+	await page.setViewportSize({ width: 390, height: 800 });
+	await expect(preview).toBeInViewport({ ratio: 1 });
+	await expect(preview).toHaveAttribute('datetime', yesterday);
+	await expect(preview).toContainText(yesterday.slice(0, 4));
+	await trigger.press('Escape');
+	await trigger.click();
+	await filters.getByRole('button', { name: 'Study' }).click();
+	await expect(trigger).toHaveText('Project');
+	await expect(square).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+});
 
 extendedTimelineTest(
 	'overlapping era gradients, filter isolation, day editing, and history navigation',
@@ -217,6 +309,7 @@ extendedTimelineTest(
 		await expect(trigger).toBeFocused();
 		await square(marked).hover();
 		await expect(dayPreview.locator('time')).toHaveAttribute('datetime', marked);
+		await expect(dayPreview).toContainText(marked.slice(0, 4));
 		await expect(dayPreview).not.toContainText(/Pet Project|Winter Arc/);
 		await expect(square(marked)).not.toHaveAttribute('title', /./);
 		await square(marked).click();
@@ -228,7 +321,7 @@ extendedTimelineTest(
 		await expect(day.locator('time')).toHaveAttribute('datetime', marked);
 		await day.getByRole('textbox', { name: 'Notes' }).fill('Edited from Eras');
 		await expect
-			.poll(async () => (await (await request.get('/api/data')).json()).notes[marked])
+			.poll(async () => (await (await request.get('/api/data')).json()).notes[marked]?.trimEnd())
 			.toBe('Edited from Eras');
 
 		await stackTab.click();

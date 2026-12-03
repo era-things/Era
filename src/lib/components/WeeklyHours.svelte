@@ -165,6 +165,7 @@
 			label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
 			accessibleLabel="Chart time sources"
 			panelLabel="Visible time sources"
+			portal
 			groups={hourWidgetGroups}
 			visibleIds={visibleHourWidgetIds}
 			onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}

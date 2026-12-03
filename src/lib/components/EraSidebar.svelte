@@ -19,6 +19,7 @@
 		sidebarTab = $bindable<SidebarTab>('day'),
 		sidebarWidth = $bindable<number | undefined>(undefined),
 		timelineWidth,
+		resizable,
 		unavailable,
 		onShowEra,
 		dayEditor
@@ -26,6 +27,7 @@
 		sidebarTab?: SidebarTab;
 		sidebarWidth?: number;
 		timelineWidth: number;
+		resizable: boolean;
 		unavailable: boolean;
 		onShowEra: (id: string) => void;
 		dayEditor: Snippet;
@@ -96,25 +98,28 @@
 
 <aside
 	class="era-sidebar"
+	class:resizable
 	aria-label="Timeline sidebar"
 	bind:this={sidebar}
 	bind:clientWidth={measuredSidebarWidth}
 >
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A resizable separator is focusable and supports arrow keys.) -->
-	<div
-		class="era-sidebar-resize"
-		role="separator"
-		aria-label="Resize timeline sidebar"
-		aria-orientation="vertical"
-		aria-valuemin={280}
-		aria-valuemax={sidebarMax}
-		aria-valuenow={Math.max(280, Math.min(sidebarMax, measuredSidebarWidth || 320))}
-		tabindex="0"
-		onpointerdown={startSidebarResize}
-		onpointermove={moveSidebarResize}
-		onlostpointercapture={saveSidebarWidth}
-		onkeydown={resizeSidebarWithKey}
-	></div>
+	{#if resizable}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A resizable separator is focusable and supports arrow keys.) -->
+		<div
+			class="era-sidebar-resize"
+			role="separator"
+			aria-label="Resize timeline sidebar"
+			aria-orientation="vertical"
+			aria-valuemin={280}
+			aria-valuemax={sidebarMax}
+			aria-valuenow={Math.max(280, Math.min(sidebarMax, measuredSidebarWidth || 320))}
+			tabindex="0"
+			onpointerdown={startSidebarResize}
+			onpointermove={moveSidebarResize}
+			onlostpointercapture={saveSidebarWidth}
+			onkeydown={resizeSidebarWithKey}
+		></div>
+	{/if}
 	<Tabs.Root class="contents" bind:value={sidebarTab} loop={true} activationMode="automatic">
 		<div class="era-sidebar-tabs">
 			<Tabs.List class="contents" aria-label="Timeline sidebar views">
@@ -195,18 +200,18 @@
 		overflow: visible;
 	}
 	@media (max-width: 640px) {
-		.era-sidebar {
+		.era-sidebar.resizable {
 			grid-area: 2 / 1;
 			border-inline-start: 0;
 			border-top: 1px solid var(--line);
 		}
-		:global(.era-sidebar-panel) {
+		.resizable :global(.era-sidebar-panel) {
 			overflow-y: visible;
 		}
 		.era-sidebar-resize {
 			display: none;
 		}
-		.era-sidebar-tabs {
+		.resizable .era-sidebar-tabs {
 			position: sticky;
 			inset-block-start: 0;
 			z-index: 5;

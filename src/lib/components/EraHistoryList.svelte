@@ -1,6 +1,8 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
+	import { eraHref } from '../app-views';
 	import type { EraHistoryPage, EraHistoryRow } from '../calendar-view';
 	import {
 		asDate,
@@ -63,7 +65,7 @@
 					{@const parts = weekdayDateFormat.formatToParts(day)}
 					<li class="history-day">
 						<a
-							href={'/eras?era=' + era.id + '&day=' + date}
+							href={eraHref(page.url.pathname, era.id, date)}
 							aria-label={weekdayDateFormat.format(day) + (emoji ? ' ' + emoji : '')}
 							aria-describedby={preview ? idPrefix + '-' + date : undefined}
 						>

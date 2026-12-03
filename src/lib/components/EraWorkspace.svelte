@@ -1,11 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
-	import type { DateKey } from '../calendar';
-	import type { Era } from '../eras';
+	import { eraHref } from '../app-views';
+	import { asDate, formatDate, shortDateFormat, type DateKey } from '../calendar';
+	import { activeSortedEras, eraPalette, type Era } from '../eras';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
+	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
 		horizontal,
@@ -29,7 +32,7 @@
 		onSelectDay: (day: DateKey, openDay?: boolean) => void;
 		timeline: Snippet<
 			[
-				eras: Era[] | undefined,
+				eras: Era[],
 				markRange: readonly [DateKey, DateKey] | undefined,
 				onSelect: (day: DateKey, extend?: boolean) => void
 			]
@@ -50,6 +53,16 @@
 		eraVisibility ? eras.filter(({ id }) => eraVisibility?.has(id)) : routeEra ? [routeEra] : eras
 	);
 	const visibleEraIds = $derived(new Set(visibleEras.map(({ id }) => id)));
+	const selectedEra = $derived(visibleEras.length === 1 ? visibleEras[0] : undefined);
+	const filterLabel = $derived(
+		visibleEras.length === eras.length ? 'All' : (selectedEra?.name ?? 'Custom')
+	);
+	const eraOption = (era: Era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright });
+	const archivedEras = $derived(eras.filter(({ archived }) => archived));
+	const filterGroups = $derived([
+		{ options: activeSortedEras(eras).map(eraOption) },
+		...(archivedEras.length ? [{ label: 'Archived', options: archivedEras.map(eraOption) }] : [])
+	]);
 
 	export function cancelMarkRange() {
 		rangeTools?.cancel();
@@ -81,9 +94,33 @@
 
 	function resetEraVisibility() {
 		if (eraId === null) eraVisibility = undefined;
-		else void goto('/eras', { reset: false });
+		else void goto(eraHref(page.url.pathname), { reset: false });
 	}
 </script>
+
+{#snippet toolbar(markButton?: Snippet)}
+	<div class="timeline-toolbar">
+		{@render markButton?.()}
+		<div class="era-filter">
+			<VisibilityDropdown
+				label={filterLabel}
+				accessibleLabel="Eras"
+				panelLabel="Visible eras"
+				groups={filterGroups}
+				visibleIds={visibleEraIds}
+				onreset={resetEraVisibility}
+				ontoggle={toggleEraVisibility}
+				onisolate={isolateEra}
+			/>
+		</div>
+		<div class="day-preview" role="group" aria-label="Day preview">
+			<time datetime={previewDay} title={formatDate(previewDay)}
+				>{displayedEmoji(previewDay)}
+				{shortDateFormat.format(asDate(previewDay))}</time
+			>
+		</div>
+	</div>
+{/snippet}
 
 <div
 	style:--era-sidebar-width={sidebarWidth !== undefined ? sidebarWidth + 'px' : undefined}
@@ -91,32 +128,22 @@
 >
 	<div class="era-timeline" bind:clientWidth={eraTimelineWidth}>
 		{#if horizontal}
-			<EraRangeTools
-				bind:this={rangeTools}
-				{visibleEras}
-				{visibleEraIds}
-				{previewDay}
-				{displayedEmoji}
-				onResetVisibility={resetEraVisibility}
-				onToggleVisibility={toggleEraVisibility}
-				onIsolateEra={isolateEra}
-			/>
+			<EraRangeTools bind:this={rangeTools} {visibleEras} {toolbar} />
+		{:else}
+			{@render toolbar()}
 		{/if}
-		{@render timeline(horizontal ? visibleEras : undefined, markRange, pickGridDay)}
+		{@render timeline(visibleEras, markRange, pickGridDay)}
 	</div>
-	{#if horizontal}
-		<EraSidebar
-			bind:this={sidebar}
-			bind:sidebarTab
-			bind:sidebarWidth
-			timelineWidth={eraTimelineWidth}
-			unavailable={eraId !== null && !routeEra}
-			onShowEra={isolateEra}
-			{dayEditor}
-		/>
-	{:else}
-		{@render dayEditor()}
-	{/if}
+	<EraSidebar
+		bind:this={sidebar}
+		bind:sidebarTab
+		bind:sidebarWidth
+		timelineWidth={eraTimelineWidth}
+		resizable={horizontal}
+		unavailable={eraId !== null && !routeEra}
+		onShowEra={isolateEra}
+		{dayEditor}
+	/>
 </div>
 
 <style>
@@ -131,7 +158,30 @@
 		overflow-y: auto;
 	}
 	.with-day-panel .era-timeline {
-		display: contents;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+	.timeline-toolbar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		position: relative;
+		z-index: 5;
+		margin: 8px var(--era-grid-margin, 12px) 3px;
+	}
+	.era-filter {
+		flex: 1;
+		min-width: 0;
+	}
+	.day-preview {
+		flex: none;
+		display: flex;
+		align-items: center;
+		min-height: 28px;
+		font-size: 12px;
+		white-space: nowrap;
 	}
 	.with-era-workspace .era-timeline {
 		display: grid;
@@ -140,9 +190,20 @@
 		min-width: 0;
 	}
 	@media (max-width: 640px) {
+		.timeline-toolbar {
+			gap: 4px;
+		}
 		.view-workspace.with-era-workspace {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: max-content auto;
+		}
+	}
+	@media (max-width: 375px) {
+		.with-day-panel .timeline-toolbar {
+			display: grid;
+		}
+		.with-day-panel .day-preview {
+			justify-self: end;
 		}
 	}
 </style>

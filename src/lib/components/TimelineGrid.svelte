@@ -49,7 +49,7 @@
 		mode: ViewMode;
 		cellSize: number;
 		displayedEmoji: (day: DateKey) => string;
-		eras?: Era[];
+		eras: Era[];
 		eraDays: EraDays;
 		eraSummaries: Record<string, EraSummary>;
 		widgetData: HourWidgetData;
@@ -94,7 +94,7 @@
 	});
 	const years = $derived(timelineYears(range));
 	const months = $derived(timelineMonths(range, layout.padding));
-	const eraColors = $derived(eras?.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
+	const eraColors = $derived(eras.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
 
 	function dayButton(target: EventTarget | null) {
 		return target instanceof Element ? target.closest<HTMLButtonElement>('.day') : null;
@@ -115,7 +115,7 @@
 	}
 
 	function hoverGrid(event: PointerEvent) {
-		if (!horizontal || event.pointerType !== 'mouse') return;
+		if (event.pointerType !== 'mouse') return;
 		onhoverday(dayButton(event.target)?.id.slice(4) ?? gapDay(event));
 	}
 
@@ -185,9 +185,7 @@
 		style:height={layout.rows * layout.pitch - TIMELINE_GAP + 'px'}
 		onclick={selectGap}
 		onpointermove={hoverGrid}
-		onpointerleave={() => {
-			if (horizontal) onhoverday();
-		}}
+		onpointerleave={() => onhoverday()}
 	>
 		{#each dayIndices as index (layout.dayAt(index))}
 			{@const day = layout.dayAt(index)}
@@ -199,7 +197,7 @@
 				{today}
 				{selected}
 				emoji={displayedEmoji(day)}
-				eraColors={horizontal ? eraColors?.[day] : undefined}
+				eraColors={eraColors?.[day]}
 				inRange={horizontal && markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
 				{onNavigate}

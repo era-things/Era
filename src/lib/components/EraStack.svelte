@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
+	import { eraHref } from '../app-views';
 	import { activeSortedEras, type Era } from '../eras';
 	import Disclosure from './Disclosure.svelte';
 	import EraCard from './EraCard.svelte';
@@ -25,7 +27,7 @@
 	function create(era: Era) {
 		if (!app.saveEra(era)) return;
 		creating = false;
-		void goto('/eras?era=' + era.id, { reset: false });
+		void goto(eraHref(page.url.pathname, era.id), { reset: false });
 	}
 </script>
 

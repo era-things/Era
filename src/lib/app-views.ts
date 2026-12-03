@@ -1,3 +1,5 @@
+import type { DateKey } from './calendar';
+
 export const APP_VIEWS = [
 	{
 		id: 'eras',
@@ -14,3 +16,11 @@ export const APP_VIEWS = [
 ] as const;
 export type AppViewId = (typeof APP_VIEWS)[number]['id'];
 export const appViewForPath = (path: string) => APP_VIEWS.find((view) => view.path === path);
+
+export function eraHref(path: string, eraId?: string, day?: DateKey) {
+	const calendarPath = appViewForPath(path)?.section === 'calendar' ? path : '/eras';
+	if (eraId === undefined) return calendarPath;
+	const query = new URLSearchParams({ era: eraId });
+	if (day) query.set('day', day);
+	return calendarPath + '?' + query;
+}

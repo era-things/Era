@@ -1,5 +1,5 @@
 import { tick, untrack } from 'svelte';
-import type { APP_VIEWS } from './app-views';
+import { appViewForPath, type APP_VIEWS } from './app-views';
 import { addDays, isDateKey, shiftDecadeDate, yearOf, type DateKey } from './calendar';
 import { decadeStart } from './calendar-view';
 import type { SidebarTab } from './components/EraSidebar.svelte';
@@ -143,10 +143,8 @@ export function createTimelineController({
 
 	function selectDay(day: DateKey, openDay = false) {
 		selection = day;
-		if (mode === 'horizontal') {
-			if (openDay) sidebarTab = 'day';
-			eraWorkspace?.scrollDayToTop();
-		}
+		if (openDay) sidebarTab = 'day';
+		eraWorkspace?.scrollDayToTop();
 	}
 
 	async function focusDay(key: DateKey, center = false, focus = true) {
@@ -207,14 +205,14 @@ export function createTimelineController({
 			return;
 		}
 		mode = activeView.mode;
-		if (mode === 'horizontal' && eraId && !requestedDay) sidebarTab = 'eras';
+		if (eraId && !requestedDay) sidebarTab = 'eras';
 		const day = requestedDay ?? latestEraDay;
 		if (isDateKey(day)) {
 			const year = yearOf(day);
 			if (year < firstYear || year > lastYear) rangeStart = decadeStart(day);
 			if (requestedDay) {
 				selectDay(day, true);
-				if (mode === 'horizontal') eraWorkspace?.scrollDayHeaderIntoView();
+				eraWorkspace?.scrollDayHeaderIntoView();
 			} else selection = day;
 			void positionView();
 			return;
@@ -273,7 +271,9 @@ export function createTimelineController({
 		saveView();
 		positioning++;
 		clearScrollWork();
-		if (from?.url.pathname !== '/eras' || to?.url.pathname !== '/eras') restored = false;
+		const path = to?.url.pathname;
+		if (!path || from?.url.pathname !== path || appViewForPath(path)?.section !== 'calendar')
+			restored = false;
 	}
 
 	function mount() {

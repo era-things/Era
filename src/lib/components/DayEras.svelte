@@ -1,6 +1,8 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
+	import { eraHref } from '../app-views';
 	import type { DateKey } from '../calendar';
 	import { eraPalette } from '../eras';
 	import MenuPopover from './MenuPopover.svelte';
@@ -40,7 +42,7 @@
 				<div class="tags">
 					{#each linked as era (era.id)}
 						<span class="tag" style:--era-fill={eraPalette(era).faint}>
-							<a class="era-truncate" href={'/eras?era=' + era.id} title={era.name}>{era.name}</a>
+							<a class="era-truncate" href={eraHref(page.url.pathname, era.id)} title={era.name}>{era.name}</a>
 							{#if entries[era.id]?.marked}
 								<button
 									type="button"
