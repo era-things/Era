@@ -106,8 +106,8 @@
 		--day-shade: var(--year-light);
 		--day-border-strength: 22%;
 		--tile-shadow:
-			0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent),
-			0 0 0 0.5px color-mix(in srgb, var(--ink) 6%, transparent);
+			0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent),
+			0 0 0 0.5px color-mix(in srgb, var(--ink) 5%, transparent);
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
@@ -116,7 +116,7 @@
 		height: var(--cell);
 		padding: 0;
 		border: 1px solid transparent;
-		border-radius: 1px;
+		border-radius: 3px;
 		background: var(--day-shade);
 		box-shadow: var(--tile-shadow);
 		position: absolute;

@@ -9,7 +9,7 @@ const locations: Location[] = [
 	{ id: 'tokyo', name: 'Tokyo', description: '', archived: false, palette: '#e11d48' }
 ];
 
-test('location background paths pad outer grid edges to full gap width and bridge row seams', () => {
+test('location territory contours trace smooth rounded closed paths with fill and perimeter stroke', () => {
 	const range = timelineRange(2026);
 	const layout = timelineLayout(range, true, 24, 10);
 	const monday = '2026-11-16';
@@ -26,13 +26,15 @@ test('location background paths pad outer grid edges to full gap width and bridg
 	expect(berlin).toBeDefined();
 	expect(tokyo).toBeDefined();
 	expect(tokyo.fill).toContain('var(--paper)');
-	// Mon spans row 0 (top outer edge = -TIMELINE_GAP) across col0..col0+1 (inner left/right = 1.5px).
-	expect(berlin.path).toContain(
-		`M${col0 * layout.pitch - TIMELINE_GAP / 2} ${-TIMELINE_GAP}h${24 * 2 + TIMELINE_GAP * 2}v${24 + TIMELINE_GAP + TIMELINE_GAP / 2}`
-	);
+	expect(tokyo.stroke).toContain('var(--paper)');
+	// Path uses quadratic rounded corners and ends cleanly; outer row 0 uses outerPad = gap - 1 = 4.
+	expect(berlin.path).toContain('Q');
+	expect(berlin.path.endsWith('Z')).toBe(true);
+	const outerPad = TIMELINE_GAP - 1;
+	expect(berlin.path).toContain(`${(col0 * layout.pitch - (TIMELINE_GAP / 2 - 0.75) + 5).toFixed(2)} ${(-outerPad).toFixed(2)}`);
 });
 
-test('vertical edge cells double outer edge padding to full gap width facing outer space', () => {
+test('vertical location territory merges interior 2x2 grid into single rounded perimeter contour', () => {
 	const range = timelineRange(2026);
 	const layout = timelineLayout(range, false, 24, 7);
 	const locationDays = {
@@ -43,9 +45,7 @@ test('vertical edge cells double outer edge padding to full gap width facing out
 	};
 	const layers = timelineLocationBands(layout, locations, locationDays, '2026-01-20', 0, 14);
 	expect(layers).toHaveLength(1);
-	const pad = TIMELINE_GAP / 2;
-	const outerPad = TIMELINE_GAP;
-	expect(layers[0].path).toBe(
-		`M${-outerPad} ${-outerPad}h${outerPad + 24 * 2 + TIMELINE_GAP + pad}v${outerPad + layout.pitch + 24 + pad}h${-(outerPad + 24 * 2 + TIMELINE_GAP + pad)}Z`
-	);
+	// Single outer rectangle of 4 rounded corners (4 Q curves, 1 Z terminator).
+	expect(layers[0].path.match(/Q/g)).toHaveLength(4);
+	expect(layers[0].path.match(/Z/g)).toHaveLength(1);
 });

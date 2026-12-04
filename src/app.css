@@ -304,8 +304,8 @@ button:disabled {
 
 .app {
 	--app-gutter: 20px;
-	--year-light: color-mix(in srgb, var(--timeline-color) 48%, var(--paper));
-	--year-dark: color-mix(in srgb, var(--timeline-color) 72%, var(--paper));
+	--year-light: color-mix(in srgb, var(--timeline-color) 24%, var(--paper));
+	--year-dark: color-mix(in srgb, var(--timeline-color) 35%, var(--paper));
 	height: 100dvh;
 	display: flex;
 	flex-direction: column;

@@ -1,7 +1,7 @@
 import { asDate, daysBetween, shortMonthFormat, weekdayOffset, yearOf, type DateKey } from './calendar';
 import { decadeRange } from './calendar-view';
 
-export const TIMELINE_GAP = 4;
+export const TIMELINE_GAP = 5;
 const VERTICAL_OVERSCAN_PX = 240;
 const HORIZONTAL_OVERSCAN_PX = 600;
 

@@ -231,11 +231,11 @@
 	.loc-band-swatch {
 		display: inline-block;
 		flex: none;
-		width: 10px;
-		height: 10px;
-		border: 2px solid color-mix(in srgb, var(--loc-medium) 72%, var(--loc-color));
-		border-radius: 2px;
-		background: var(--paper);
+		width: 11px;
+		height: 11px;
+		border: 1.5px solid color-mix(in srgb, var(--loc-color) 48%, var(--paper));
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--loc-medium) 32%, var(--paper));
 	}
 	.active {
 		display: inline-flex;

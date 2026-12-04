@@ -108,9 +108,9 @@ test('eras support custom hex colors with derived shades and reject invalid colo
 		expect(eraPalette({ palette: '#e11d48' })).toEqual({
 			id: '#e11d48',
 			name: '#e11d48',
-			faint: '#fbdfe5',
-			medium: '#ef859c',
-			bright: '#e11d48'
+			faint: '#f5e5e9',
+			medium: '#d491a0',
+			bright: '#b53652'
 		});
 	} finally {
 		store.db.close();

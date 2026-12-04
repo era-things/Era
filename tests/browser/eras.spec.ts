@@ -288,7 +288,7 @@ test('eras support custom hex colors in editor and timeline display', async ({ p
 	const card = page.getByRole('article', { name: 'Sunset' });
 	await card.getByRole('button', { name: 'Mark date range' }).click();
 	await card.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(page.locator('#day-' + today)).toHaveCSS('background-color', 'rgb(239, 133, 156)');
+	await expect(page.locator('#day-' + today)).toHaveCSS('background-color', 'rgb(212, 145, 160)');
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).eras[0].palette)
 		.toBe('#e11d48');

@@ -19,10 +19,11 @@
 
 	const activePalette = $derived(paletteFor(value));
 	const isCustom = $derived(isHexColor(value));
+	const displayHex = $derived(isCustom ? value : activePalette.bright);
 	let hexDraft = $state('');
 
 	$effect(() => {
-		hexDraft = activePalette.bright;
+		hexDraft = displayHex;
 	});
 
 	function updateHex(raw: string) {
@@ -67,7 +68,7 @@
 				<input
 					type="color"
 					aria-label="Custom color"
-					value={activePalette.bright}
+					value={displayHex}
 					oninput={(event) => {
 						value = event.currentTarget.value.toLowerCase() as EraColor;
 					}}
@@ -88,7 +89,7 @@
 				placeholder="#397440"
 				value={hexDraft}
 				oninput={(event) => updateHex(event.currentTarget.value)}
-				onblur={() => (hexDraft = activePalette.bright)}
+				onblur={() => (hexDraft = displayHex)}
 			/>
 		</div>
 	{/if}

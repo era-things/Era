@@ -217,7 +217,14 @@
 		{#if locationBands.length}
 			<svg class="location-layer" aria-hidden="true">
 				{#each locationBands as band (band.key)}
-					<path d={band.path} fill={band.fill} />
+					<path
+						d={band.path}
+						fill={band.fill}
+						fill-rule="evenodd"
+						stroke={band.stroke}
+						stroke-width="1.25"
+						stroke-linejoin="round"
+					/>
 				{/each}
 			</svg>
 		{/if}

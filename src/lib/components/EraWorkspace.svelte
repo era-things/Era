@@ -212,10 +212,10 @@
 	}
 	.preview-loc-swatch {
 		flex: none;
-		width: 8px;
-		height: 8px;
-		border: 2px solid;
-		border-radius: 2px;
+		width: 9px;
+		height: 9px;
+		border: 1.5px solid;
+		border-radius: 3px;
 	}
 	.preview-loc-name {
 		color: var(--muted);
