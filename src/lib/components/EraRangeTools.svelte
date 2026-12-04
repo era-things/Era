@@ -18,14 +18,22 @@
 	const app = getAppState();
 	const eras = $derived(app.data.eras);
 	const eraDays = $derived(app.data.eraDays);
+	const locations = $derived(app.data.locations);
+	const locationDays = $derived(app.data.locationDays);
+
+	type RecentAction =
+		| { kind: 'era'; id: string; dates: DateKey[]; marked: boolean }
+		| { kind: 'location'; dates: DateKey[]; marked: boolean; previous: [DateKey, string | undefined][] };
 
 	let rangePicking = $state(false);
 	let rangeAnchor = $state<DateKey>();
 	let rangeEnd = $state<DateKey>();
-	let rangeEraId = $state('');
-	let recentMark = $state<{ id: string; dates: DateKey[]; marked: boolean }>();
+	let rangeTarget = $state('');
+	let recentMark = $state<RecentAction>();
 
 	const markableEras = $derived(eras.filter((era) => !era.archived));
+	const markableLocations = $derived(locations.filter((location) => !location.archived));
+	const hasTargets = $derived(markableEras.length > 0 || markableLocations.length > 0);
 	const previewEnd = $derived(rangeEnd ?? hoveredDay);
 	const markRange = $derived<readonly [DateKey, DateKey] | undefined>(
 		rangeAnchor && previewEnd
@@ -50,7 +58,7 @@
 	}
 
 	export function pickDay(day: DateKey, extend = false): boolean {
-		if (!(rangePicking || extend) || !markableEras.length) return false;
+		if (!(rangePicking || extend) || !hasTargets) return false;
 		if (!rangePicking || rangeEnd) start();
 		if (rangeAnchor) rangeEnd = day;
 		else rangeAnchor = day;
@@ -58,37 +66,85 @@
 	}
 
 	export function startForEra(id: string) {
-		start(id);
+		start(`era:${id}`);
 	}
 
-	function start(preferredEraId?: string) {
+	export function startForLocation(id: string) {
+		start(`location:${id}`);
+	}
+
+	function defaultTarget() {
+		const era = visibleEras.find((item) => !item.archived) ?? markableEras[0];
+		if (era) return `era:${era.id}`;
+		const loc = markableLocations[0];
+		return loc ? `location:${loc.id}` : '';
+	}
+
+	function start(preferredTarget?: string) {
 		rangePicking = true;
 		rangeAnchor = rangeEnd = undefined;
-		rangeEraId =
-			(preferredEraId && markableEras.some((era) => era.id === preferredEraId)
-				? preferredEraId
-				: undefined) ??
-			visibleEras.find((era) => !era.archived)?.id ??
-			markableEras[0]?.id ??
-			'';
+		if (preferredTarget?.startsWith('era:')) {
+			const id = preferredTarget.slice(4);
+			if (markableEras.some((era) => era.id === id)) {
+				rangeTarget = preferredTarget;
+				return;
+			}
+		} else if (preferredTarget?.startsWith('location:')) {
+			const id = preferredTarget.slice(9);
+			if (markableLocations.some((location) => location.id === id)) {
+				rangeTarget = preferredTarget;
+				return;
+			}
+		}
+		rangeTarget = defaultTarget();
 	}
 
 	function apply(marked: boolean) {
-		if (!markRange || !rangeEnd || !markableEras.some(({ id }) => id === rangeEraId)) return;
-		const dates = datesToMark(...markRange)!.filter(
-			(day) => Boolean(eraDays[day]?.[rangeEraId]?.marked) !== marked
-		);
+		if (!markRange || !rangeEnd || !rangeTarget) return;
+		const allDates = datesToMark(...markRange)!;
+		if (rangeTarget.startsWith('location:')) {
+			const id = rangeTarget.slice(9);
+			if (!markableLocations.some((location) => location.id === id)) return;
+			const target = marked ? id : null;
+			const dates = allDates.filter((day) =>
+				marked ? locationDays[day] !== id : locationDays[day] === id
+			);
+			if (dates.length) {
+				const previous = dates.map((day) => [day, locationDays[day]] as [DateKey, string | undefined]);
+				if (!app.setLocationDays(target, dates)) return;
+				recentMark = { kind: 'location', dates, marked, previous };
+			}
+			cancel();
+			return;
+		}
+		const id = rangeTarget.slice(4);
+		if (!markableEras.some((era) => era.id === id)) return;
+		const dates = allDates.filter((day) => Boolean(eraDays[day]?.[id]?.marked) !== marked);
 		if (dates.length) {
-			if (!app.changeEraMarks(rangeEraId, marked ? dates : [], marked ? [] : dates)) return;
-			recentMark = { id: rangeEraId, dates, marked };
+			if (!app.changeEraMarks(id, marked ? dates : [], marked ? [] : dates)) return;
+			recentMark = { kind: 'era', id, dates, marked };
 		}
 		cancel();
 	}
 
 	function undo() {
 		if (!recentMark) return;
-		const { id, dates, marked } = recentMark;
-		if (app.changeEraMarks(id, marked ? [] : dates, marked ? dates : [])) recentMark = undefined;
+		if (recentMark.kind === 'era') {
+			const { id, dates, marked } = recentMark;
+			if (app.changeEraMarks(id, marked ? [] : dates, marked ? dates : [])) recentMark = undefined;
+			return;
+		}
+		const grouped = new Map<string | null, DateKey[]>();
+		for (const [day, prev] of recentMark.previous) {
+			const key = prev ?? null;
+			const list = grouped.get(key) ?? [];
+			list.push(day);
+			grouped.set(key, list);
+		}
+		for (const [id, dates] of grouped) {
+			if (!app.setLocationDays(id, dates)) return;
+		}
+		recentMark = undefined;
 	}
 </script>
 
@@ -111,7 +167,7 @@
 	</button>
 {/snippet}
 
-{@render toolbar(markableEras.length ? markButton : undefined)}
+{@render toolbar(hasTargets ? markButton : undefined)}
 {#if rangePicking || recentMark}
 	<div class="era-grid-feedback">
 		{#if rangePicking}
@@ -123,8 +179,23 @@
 							? 'Choose the other end'
 							: 'Choose two days'}</span
 				>
-				<select class="era-btn-sm" aria-label="Era to mark" bind:value={rangeEraId}>
-					{#each markableEras as era (era.id)}<option value={era.id}>{era.name}</option>{/each}
+				<select class="era-btn-sm" aria-label="Target to mark" bind:value={rangeTarget}>
+					{#if markableEras.length}
+						{#if markableLocations.length}
+							<optgroup label="Eras">
+								{#each markableEras as era (era.id)}<option value={'era:' + era.id}>{era.name}</option>{/each}
+							</optgroup>
+						{:else}
+							{#each markableEras as era (era.id)}<option value={'era:' + era.id}>{era.name}</option>{/each}
+						{/if}
+					{/if}
+					{#if markableLocations.length}
+						<optgroup label="Locations">
+							{#each markableLocations as location (location.id)}
+								<option value={'location:' + location.id}>{location.name}</option>
+							{/each}
+						</optgroup>
+					{/if}
 				</select>
 				<button class="era-btn-sm" type="button" disabled={!rangeEnd} onclick={() => apply(true)}>Mark days</button>
 				<button class="era-btn-sm" type="button" disabled={!rangeEnd} onclick={() => apply(false)}>Unmark days</button>

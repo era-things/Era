@@ -14,9 +14,16 @@ export type EraSummary = {
 	numberRange?: EraNumberRange;
 };
 
+export type LocationSummary = {
+	count: number;
+	earliest: DateKey;
+	latest: DateKey;
+};
+
 export type CalendarView = {
 	data: CalendarData;
 	eraSummaries: Record<string, EraSummary>;
+	locationSummaries: Record<string, LocationSummary>;
 };
 
 export type CalendarUpdate = { base?: CalendarView; days: CalendarData };
@@ -51,6 +58,7 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 		...days,
 		timelineColor: base.timelineColor,
 		eras: base.eras,
+		locations: base.locations,
 		reminders: base.reminders,
 		layout: base.layout,
 		measures: {
@@ -58,6 +66,7 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 			days: joinDays(base.measures.days, days.measures.days)
 		},
 		eraDays: joinDays(base.eraDays, days.eraDays),
+		locationDays: joinDays(base.locationDays, days.locationDays),
 		emojis: joinDays(base.emojis, days.emojis),
 		counters: joinDays(base.counters, days.counters),
 		nutrition: joinDays(base.nutrition, days.nutrition),

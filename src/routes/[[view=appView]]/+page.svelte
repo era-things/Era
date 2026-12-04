@@ -127,6 +127,8 @@
 			{eras}
 			eraDays={app.data.eraDays}
 			eraSummaries={app.eraSummaries}
+			locations={app.data.locations}
+			locationDays={app.data.locationDays}
 			widgetData={app.data}
 			{markRange}
 			{onSelect}

@@ -8,13 +8,16 @@ import {
 	mutateCompleteReminder,
 	mutateDayMeasure,
 	mutateDeleteEra,
+	mutateDeleteLocation,
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
 	mutateEmoji,
 	mutateEraMarks,
 	mutateEraValue,
+	mutateLocationDays,
 	mutateNutrition,
 	mutateSaveEra,
+	mutateSaveLocation,
 	mutateSaveMeasure,
 	mutateSaveReminder,
 	mutateTimelineColor,
@@ -54,6 +57,9 @@ export function createAppState(initial: CalendarSnapshot, initialToday: DateKey)
 		get eraSummaries() {
 			return syncState.eraSummaries;
 		},
+		get locationSummaries() {
+			return syncState.locationSummaries;
+		},
 		get revision() {
 			return syncState.revision;
 		},
@@ -88,6 +94,10 @@ export function createAppState(initial: CalendarSnapshot, initialToday: DateKey)
 		deleteEra: bindMutation(mutateDeleteEra),
 		changeEraMarks: bindMutation(mutateEraMarks),
 		setEraValue: bindMutation(mutateEraValue),
+		saveLocation: bindMutation(mutateSaveLocation),
+		deleteLocation: bindMutation(mutateDeleteLocation),
+		setLocationDays: (locationId: string | null, dates: readonly DateKey[]) =>
+			sync.mutate((data) => mutateLocationDays(data, locationId, dates, today)),
 		setWidgetSettings: bindMutation(mutateWidgetSettings),
 		setWidgetValue: bindMutation(mutateWidgetValue),
 		editNutrition: bindMutation(mutateNutrition),

@@ -4,6 +4,7 @@ import { dayEmojisSchema } from './day-emojis';
 import { dayNotesSchema } from './day-notes';
 import { eraDaysSchema, erasSchema, type Era, type EraDay } from './eras';
 import { gitHubActivityDaysSchema } from './github-activity';
+import { locationDaysSchema, locationsSchema, type Location } from './locations';
 import { emptyMeasures, measuresStateSchema, type Measure, type MeasureValue } from './measures';
 import { nutritionDaysSchema, type FoodItem } from './nutrition';
 import { remindersSchema, type Reminder } from './reminders';
@@ -133,6 +134,36 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 			}
 		}
 	},
+	locations: {
+		empty: () => [],
+		schema: locationsSchema,
+		write: (data, put) => {
+			for (const location of data.locations) put(location, 'location', location.id);
+		},
+		kinds: {
+			location: {
+				daily: false,
+				read: (data, _day, _id, value) => {
+					data.locations.push(value as Location);
+				}
+			}
+		}
+	},
+	locationDays: {
+		empty: () => ({}),
+		schema: locationDaysSchema,
+		write: (data, put) => {
+			for (const [day, id] of Object.entries(data.locationDays)) put(id, 'location-day', day);
+		},
+		kinds: {
+			'location-day': {
+				daily: true,
+				read: (data, day, _id, value) => {
+					data.locationDays[day] = value as string;
+				}
+			}
+		}
+	},
 	emojis: daySection('emojis', 'emoji', dayEmojisSchema),
 	notes: daySection('notes', 'note', dayNotesSchema),
 	measures: {
@@ -235,7 +266,11 @@ export const calendarDataSchema = v.pipe(
 	v.check(({ eras, eraDays }) => {
 		const eraIds = new Set(eras.map(({ id }) => id));
 		return Object.values(eraDays).every((entries) => Object.keys(entries).every((id) => eraIds.has(id)));
-	}, 'Unknown era reference in eraDays.')
+	}, 'Unknown era reference in eraDays.'),
+	v.check(({ locations, locationDays }) => {
+		const locationIds = new Set(locations.map(({ id }) => id));
+		return Object.values(locationDays).every((id) => locationIds.has(id));
+	}, 'Unknown location reference in locationDays.')
 );
 
 const recordKinds = new Map<string, RecordCodec>(

@@ -16,6 +16,7 @@ import {
 } from '../calendar-records';
 import { COUNTERS, HOUR_WIDGETS } from '../widgets';
 import type { Era, EraDay } from '../eras';
+import type { Location } from '../locations';
 import { currentEraDay } from './era-day';
 
 export function validate(data: unknown): asserts data is CalendarData {
@@ -62,6 +63,10 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		`SELECT key,value FROM records
 		 WHERE key LIKE '["era",%' AND json_extract(value, '$.autoMarkedThrough') < ?`
 	);
+	const dueLocations = db.query<{ key: string; value: string }, [DateKey]>(
+		`SELECT key,value FROM records
+		 WHERE key LIKE '["location",%' AND json_extract(value, '$.autoMarkedThrough') < ?`
+	);
 	const markDay = db.query(
 		'INSERT INTO records(key,value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING'
 	);
@@ -73,6 +78,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const eraDayRows = (first?: DateKey, last?: DateKey) => [
 		...rowsFor('era-mark', first, last), ...rowsFor('era-value', first, last)
 	];
+	const locationDayRows = (first?: DateKey, last?: DateKey) => rowsFor('location-day', first, last);
 	const timelineAutomatedIds = new Set<string>([
 		...HOUR_WIDGETS.map(({ id }) => id),
 		...COUNTERS.map(({ id }) => id),
@@ -82,6 +88,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const timelineRecordKinds = [
 		'era-mark',
 		'era-value',
+		'location-day',
 		'emoji',
 		'sleep',
 		'time-value',
@@ -106,9 +113,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const instance = randomUUID();
 	const revision = () => `"${instance}-${dataVersion.get()!.data_version}-${totalChanges.get()!.count}"`;
 	let changedEras = 0;
+	let changedLocations = 0;
 	let changedGlobals = 0;
 	let changedTimeline = 0;
 	const eraRevision = () => `${dataVersion.get()!.data_version}-${changedEras}`;
+	const locationRevision = () => `${dataVersion.get()!.data_version}-${changedLocations}`;
 	const baseRevision = (timeline: CalendarScope['timeline']) => {
 		const prefix = `${instance}-${dataVersion.get()!.data_version}-${changedGlobals}`;
 		return timeline ? `"${prefix}-${changedTimeline}-${timeline.join(',')}"` : `"${prefix}"`;
@@ -117,6 +126,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		const [kind, , id] = JSON.parse(key) as [string, string?, string?];
 		if (!isDailyRecordKind(kind)) changedGlobals++;
 		if (kind === 'era' || kind === 'era-mark' || kind === 'era-value') changedEras++;
+		if (kind === 'location' || kind === 'location-day') changedLocations++;
 		if (
 			timelineRecordKinds.some((name) => name === kind) ||
 			(kind === 'automated-value' && id && timelineAutomatedIds.has(id))
@@ -196,6 +206,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		for (const date of new Set(days)) rows.push(...eraDayRows(date, date));
 		return apply(decode(rows), mutate);
 	});
+	const updateLocationDays = db.transaction((days: DateKey[], mutate: Mutation) => {
+		const rows = rowsFor('location');
+		for (const date of new Set(days)) rows.push(...locationDayRows(date, date));
+		return apply(decode(rows), mutate);
+	});
 
 	const markActiveEraDays = db.transaction((today: DateKey) => {
 		const due = dueEras.all(today);
@@ -215,6 +230,32 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		}
 	});
 
+	const markActiveLocationDays = db.transaction((today: DateKey) => {
+		const due = dueLocations.all(today);
+		for (const { key, value } of due) {
+			const location = JSON.parse(value) as Location;
+			let date = location.autoMarkedThrough!;
+			while (date < today) {
+				date = addDays(date, 1);
+				markDay.run(JSON.stringify(['location-day', date]), JSON.stringify(location.id));
+			}
+			const todayRow = locationDayRows(today, today)[0];
+			const todayId = todayRow ? (JSON.parse(todayRow.value) as string) : undefined;
+			if (todayId === location.id) {
+				put.run(key, JSON.stringify({ ...location, autoMarkedThrough: today }));
+			} else {
+				const next = { ...location };
+				delete next.autoMarkedThrough;
+				put.run(key, JSON.stringify(next));
+			}
+		}
+		if (due.length) {
+			changedLocations++;
+			changedGlobals++;
+			changedTimeline++;
+		}
+	});
+
 	return {
 		db,
 		read,
@@ -223,6 +264,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		readCalendarBase,
 		readCalendarDays,
 		readEraDays: () => decode(eraDayRows()).eraDays,
+		readLocationDays: () => decode(locationDayRows()).locationDays,
 		readEraHistory,
 		readDayText: (dates: DateKey[]) =>
 			decode(
@@ -243,6 +285,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		revision,
 		baseRevision,
 		eraRevision,
+		locationRevision,
 		subscribe(listener: () => void) {
 			listeners.add(listener);
 			return () => {
@@ -253,7 +296,9 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		updateDay: (date: DateKey, mutate: Mutation) => commit(() => updateDay.immediate(date, mutate)),
 		updateGlobals: (mutate: Mutation) => commit(() => updateGlobals.immediate(mutate)),
 		updateEraMarks: (dates: DateKey[], mutate: Mutation) => commit(() => updateEraMarks.immediate(dates, mutate)),
+		updateLocationDays: (dates: DateKey[], mutate: Mutation) => commit(() => updateLocationDays.immediate(dates, mutate)),
 		markActiveEraDays: (today: DateKey) => commit(() => markActiveEraDays.immediate(today)),
+		markActiveLocationDays: (today: DateKey) => commit(() => markActiveLocationDays.immediate(today)),
 		transaction: <T>(write: () => T): T => commit(() => db.transaction(write).immediate())
 	};
 }
@@ -266,6 +311,7 @@ export function calendar() {
 	const { date } = currentEraDay();
 	if (lastEraDay !== date) {
 		store.markActiveEraDays(date);
+		store.markActiveLocationDays(date);
 		lastEraDay = date;
 	}
 	return store;

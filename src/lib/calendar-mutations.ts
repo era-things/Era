@@ -11,6 +11,13 @@ import {
 	type EraValueKind,
 	type EraValues
 } from './eras';
+import {
+	clearActiveLocation,
+	LOCATION_FIELDS,
+	removeLocationFromDays,
+	setLocationDays,
+	type Location
+} from './locations';
 import { removeMeasure, setDayMeasure, type Measure, type MeasureValue } from './measures';
 import { nutritionBatchSchema, type FoodItemChange } from './nutrition';
 import { removeNestedEntry, upsertById } from './records';
@@ -83,6 +90,66 @@ export function mutateDeleteEra(data: CalendarData, id: string): MutationResult 
 			eraDays: removeNestedEntry(data.eraDays, id)
 		},
 		requests: [{ url: `/api/eras/${id}`, method: 'DELETE' }]
+	};
+}
+
+export function mutateSaveLocation(data: CalendarData, location: Location): MutationResult {
+	const previous = data.locations.find((item) => item.id === location.id);
+	const { id, autoMarkedThrough, ...fields } = location;
+	const active = autoMarkedThrough !== undefined;
+	const requests: ApiRequest[] = [];
+	if (!previous) {
+		requests.push({ url: `/api/locations/${id}`, method: 'PUT', body: { ...fields, active } });
+	} else {
+		const patch = changedFields(LOCATION_FIELDS, previous, fields, null) ?? {};
+		if (active !== (previous.autoMarkedThrough !== undefined)) patch.active = active;
+		if (Object.keys(patch).length)
+			requests.push({ url: `/api/locations/${id}`, method: 'PATCH', body: patch });
+	}
+	const baseLocations = active ? clearActiveLocation(data.locations, id) : data.locations;
+	return {
+		data: {
+			...data,
+			locations: upsertById(baseLocations, location),
+			locationDays: active
+				? setLocationDays(data.locationDays, id, [autoMarkedThrough])
+				: data.locationDays
+		},
+		requests
+	};
+}
+
+export function mutateDeleteLocation(data: CalendarData, id: string): MutationResult {
+	if (!data.locations.some((location) => location.id === id)) return { data, requests: [] };
+	return {
+		data: {
+			...data,
+			locations: data.locations.filter((location) => location.id !== id),
+			locationDays: removeLocationFromDays(data.locationDays, id)
+		},
+		requests: [{ url: `/api/locations/${id}`, method: 'DELETE' }]
+	};
+}
+
+export function mutateLocationDays(
+	data: CalendarData,
+	locationId: string | null,
+	dates: readonly DateKey[],
+	today?: DateKey
+): MutationResult {
+	const target = locationId ?? undefined;
+	const changed = [...new Set(dates)].filter(
+		(day) => isDateKey(day) && data.locationDays[day] !== target
+	);
+	if (!changed.length) return { data, requests: [] };
+	const locationDays = setLocationDays(data.locationDays, locationId, changed);
+	const locations =
+		today && changed.includes(today)
+			? clearActiveLocation(data.locations, locationDays[today])
+			: data.locations;
+	return {
+		data: { ...data, locations, locationDays },
+		requests: [{ url: '/api/locations/days', method: 'PATCH', body: { locationId, dates: changed } }]
 	};
 }
 

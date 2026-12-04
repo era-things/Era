@@ -14,7 +14,7 @@ function deferred<T>() {
 const ok = () => Response.json({});
 const day = '2026-11-17';
 const view = (data: CalendarData) => ({
-	base: { data: emptyCalendar(), eraSummaries: {} },
+	base: { data: emptyCalendar(), eraSummaries: {}, locationSummaries: {} },
 	days: data
 });
 const snapshot = (data = emptyCalendar()) => ({

@@ -6,6 +6,7 @@
 	import { eraHref } from '../app-views';
 	import { asDate, formatDate, shortDateFormat, type DateKey } from '../calendar';
 	import { activeSortedEras, eraPalette, type Era } from '../eras';
+	import { locationPalette } from '../locations';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
@@ -44,6 +45,11 @@
 
 	const app = getAppState();
 	const eras = $derived(app.data.eras);
+	const locations = $derived(app.data.locations);
+	const previewLocation = $derived.by(() => {
+		const id = app.data.locationDays[previewDay];
+		return id ? locations.find((item) => item.id === id) : undefined;
+	});
 
 	let eraTimelineWidth = $state(0);
 	let sidebarWidth = $state<number>();
@@ -123,6 +129,16 @@
 			/>
 		</div>
 		<div class="day-preview" role="group" aria-label="Day preview">
+			{#if previewLocation}
+				<span
+					class="preview-loc-swatch"
+					style:border-color={locationPalette(previewLocation).bright}
+					aria-hidden="true"
+				></span>
+				<span class="preview-loc-name era-truncate" title={previewLocation.name}
+					>{previewLocation.name}</span
+				>
+			{/if}
 			<time datetime={previewDay} title={formatDate(previewDay)}
 				>{displayedEmoji(previewDay)}
 				{shortDateFormat.format(asDate(previewDay))}</time
@@ -149,6 +165,7 @@
 		onShowEra={isolateEra}
 		onDeleteEra={removeEraVisibility}
 		onPickEraRange={(id) => rangeTools?.startForEra(id)}
+		onPickLocationRange={(id) => rangeTools?.startForLocation(id)}
 		{dayEditor}
 	/>
 </div>
@@ -186,9 +203,22 @@
 		flex: none;
 		display: flex;
 		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		max-width: 45%;
 		min-height: 28px;
 		font-size: 12px;
 		white-space: nowrap;
+	}
+	.preview-loc-swatch {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border: 2px solid;
+		border-radius: 2px;
+	}
+	.preview-loc-name {
+		color: var(--muted);
 	}
 	.with-era-workspace .era-timeline {
 		display: grid;

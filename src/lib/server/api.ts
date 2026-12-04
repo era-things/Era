@@ -6,6 +6,7 @@ import { calendarViewRoutes } from './api/calendar-view';
 import { dayRoutes } from './api/days';
 import { eraRoutes } from './api/eras';
 import { revisionEvents } from './api/events';
+import { locationRoutes } from './api/locations';
 import { measureRoutes } from './api/measures';
 import { nutritionItemRoutes } from './api/nutrition-items';
 import { reminderRoutes } from './api/reminders';
@@ -110,7 +111,8 @@ export function createApiApp(getStore: () => Store = calendar) {
 		.route('/', dayRoutes)
 		.route('/', measureRoutes)
 		.route('/', reminderRoutes)
-		.route('/', eraRoutes);
+		.route('/', eraRoutes)
+		.route('/', locationRoutes);
 
 	app.notFound((c) => {
 		const allowed = API_METHODS.filter((method) =>

@@ -1,5 +1,12 @@
-import type { CalendarScope, CalendarSnapshot, CalendarView, EraSummary } from '../calendar-view';
+import type {
+	CalendarScope,
+	CalendarSnapshot,
+	CalendarView,
+	EraSummary,
+	LocationSummary
+} from '../calendar-view';
 import { eraNumberRange, eraStats, type Era, type EraDay, type EraDays } from '../eras';
+import type { Location, LocationDays } from '../locations';
 import type { DateKey } from '../calendar';
 import type { openCalendar } from './database';
 
@@ -30,7 +37,28 @@ function summarizeEras(eras: Era[], eraDays: EraDays) {
 	return summaries;
 }
 
+function summarizeLocations(locations: Location[], locationDays: LocationDays) {
+	const byId = new Map<string, LocationSummary>();
+	for (const [date, id] of Object.entries(locationDays)) {
+		const summary = byId.get(id);
+		if (!summary) {
+			byId.set(id, { count: 1, earliest: date, latest: date });
+		} else {
+			summary.count++;
+			if (date < summary.earliest) summary.earliest = date;
+			if (date > summary.latest) summary.latest = date;
+		}
+	}
+	const result: Record<string, LocationSummary> = {};
+	for (const { id } of locations) {
+		const summary = byId.get(id);
+		if (summary) result[id] = summary;
+	}
+	return result;
+}
+
 const summaries = new WeakMap<Store, { revision: string; value: Record<string, EraSummary> }>();
+const locSummaries = new WeakMap<Store, { revision: string; value: Record<string, LocationSummary> }>();
 
 export function readEraSummaries(store: Store, eras: Era[]) {
 	const revision = store.eraRevision();
@@ -41,9 +69,22 @@ export function readEraSummaries(store: Store, eras: Era[]) {
 	return value;
 }
 
+export function readLocationSummaries(store: Store, locations: Location[]) {
+	const revision = store.locationRevision();
+	const cached = locSummaries.get(store);
+	if (cached?.revision === revision) return cached.value;
+	const value = locations.length ? summarizeLocations(locations, store.readLocationDays()) : {};
+	locSummaries.set(store, { revision, value });
+	return value;
+}
+
 export function readCalendarBase(store: Store, timeline: CalendarScope['timeline']): CalendarView {
 	const data = store.readCalendarBase(timeline);
-	return { data, eraSummaries: timeline ? readEraSummaries(store, data.eras) : {} };
+	return {
+		data,
+		eraSummaries: timeline ? readEraSummaries(store, data.eras) : {},
+		locationSummaries: timeline ? readLocationSummaries(store, data.locations) : {}
+	};
 }
 
 export function readCalendarSnapshot(store: Store, scope: CalendarScope): CalendarSnapshot {

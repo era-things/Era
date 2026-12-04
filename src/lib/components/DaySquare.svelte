@@ -8,6 +8,7 @@
 		today,
 		selected,
 		emoji = '',
+		locationName,
 		eraColors,
 		inRange = false,
 		horizontalStep,
@@ -21,6 +22,7 @@
 		today: DateKey;
 		selected: DateKey;
 		emoji?: string;
+		locationName?: string;
 		eraColors?: EraDayColor[];
 		horizontalStep: number;
 		verticalStep: number;
@@ -50,6 +52,7 @@
 			' · ' +
 			relativeDay(day, today) +
 			(emoji ? ' · ' + emoji : '') +
+			(locationName ? ' · ' + locationName : '') +
 			(eraColors?.length ? ' · ' + eraColors.map(({ detail }) => detail).join(' · ') : '')
 	);
 
@@ -117,6 +120,7 @@
 		background: var(--day-shade);
 		box-shadow: var(--tile-shadow);
 		position: absolute;
+		z-index: 1;
 		contain: size layout style;
 	}
 	.day.dark-year {
@@ -155,7 +159,7 @@
 	.day.selected {
 		outline: 2px solid var(--ink);
 		outline-offset: 1px;
-		z-index: 1;
+		z-index: 2;
 	}
 	.day:focus-visible {
 		outline: 2px solid var(--ink);

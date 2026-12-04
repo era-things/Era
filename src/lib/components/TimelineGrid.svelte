@@ -2,7 +2,9 @@
 	import { yearOf, type DateKey } from '../calendar';
 	import type { EraSummary } from '../calendar-view';
 	import type { Era, EraDays } from '../eras';
+	import type { Location, LocationDays } from '../locations';
 	import { timelineEraColors } from '../timeline-eras';
+	import { timelineLocationBands } from '../timeline-locations';
 	import {
 		TIMELINE_GAP,
 		limitTimelineRange,
@@ -35,6 +37,8 @@
 		eras,
 		eraDays,
 		eraSummaries,
+		locations = [],
+		locationDays = {},
 		widgetData,
 		markRange,
 		onSelect,
@@ -53,6 +57,8 @@
 		eras: Era[];
 		eraDays: EraDays;
 		eraSummaries: Record<string, EraSummary>;
+		locations?: Location[];
+		locationDays?: LocationDays;
 		widgetData: CalendarData;
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
@@ -98,6 +104,17 @@
 	const years = $derived(timelineYears(range));
 	const months = $derived(timelineMonths(range, layout.padding));
 	const eraColors = $derived(eras.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
+	const locationNames = $derived(new Map(locations.map((item) => [item.id, item.name])));
+	const locationBands = $derived(
+		timelineLocationBands(
+			layout,
+			locations,
+			locationDays,
+			today,
+			Math.min(start, layout.count),
+			Math.min(end, layout.count)
+		)
+	);
 
 	function dayButton(target: EventTarget | null) {
 		return target instanceof Element ? target.closest<HTMLButtonElement>('.day') : null;
@@ -197,9 +214,17 @@
 		onpointermove={hoverGrid}
 		onpointerleave={() => onhoverday()}
 	>
+		{#if locationBands.length}
+			<svg class="location-layer" aria-hidden="true">
+				{#each locationBands as band (band.key)}
+					<path d={band.path} fill={band.fill} />
+				{/each}
+			</svg>
+		{/if}
 		{#each dayIndices as index (layout.dayAt(index))}
 			{@const day = layout.dayAt(index)}
 			{@const position = layout.cellAt(index)}
+			{@const locId = locationDays[day]}
 			<DaySquare
 				{day}
 				x={position.column * layout.pitch}
@@ -207,6 +232,7 @@
 				{today}
 				{selected}
 				emoji={displayedEmoji(day)}
+				locationName={locId ? locationNames.get(locId) : undefined}
 				eraColors={eraColors?.[day]}
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
@@ -277,6 +303,15 @@
 	.horizontal-days {
 		position: relative;
 		contain: layout style;
+	}
+	.location-layer {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		z-index: 0;
+		pointer-events: none;
 	}
 	.horizontal-timeline {
 		--month-row-height: 14px;

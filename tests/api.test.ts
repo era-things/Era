@@ -3,13 +3,16 @@ import { emptyCalendar } from '../src/lib/calendar-records';
 import {
 	mutateDayMeasure,
 	mutateDeleteEra,
+	mutateDeleteLocation,
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
 	mutateEmoji,
 	mutateEraMarks,
 	mutateEraValue,
+	mutateLocationDays,
 	mutateNutrition,
 	mutateSaveEra,
+	mutateSaveLocation,
 	mutateSaveMeasure,
 	mutateSaveReminder,
 	mutateWidgetSettings,
@@ -130,6 +133,13 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			archived: false,
 			linkedValue: 'number' as const
 		};
+		const location = {
+			id: 'home',
+			name: 'Home',
+			description: '',
+			archived: false,
+			palette: 'teal' as const
+		};
 		const reminder = createReminder('Walk', day);
 		const measure = { id: 'read', name: 'Read', type: 'boolean' as const, palette: 'green' as const };
 		const applyMutations = (
@@ -166,6 +176,8 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			(d) => mutateSaveEra(d, era),
 			(d) => mutateEraMarks(d, era.id, [day], []),
 			(d) => mutateEraValue(d, '2026-11-16', era.id, 'number', 4),
+			(d) => mutateSaveLocation(d, location),
+			(d) => mutateLocationDays(d, location.id, [day, '2026-11-16']),
 			(d) => mutateSaveReminder(d, reminder)
 		]);
 
@@ -179,6 +191,7 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 		const backward = applyMutations(forward.data, [
 			(d) => mutateEmoji(d, day, ''),
 			(d) => mutateDeleteEra(d, era.id),
+			(d) => mutateDeleteLocation(d, location.id),
 			(d) => mutateDeleteMeasure(d, measure.id),
 			(d) => mutateDeleteReminder(d, reminder.id),
 			(d) => mutateWidgetSettings(d, 'steps', { skin: 'simple', visibility: 'available' })

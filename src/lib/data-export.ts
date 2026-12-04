@@ -3,6 +3,7 @@ import type { DayEmojis } from './day-emojis';
 import type { DayNotes } from './day-notes';
 import type { Era, EraDays } from './eras';
 import type { GitHubActivity } from './github-activity';
+import type { Location, LocationDays } from './locations';
 import type { MeasuresState } from './measures';
 import type { NutritionDays } from './nutrition';
 import type { Reminder } from './reminders';
@@ -14,6 +15,8 @@ export type CalendarData = {
 	timelineColor: string;
 	eras: Era[];
 	eraDays: EraDays;
+	locations: Location[];
+	locationDays: LocationDays;
 	emojis: DayEmojis;
 	measures: MeasuresState;
 	reminders: Reminder[];

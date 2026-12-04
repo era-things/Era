@@ -5,6 +5,7 @@
 	import { formatDate, relativeDay, type DateKey } from '../calendar';
 	import { reflow } from '../widget-motion';
 	import DayEras from './DayEras.svelte';
+	import DayLocation from './DayLocation.svelte';
 	import DayReminders from './DayReminders.svelte';
 	import DayWidgets from './DayWidgets.svelte';
 	import EmojiSelector from './EmojiSelector.svelte';
@@ -72,6 +73,7 @@
 	{#if app.scope.days.includes(selected)}
 		{#key selected}
 			<DayEras day={selected} />
+			<DayLocation day={selected} />
 			<DayWidgets day={selected} {remoteRevision} />
 			<DayReminders {selected} />
 		{/key}
