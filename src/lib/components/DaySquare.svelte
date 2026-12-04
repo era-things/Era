@@ -102,6 +102,9 @@
 	.day {
 		--day-shade: var(--year-light);
 		--day-border-strength: 22%;
+		--tile-shadow:
+			0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent),
+			0 0 0 0.5px color-mix(in srgb, var(--ink) 6%, transparent);
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
@@ -112,6 +115,7 @@
 		border: 1px solid transparent;
 		border-radius: 1px;
 		background: var(--day-shade);
+		box-shadow: var(--tile-shadow);
 		position: absolute;
 		contain: size layout style;
 	}
@@ -126,13 +130,18 @@
 	}
 	.day.future {
 		--day-border-strength: 0%;
+		--tile-shadow: 0 1px 1px color-mix(in srgb, var(--ink) 8%, transparent);
 		background: color-mix(in srgb, var(--day-shade) 22%, var(--paper));
 	}
 	.day.future:where([data-era-state]) {
-		box-shadow: inset 0.5px 0.5px 1px color-mix(in srgb, var(--ink) 12%, transparent);
+		box-shadow:
+			var(--tile-shadow),
+			inset 0.5px 0.5px 1px color-mix(in srgb, var(--ink) 12%, transparent);
 	}
 	.day[data-era-state]:where(:not(.future, .today)) {
-		box-shadow: inset 1px 1px 2px rgb(255 255 255 / 18%);
+		box-shadow:
+			var(--tile-shadow),
+			inset 1px 1px 2px rgb(255 255 255 / 18%);
 	}
 	.day.today {
 		--day-border-strength: 40%;

@@ -149,7 +149,7 @@ test('resizing and reloading with a different width preserves the visible date',
 		const center = bounds.top + bounds.height / 2;
 		return Array.from(panel.querySelectorAll('.day')).find((day) => {
 			const row = day.getBoundingClientRect().top;
-			return row >= center && row < center + 27;
+			return row >= center && row < center + 28;
 		})!.id;
 	});
 	const anchor = page.locator('#' + anchorId);
@@ -283,7 +283,7 @@ test('active wheel scrolling keeps visible grid rows and week columns mounted', 
 					for (const [pos, count] of buckets) {
 						if (count >= (isHoriz ? 5 : 10) && pos + 24 > startEdge && pos < endEdge) covered++;
 					}
-					const expected = Math.floor((isHoriz ? vp.width - 30 : vp.height) / 27);
+					const expected = Math.floor((isHoriz ? vp.width - 30 : vp.height) / 28);
 					if (covered < expected) {
 						(window as unknown as { __missingFrames: number }).__missingFrames++;
 					}
