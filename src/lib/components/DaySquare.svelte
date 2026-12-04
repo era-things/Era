@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatDate, relativeDay, yearOf, type DateKey } from '../calendar';
+	import { formatDate, relativeDay, type DateKey } from '../calendar';
 	import { eraOverlapPaint, type EraDayColor } from '../timeline-eras';
 	let {
 		day,
@@ -8,7 +8,7 @@
 		today,
 		selected,
 		emoji = '',
-		locationName,
+		location,
 		eraColors,
 		inRange = false,
 		horizontalStep,
@@ -22,7 +22,7 @@
 		today: DateKey;
 		selected: DateKey;
 		emoji?: string;
-		locationName?: string;
+		location?: { name: string; color: string };
 		eraColors?: EraDayColor[];
 		horizontalStep: number;
 		verticalStep: number;
@@ -52,7 +52,7 @@
 			' · ' +
 			relativeDay(day, today) +
 			(emoji ? ' · ' + emoji : '') +
-			(locationName ? ' · ' + locationName : '') +
+			(location ? ' · ' + location.name : '') +
 			(eraColors?.length ? ' · ' + eraColors.map(({ detail }) => detail).join(' · ') : '')
 	);
 
@@ -80,7 +80,6 @@
 		'day',
 		{
 			future,
-			'dark-year': yearOf(day) % 2 === 0,
 			today: day === today,
 			selected: day === selected,
 			'range-day': inRange
@@ -89,21 +88,29 @@
 	data-era-state={eraState}
 	style:left={x + 'px'}
 	style:top={y + 'px'}
-	style:--era-fill={overlap ? undefined : eraColor?.color}
-	style:--era-overlap-fill={overlapPaint?.fill}
-	style:--era-overlap-border={overlapPaint?.border}
+	style:--location-fill={location?.color}
 	aria-label={label}
 	aria-pressed={day === selected}
 	aria-current={day === today ? 'date' : undefined}
 	tabindex={day === selected ? 0 : -1}
 	onclick={(event) => onSelect(day, event.shiftKey)}
 	onkeydown={navigate}
-	>{#if emoji}<span class="day-emoji" aria-hidden="true">{emoji}</span>{/if}</button
 >
+	{#if eraColor}
+		<span
+			class="era-marker"
+			aria-hidden="true"
+			style:--era-fill={overlap ? undefined : eraColor.color}
+			style:--era-overlap-fill={overlapPaint?.fill}
+			style:--era-overlap-border={overlapPaint?.border}
+		></span>
+	{/if}
+	{#if emoji}<span class="day-emoji" aria-hidden="true">{emoji}</span>{/if}
+</button>
 
 <style>
 	.day {
-		--day-shade: var(--year-light);
+		--day-shade: var(--location-fill, var(--grid-day-color));
 		--day-border-strength: 22%;
 		--tile-shadow:
 			0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent),
@@ -115,46 +122,27 @@
 		width: var(--cell);
 		height: var(--cell);
 		padding: 0;
-		border: 1px solid transparent;
+		border: 1px solid color-mix(in srgb, var(--ink) var(--day-border-strength), var(--day-shade));
 		border-radius: 3px;
 		background: var(--day-shade);
-		box-shadow: var(--tile-shadow);
+		box-shadow:
+			var(--tile-shadow),
+			inset 1px 1px 2px rgb(255 255 255 / 18%);
 		position: absolute;
 		z-index: 1;
 		contain: size layout style;
-	}
-	.day.dark-year {
-		--day-shade: var(--year-dark);
-	}
-	.day[data-era-state] {
-		--day-shade: var(--era-fill, var(--line));
-	}
-	.day:is([data-era-state], .today) {
-		border-color: color-mix(in srgb, var(--ink) var(--day-border-strength), var(--day-shade));
 	}
 	.day.future {
 		--day-border-strength: 0%;
 		--tile-shadow: 0 1px 1px color-mix(in srgb, var(--ink) 8%, transparent);
 		background: color-mix(in srgb, var(--day-shade) 22%, var(--paper));
-	}
-	.day.future:where([data-era-state]) {
 		box-shadow:
 			var(--tile-shadow),
 			inset 0.5px 0.5px 1px color-mix(in srgb, var(--ink) 12%, transparent);
 	}
-	.day[data-era-state]:where(:not(.future, .today)) {
-		box-shadow:
-			var(--tile-shadow),
-			inset 1px 1px 2px rgb(255 255 255 / 18%);
-	}
 	.day.today {
 		--day-border-strength: 40%;
-	}
-	.day[data-era-state='overlap'] {
-		border-color: transparent;
-		background-image: var(--era-overlap-fill), var(--era-overlap-border);
-		background-origin: border-box;
-		background-clip: padding-box, border-box;
+		box-shadow: var(--tile-shadow);
 	}
 	.day.selected {
 		outline: 2px solid var(--ink);
@@ -172,11 +160,33 @@
 	.day.range-day {
 		box-shadow: inset 0 0 0 2px var(--accent);
 	}
+	.era-marker {
+		--era-shade: var(--era-fill, var(--line));
+		position: absolute;
+		inset: 18%;
+		border: 1px solid color-mix(in srgb, var(--ink) var(--day-border-strength), var(--era-shade));
+		border-radius: 2px;
+		background-color: var(--era-shade);
+		pointer-events: none;
+	}
+	.future .era-marker {
+		background-color: color-mix(in srgb, var(--era-shade) 22%, var(--paper));
+	}
+	.day[data-era-state='overlap'] .era-marker {
+		border-color: transparent;
+		background-image: var(--era-overlap-fill), var(--era-overlap-border);
+		background-origin: border-box;
+		background-clip: padding-box, border-box;
+	}
 	.day-emoji {
+		position: relative;
 		font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
 		font-size: calc(var(--cell) * 0.75);
 		line-height: 1;
 		pointer-events: none;
+	}
+	.era-marker + .day-emoji {
+		font-size: calc(var(--cell) * 0.44);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.day {

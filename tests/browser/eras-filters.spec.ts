@@ -11,6 +11,8 @@ test('the era filter survives reload, navigation, and a new tab', async ({
 	page,
 	request
 }) => {
+	const today = await fetchToday(request);
+	const yesterday = addDays(today, -1);
 	await seedData(request, {
 		...emptyCalendar(),
 		eras: ['Project', 'Study', 'Travel'].map((name) => ({
@@ -18,16 +20,33 @@ test('the era filter survives reload, navigation, and a new tab', async ({
 			name,
 			description: '',
 			archived: false,
+			palette: 'violet',
 			linkedValue: 'none'
-		}))
+		})),
+		eraDays: { [today]: { project: { marked: true } } },
+		locations: [{ id: 'berlin', name: 'Berlin', description: '', archived: false, palette: 'blue' }],
+		locationDays: { [today]: 'berlin', [yesterday]: 'berlin' }
 	});
 	const eraFilter = (tab: typeof page) =>
 		tab.getByRole('navigation', { name: 'Eras', exact: true });
 	const trigger = (tab: typeof page) => eraFilter(tab).locator('button[aria-expanded]');
 	const filters = (tab: typeof page) => eraFilter(tab).getByRole('group', { name: 'Visible eras' });
 	const visibleEras = (tab: typeof page) => filters(tab).getByRole('button', { pressed: true });
+	const square = (tab: typeof page, day = today) => tab.locator('#day-' + day);
+	const marker = (tab: typeof page) => square(tab).locator('.era-marker');
+	const locationColor = 'rgb(145, 181, 217)';
+	const eraColor = 'rgb(180, 155, 209)';
 
 	await gotoReady(page, '/eras');
+	await expect(square(page, yesterday)).toHaveCSS('background-color', locationColor);
+	await expect(square(page)).toHaveCSS('background-color', locationColor);
+	await expect(marker(page)).toHaveCSS('background-color', eraColor);
+	const tile = (await square(page).boundingBox())!;
+	const inset = (await marker(page).boundingBox())!;
+	expect(inset.width).toBeLessThan(tile.width);
+	expect(inset.height).toBeCloseTo(inset.width);
+	expect(inset.x + inset.width / 2).toBeCloseTo(tile.x + tile.width / 2);
+	expect(inset.y + inset.height / 2).toBeCloseTo(tile.y + tile.height / 2);
 	await trigger(page).click();
 	await filters(page).getByRole('button', { name: 'Study' }).click();
 	await page.reload();
@@ -40,15 +59,19 @@ test('the era filter survives reload, navigation, and a new tab', async ({
 	await expect(page).toHaveURL('/');
 	await trigger(page).click();
 	await expect(visibleEras(page)).toHaveText(['Project', 'Travel']);
-	await filters(page).getByRole('button', { name: 'Project' }).click();
-	await filters(page).getByRole('button', { name: 'Travel' }).click();
+	await filters(page).getByRole('button', { name: 'Nothing', exact: true }).click();
+	await expect(trigger(page)).toHaveText('Nothing');
+	await expect(visibleEras(page)).toHaveText(['Nothing']);
+	await expect(square(page)).toHaveCSS('background-color', locationColor);
+	await expect(marker(page)).toHaveCount(0);
 
 	const newTab = await context.newPage();
 	await gotoReady(newTab, '/eras?era=study');
 	await expect(trigger(newTab)).toHaveText('Study');
 	await gotoReady(newTab, '/eras');
 	await trigger(newTab).click();
-	await expect(visibleEras(newTab)).toHaveCount(0);
+	await expect(visibleEras(newTab)).toHaveText(['Nothing']);
+	await expect(square(newTab)).toHaveCSS('background-color', locationColor);
 
 	await gotoReady(newTab, '/eras?era=study');
 	await trigger(newTab).click();
@@ -57,6 +80,8 @@ test('the era filter survives reload, navigation, and a new tab', async ({
 	await expect(trigger(newTab)).toHaveText('All');
 	await gotoReady(newTab, '/');
 	await expect(trigger(newTab)).toHaveText('All');
+	await expect(square(newTab)).toHaveCSS('background-color', locationColor);
+	await expect(marker(newTab)).toHaveCSS('background-color', eraColor);
 });
 
 fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async ({ page, request }) => {
@@ -90,6 +115,7 @@ fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async (
 	await gotoReady(page, '/');
 	const timeline = page.getByRole('group', { name: 'Timeline grid' });
 	const square = timeline.locator('#day-' + today);
+	const marker = square.locator('.era-marker');
 	const preview = page.getByRole('group', { name: 'Day preview' }).locator('time');
 	await expect(preview).toHaveAttribute('datetime', today);
 	await timeline.locator('#day-' + yesterday).hover();
@@ -105,7 +131,7 @@ fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async (
 	await trigger.click();
 	await filters.getByRole('button', { name: 'Project' }).click();
 	await expect(trigger).toHaveText('Study');
-	await expect(square).toHaveCSS('background-color', 'rgb(132, 189, 182)');
+	await expect(marker).toHaveCSS('background-color', 'rgb(132, 189, 182)');
 	await filters.getByRole('button', { name: 'Study' }).press('Escape');
 
 	const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
@@ -118,7 +144,7 @@ fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async (
 	const project = sidebar.getByRole('article', { name: 'Project' });
 	await project.getByRole('button', { name: 'Show on grid' }).click();
 	await expect(trigger).toHaveText('Project');
-	await expect(square).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+	await expect(marker).toHaveCSS('background-color', 'rgb(180, 155, 209)');
 	await project.getByRole('button', { name: 'Days 2' }).click();
 	await project.locator(`a[href$="&day=${yesterday}"]`).click();
 	await expect(page).toHaveURL('/?era=project&day=' + yesterday);
@@ -147,7 +173,7 @@ fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async (
 	await trigger.click();
 	await filters.getByRole('button', { name: 'Study' }).click();
 	await expect(trigger).toHaveText('Project');
-	await expect(square).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+	await expect(marker).toHaveCSS('background-color', 'rgb(180, 155, 209)');
 });
 
 extendedTimelineTest(
@@ -217,10 +243,15 @@ extendedTimelineTest(
 		await gotoReady(page, '/eras');
 		const grid = page.getByRole('group', { name: 'Days aligned by weekday' });
 		const square = (date: string) => grid.locator('#day-' + date);
+		const marker = (date: string) => square(date).locator('.era-marker');
 		const background = (date: string) =>
 			square(date).evaluate((cell) => getComputedStyle(cell).backgroundColor);
+		const shadow = (date: string) =>
+			square(date).evaluate((cell) => getComputedStyle(cell).boxShadow);
 		const unrelatedColor = await background(unrelated);
 		const futureColor = await background(future);
+		const pastShadow = await shadow(unrelated);
+		const futureShadow = await shadow(future);
 		const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
 		const dayTab = sidebar.getByRole('tab', { name: 'Selected day' });
 		const stackTab = sidebar.getByRole('tab', { name: 'Eras stack' });
@@ -241,27 +272,32 @@ extendedTimelineTest(
 		const projectCard = drawer.getByRole('article', { name: 'Pet Project' });
 		const winterCard = drawer.getByRole('article', { name: 'Winter Arc' });
 
-		await expect(square(newest)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
-		await expect(square(gap)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
-		await expect(square(gap)).toHaveCSS('box-shadow', /inset/);
-		await expect(square(futureMarked)).toHaveCSS(
-			'box-shadow',
-			/0\.12.*0\.5px 0\.5px 1px 0px inset/
-		);
+		await expect(marker(newest)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+		await expect(marker(gap)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
+		await expect(square(gap)).toHaveCSS('background-color', unrelatedColor);
+		await expect(square(futureMarked)).toHaveCSS('background-color', futureColor);
+		await expect(square(gap)).toHaveCSS('box-shadow', pastShadow);
+		await expect(square(futureMarked)).toHaveCSS('box-shadow', futureShadow);
 		const halves = 'conic-gradient(from 45deg, #b49bd1 0deg 180deg, #84bdb6 180deg 360deg)';
-		await expect(square(marked)).toHaveCSS('--era-overlap-fill', halves);
-		await expect(square(marked)).toHaveCSS(
+		await expect(marker(marked)).toHaveCSS('--era-overlap-fill', halves);
+		await expect(marker(marked)).toHaveCSS(
 			'--era-overlap-border',
 			/conic-gradient\(from 45deg, color-mix\(in srgb, #28352f 22%, #b49bd1\) 0deg 180deg, color-mix\(in srgb, #28352f 22%, #84bdb6\) 180deg 360deg\)/
 		);
-		await expect(square(marked)).toHaveCSS('background-image', /^conic-gradient.*conic-gradient/);
-		await expect(square(marked)).toHaveCSS('background-clip', 'padding-box, border-box');
+		await expect(marker(marked)).toHaveCSS('background-image', /^conic-gradient.*conic-gradient/);
+		await expect(marker(marked)).toHaveCSS('background-clip', 'padding-box, border-box');
+		await expect(square(marked)).toHaveCSS('background-image', 'none');
+		const emoji = square(marked).locator('.day-emoji');
+		await expect(emoji).toBeVisible();
+		expect((await emoji.boundingBox())!.height).toBeLessThan(
+			(await marker(marked).boundingBox())!.height
+		);
 		await expect(square(marked)).toHaveAccessibleName(/Pet Project · Winter Arc$/);
-		await expect(square(older)).toHaveCSS(
+		await expect(marker(older)).toHaveCSS(
 			'--era-overlap-fill',
 			/conic-gradient\(from 45deg, color-mix\([^)]+\) 0deg 116\.56\d*deg, #84bdb6 116\.56\d*deg 243\.43\d*deg, #397440 243\.43\d*deg 360deg\)/
 		);
-		await expect(square(older)).toHaveCSS('background-image', /^conic-gradient/);
+		await expect(marker(older)).toHaveCSS('background-image', /^conic-gradient/);
 		await expect(square(older)).toHaveAccessibleName(
 			/Pet Project \(1h 35m\) · Winter Arc · Study \(On\)$/
 		);
@@ -302,8 +338,8 @@ extendedTimelineTest(
 		await expect(reset).toHaveAttribute('aria-pressed', 'false');
 		await expect(trigger).toHaveText('Custom');
 		await expect(winter).toHaveAttribute('aria-pressed', 'true');
-		await expect(square(marked)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
-		await expect(square(marked)).toHaveCSS('background-image', 'none');
+		await expect(marker(marked)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
+		await expect(marker(marked)).toHaveCSS('background-image', 'none');
 		await expect(square(newest)).not.toHaveAttribute('data-era-state');
 
 		const summer = filters.getByRole('button', { name: 'Summer training and weekend projects' });
@@ -322,7 +358,7 @@ extendedTimelineTest(
 		await reset.click();
 		await expect(trigger).toHaveText('All');
 		await expect(reset).toHaveAttribute('aria-pressed', 'true');
-		await expect(square(marked)).toHaveCSS('--era-overlap-fill', halves);
+		await expect(marker(marked)).toHaveCSS('--era-overlap-fill', halves);
 		await project.click();
 		await expect(project).toHaveAttribute('aria-pressed', 'false');
 		const stopWatching = await page.locator('#timeline-panel').evaluateHandle((panel) => {
@@ -347,14 +383,14 @@ extendedTimelineTest(
 		await expect(winter).toHaveAttribute('aria-pressed', 'false');
 		await expect(drawer.getByRole('heading', { name: 'Pet Project' })).toBeVisible();
 		await expect(square(newest)).toHaveAccessibleName(/Pet Project \(0h 00m\)$/);
-		await expect(square(newest)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
-		await expect(square(marked)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
-		await expect(square(marked)).toHaveCSS('background-image', 'none');
+		await expect(marker(newest)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+		await expect(marker(marked)).toHaveCSS('background-color', 'rgb(180, 155, 209)');
+		await expect(marker(marked)).toHaveCSS('background-image', 'none');
 		expect(await stopWatching.evaluate((stop) => stop())).toBe(false);
 		await stopWatching.dispose();
 		await expect(square(gap)).not.toHaveAttribute('data-era-state');
-		await expect(square(gap)).not.toHaveCSS('box-shadow', /inset/);
-		await expect(square(futureMarked)).not.toHaveCSS('box-shadow', /inset/);
+		await expect(square(gap)).toHaveCSS('box-shadow', pastShadow);
+		await expect(square(futureMarked)).toHaveCSS('box-shadow', futureShadow);
 		await expect(square(unrelated)).toHaveCSS('background-color', unrelatedColor);
 		await expect(square(older)).toHaveAccessibleName(/Pet Project \(1h 35m\)$/);
 		await winter.press('Escape');
@@ -380,16 +416,16 @@ extendedTimelineTest(
 		await stackTab.click();
 		await trigger.click();
 		await project.click();
-		await expect(filters.getByRole('button', { pressed: true })).toHaveCount(0);
-		await expect(trigger).toHaveText('Custom');
+		await expect(filters.getByRole('button', { pressed: true })).toHaveText(['Nothing']);
+		await expect(trigger).toHaveText('Nothing');
 		await expect(cards).toHaveCount(4);
 		await expect(square(marked)).not.toHaveAttribute('data-era-state');
 		await winter.press('Shift+Enter');
-		await expect(square(gap)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
+		await expect(marker(gap)).toHaveCSS('background-color', 'rgb(132, 189, 182)');
 		await expect(square(newest)).not.toHaveAttribute('data-era-state');
 		await reset.click();
 		await expect(page).toHaveURL('/eras');
-		await expect(square(marked)).toHaveCSS('--era-overlap-fill', halves);
+		await expect(marker(marked)).toHaveCSS('--era-overlap-fill', halves);
 		await expect(filters).toBeVisible();
 		const row = (await selector.boundingBox())!;
 		await page.mouse.click(row.x + row.width - 4, row.y + row.height / 2);

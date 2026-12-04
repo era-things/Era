@@ -33,7 +33,7 @@ test('number and boolean linked values can be edited without losing a previous t
 	await expect(drawer.getByTitle('Average', { exact: true }).locator('dd')).toHaveText('6');
 	await expect(drawer.getByTitle('Minimum–maximum').locator('dd')).toHaveText('2–10');
 	await expect(square(low)).toHaveAttribute('data-era-state', 'marked');
-	await expect(square(middle)).toHaveCSS('--era-fill', / 50%/);
+	await expect(square(middle).locator('.era-marker')).toHaveCSS('--era-fill', / 50%/);
 	await expect(square(high)).toHaveAttribute('data-era-state', 'bold');
 	await square(middle).click();
 	await page.getByRole('button', { name: 'Open day' }).click();
@@ -41,7 +41,7 @@ test('number and boolean linked values can be edited without losing a previous t
 	await expect(tags.locator('input')).toHaveCount(0);
 	await value.fill('8');
 	await value.press('Tab');
-	await expect(square(middle)).toHaveCSS('--era-fill', / 75%/);
+	await expect(square(middle).locator('.era-marker')).toHaveCSS('--era-fill', / 75%/);
 
 	async function changeType(kind: string) {
 		await stackTab.click();
@@ -63,7 +63,7 @@ test('number and boolean linked values can be edited without losing a previous t
 	await changeType('number');
 	await expect(value).toHaveValue('8');
 	await expect(checkbox).toHaveCount(0);
-	await expect(square(middle)).toHaveCSS('--era-fill', / 75%/);
+	await expect(square(middle).locator('.era-marker')).toHaveCSS('--era-fill', / 75%/);
 	await expect
 		.poll(async () => (await (await request.get('/api/eras/training')).json()).days[middle].values)
 		.toEqual({ boolean: false, number: 8 });
@@ -288,7 +288,10 @@ test('eras support custom hex colors in editor and timeline display', async ({ p
 	const card = page.getByRole('article', { name: 'Sunset' });
 	await card.getByRole('button', { name: 'Mark date range' }).click();
 	await card.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(page.locator('#day-' + today)).toHaveCSS('background-color', 'rgb(212, 145, 160)');
+	await expect(page.locator('#day-' + today + ' .era-marker')).toHaveCSS(
+		'background-color',
+		'rgb(212, 145, 160)'
+	);
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).eras[0].palette)
 		.toBe('#e11d48');

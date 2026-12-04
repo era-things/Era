@@ -9,7 +9,7 @@ const locations: Location[] = [
 	{ id: 'tokyo', name: 'Tokyo', description: '', archived: false, palette: '#e11d48' }
 ];
 
-test('location territory contours trace smooth rounded closed paths with fill and perimeter stroke', () => {
+test('location contours trace rounded fills with one pixel between adjacent locations', () => {
 	const range = timelineRange(2026);
 	const layout = timelineLayout(range, true, 24, 10);
 	const monday = '2026-11-16';
@@ -25,13 +25,17 @@ test('location territory contours trace smooth rounded closed paths with fill an
 	const tokyo = layers.find((l) => l.key === 'tokyo:f')!;
 	expect(berlin).toBeDefined();
 	expect(tokyo).toBeDefined();
-	expect(tokyo.fill).toContain('var(--paper)');
-	expect(tokyo.stroke).toContain('var(--paper)');
-	// Path uses quadratic rounded corners and ends cleanly; outer row 0 uses outerPad = gap - 1 = 4.
+	expect(berlin.fill).toContain('78%, var(--paper)');
+	expect(tokyo.fill).toContain('46%, var(--paper)');
 	expect(berlin.path).toContain('Q');
 	expect(berlin.path.endsWith('Z')).toBe(true);
 	const outerPad = TIMELINE_GAP - 1;
-	expect(berlin.path).toContain(`${(col0 * layout.pitch - (TIMELINE_GAP / 2 - 0.75) + 5).toFixed(2)} ${(-outerPad).toFixed(2)}`);
+	const pad = (TIMELINE_GAP - 1) / 2;
+	const right = (col0 + 1) * layout.pitch + layout.cell + pad;
+	const berlinBottom = layout.cell + pad;
+	expect(berlin.path).toContain(`${(col0 * layout.pitch - pad + 5).toFixed(2)} ${(-outerPad).toFixed(2)}`);
+	expect(berlin.path).toContain(`Q${right.toFixed(2)} ${berlinBottom.toFixed(2)} `);
+	expect(tokyo.path).toContain(`Q${right.toFixed(2)} ${(berlinBottom + 1).toFixed(2)} `);
 });
 
 test('vertical location territory merges interior 2x2 grid into single rounded perimeter contour', () => {

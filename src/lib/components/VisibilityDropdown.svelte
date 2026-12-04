@@ -15,6 +15,8 @@
 		visibleIds,
 		onreset,
 		onclear,
+		clearLabel = 'None',
+		clearSelected,
 		ontoggle,
 		onisolate
 	}: {
@@ -26,12 +28,14 @@
 		visibleIds: ReadonlySet<string>;
 		onreset: () => void;
 		onclear?: () => void;
+		clearLabel?: string;
+		clearSelected?: boolean;
 		ontoggle: (id: string) => void;
 		onisolate?: (id: string) => void;
 	} = $props();
 
 	const allSelected = $derived(
-		groups.every(({ options }) => options.every(({ id }) => visibleIds.has(id)))
+		!clearSelected && groups.every(({ options }) => options.every(({ id }) => visibleIds.has(id)))
 	);
 </script>
 
@@ -85,9 +89,14 @@
 			All
 		</button>
 		{#if onclear}
-			<button type="button" class="era-menu-item option" aria-pressed={!visibleIds.size} onclick={onclear}>
+			<button
+				type="button"
+				class="era-menu-item option"
+				aria-pressed={clearSelected ?? !visibleIds.size}
+				onclick={onclear}
+			>
 				<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
-				None
+				{clearLabel}
 			</button>
 		{/if}
 		{#each groups as group}

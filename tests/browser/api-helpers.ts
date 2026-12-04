@@ -35,6 +35,8 @@ export async function writeData(
 	if (JSON.stringify(before) === JSON.stringify(after)) return;
 
 	for (const era of before.eras) await send(request, `/api/eras/${era.id}`, 'DELETE');
+	for (const location of before.locations)
+		await send(request, `/api/locations/${location.id}`, 'DELETE');
 	for (const measure of before.measures.definitions)
 		await send(request, `/api/measures/${measure.id}`, 'DELETE');
 	for (const reminder of before.reminders)

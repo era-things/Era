@@ -6,7 +6,6 @@ export type LocationLayer = {
 	key: string;
 	path: string;
 	fill: string;
-	stroke: string;
 };
 
 type Edge = {
@@ -19,19 +18,6 @@ type Edge = {
 };
 
 type Point = { x: number; y: number };
-
-function locationLayerStyle(location: Location, future: boolean) {
-	const { medium, bright } = locationPalette(location);
-	return future
-		? {
-				fill: `color-mix(in srgb, ${medium} 16%, var(--paper))`,
-				stroke: `color-mix(in srgb, ${bright} 22%, var(--paper))`
-			}
-		: {
-				fill: `color-mix(in srgb, ${medium} 32%, var(--paper))`,
-				stroke: `color-mix(in srgb, ${bright} 44%, var(--paper))`
-			};
-}
 
 function roundedPolygonPath(points: Point[], radius: number) {
 	const count = points.length;
@@ -69,7 +55,7 @@ function buildTerritoryPath(
 	const has = (col: number, row: number) => cellSet.has(`${col},${row}`);
 
 	const gap = TIMELINE_GAP;
-	const pad = gap / 2 - 0.75;
+	const pad = (gap - 1) / 2;
 	const outerPad = gap - 1;
 	const maxGridCol = layout.cols - 1;
 	const maxGridRow = layout.rows - 1;
@@ -195,8 +181,9 @@ export function timelineLocationBands(
 	for (const [key, { location, future, coords }] of groups) {
 		const path = buildTerritoryPath(coords, layout);
 		if (!path) continue;
-		const { fill, stroke } = locationLayerStyle(location, future);
-		layers.push({ key, path, fill, stroke });
+		const { medium } = locationPalette(location);
+		const fill = `color-mix(in srgb, ${medium} ${future ? 46 : 78}%, var(--paper))`;
+		layers.push({ key, path, fill });
 	}
 	return layers;
 }

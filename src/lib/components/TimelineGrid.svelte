@@ -2,7 +2,7 @@
 	import { yearOf, type DateKey } from '../calendar';
 	import type { EraSummary } from '../calendar-view';
 	import type { Era, EraDays } from '../eras';
-	import type { Location, LocationDays } from '../locations';
+	import { locationPalette, type Location, type LocationDays } from '../locations';
 	import { timelineEraColors } from '../timeline-eras';
 	import { timelineLocationBands } from '../timeline-locations';
 	import {
@@ -104,7 +104,11 @@
 	const years = $derived(timelineYears(range));
 	const months = $derived(timelineMonths(range, layout.padding));
 	const eraColors = $derived(eras.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
-	const locationNames = $derived(new Map(locations.map((item) => [item.id, item.name])));
+	const locationStyles = $derived(
+		new Map(
+			locations.map((item) => [item.id, { name: item.name, color: locationPalette(item).medium }])
+		)
+	);
 	const locationBands = $derived(
 		timelineLocationBands(
 			layout,
@@ -217,14 +221,7 @@
 		{#if locationBands.length}
 			<svg class="location-layer" aria-hidden="true">
 				{#each locationBands as band (band.key)}
-					<path
-						d={band.path}
-						fill={band.fill}
-						fill-rule="evenodd"
-						stroke={band.stroke}
-						stroke-width="1.25"
-						stroke-linejoin="round"
-					/>
+					<path d={band.path} fill={band.fill} fill-rule="evenodd" />
 				{/each}
 			</svg>
 		{/if}
@@ -239,7 +236,7 @@
 				{today}
 				{selected}
 				emoji={displayedEmoji(day)}
-				locationName={locId ? locationNames.get(locId) : undefined}
+				location={locId ? locationStyles.get(locId) : undefined}
 				eraColors={eraColors?.[day]}
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}

@@ -151,7 +151,7 @@ extendedTimelineTest(
 		expect(await currentStripes.first().boundingBox()).toEqual(await project.last().boundingBox());
 		expect(await currentStripes.last().boundingBox()).toEqual(await training.last().boundingBox());
 		await expect(chart.locator('[fill="#d69aa8"]')).toHaveCount(0);
-		await expect(page.locator('#day-' + wednesday)).toHaveCSS('--era-fill', '#91b5d9');
+		await expect(page.locator('#day-' + wednesday + ' .era-marker')).toHaveCSS('--era-fill', '#91b5d9');
 		await training.first().scrollIntoViewIfNeeded();
 
 		const day = (await page.locator('#day-' + monday).boundingBox())!;

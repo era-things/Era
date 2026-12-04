@@ -143,10 +143,7 @@
 			onchange={(event) => app.setTimelineColor(event.currentTarget.value)}
 		/>
 	</label>
-	<span class="swatches" aria-hidden="true">
-		<span class="swatch-light"></span>
-		<span class="swatch-dark"></span>
-	</span>
+	<span class="swatch" aria-hidden="true"></span>
 	{#if timelineColor !== DEFAULT_TIMELINE_COLOR}
 		<button
 			type="button"
@@ -160,8 +157,7 @@
 <style>
 	.row,
 	.icon-action,
-	.color-label,
-	.swatches {
+	.color-label {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -193,8 +189,7 @@
 	.color-row {
 		margin-top: 16px;
 	}
-	.color-label,
-	.swatches {
+	.color-label {
 		display: inline-flex;
 		gap: 4px;
 		font-size: 12px;
@@ -207,16 +202,10 @@
 		border-radius: 4px;
 		cursor: pointer;
 	}
-	.swatch-light,
-	.swatch-dark {
+	.swatch {
 		width: 18px;
 		height: 18px;
 		border-radius: 1px;
-	}
-	.swatch-light {
-		background: var(--year-light);
-	}
-	.swatch-dark {
-		background: var(--year-dark);
+		background: var(--grid-day-color);
 	}
 </style>

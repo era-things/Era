@@ -65,9 +65,14 @@
 		return filtered.length || visibility.size === 0 ? filtered : defaultEras;
 	});
 	const visibleEraIds = $derived(new Set(visibleEras.map(({ id }) => id)));
+	const nothingSelected = $derived(eraVisibility?.size === 0);
 	const selectedEra = $derived(visibleEras.length === 1 ? visibleEras[0] : undefined);
 	const filterLabel = $derived(
-		visibleEras.length === eras.length ? 'All' : (selectedEra?.name ?? 'Custom')
+		nothingSelected
+			? 'Nothing'
+			: visibleEras.length === eras.length
+				? 'All'
+				: (selectedEra?.name ?? 'Custom')
 	);
 	const eraOption = (era: Era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright });
 	const archivedEras = $derived(eras.filter(({ archived }) => archived));
@@ -128,6 +133,9 @@
 				groups={filterGroups}
 				visibleIds={visibleEraIds}
 				onreset={resetEraVisibility}
+				onclear={() => (eraVisibility = new Set())}
+				clearLabel="Nothing"
+				clearSelected={nothingSelected}
 				ontoggle={toggleEraVisibility}
 				onisolate={isolateEra}
 			/>

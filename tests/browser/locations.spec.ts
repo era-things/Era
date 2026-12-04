@@ -23,7 +23,9 @@ test('locations can be created, activated for today, assigned in ranges, rendere
 	await expect(berlin).toBeVisible();
 	await berlin.getByRole('checkbox', { name: 'Active' }).check();
 	await expect(berlin.getByText('Auto-marks today & new days automatically')).toBeVisible();
-	await expect(page.locator('svg.location-layer path')).toHaveCount(1);
+	const locationFill = page.locator('svg.location-layer path');
+	await expect(locationFill).toHaveCount(1);
+	await expect(locationFill).toHaveCSS('stroke', 'none');
 
 	await berlin.getByRole('button', { name: 'Mark date range' }).click();
 	await berlin.getByLabel('From', { exact: true }).fill(dayA);
