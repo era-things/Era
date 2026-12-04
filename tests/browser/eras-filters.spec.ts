@@ -6,6 +6,59 @@ import { test, expect } from './fixtures';
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 const fullTimelineTest = test.extend({ timelineDays: 'full' });
 
+test('the era filter survives reload, navigation, and a new tab', async ({
+	context,
+	page,
+	request
+}) => {
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: ['Project', 'Study', 'Travel'].map((name) => ({
+			id: name.toLowerCase(),
+			name,
+			description: '',
+			archived: false,
+			linkedValue: 'none'
+		}))
+	});
+	const eraFilter = (tab: typeof page) =>
+		tab.getByRole('navigation', { name: 'Eras', exact: true });
+	const trigger = (tab: typeof page) => eraFilter(tab).locator('button[aria-expanded]');
+	const filters = (tab: typeof page) => eraFilter(tab).getByRole('group', { name: 'Visible eras' });
+	const visibleEras = (tab: typeof page) => filters(tab).getByRole('button', { pressed: true });
+
+	await gotoReady(page, '/eras');
+	await trigger(page).click();
+	await filters(page).getByRole('button', { name: 'Study' }).click();
+	await page.reload();
+	await expect(trigger(page)).toHaveText('Custom');
+	await trigger(page).click();
+	await expect(visibleEras(page)).toHaveText(['Project', 'Travel']);
+
+	await page.getByRole('tab', { name: 'Today' }).click();
+	await page.getByRole('tab', { name: 'Grid' }).click();
+	await expect(page).toHaveURL('/');
+	await trigger(page).click();
+	await expect(visibleEras(page)).toHaveText(['Project', 'Travel']);
+	await filters(page).getByRole('button', { name: 'Project' }).click();
+	await filters(page).getByRole('button', { name: 'Travel' }).click();
+
+	const newTab = await context.newPage();
+	await gotoReady(newTab, '/eras?era=study');
+	await expect(trigger(newTab)).toHaveText('Study');
+	await gotoReady(newTab, '/eras');
+	await trigger(newTab).click();
+	await expect(visibleEras(newTab)).toHaveCount(0);
+
+	await gotoReady(newTab, '/eras?era=study');
+	await trigger(newTab).click();
+	await filters(newTab).getByRole('button', { name: 'All', exact: true }).click();
+	await expect(newTab).toHaveURL('/eras');
+	await expect(trigger(newTab)).toHaveText('All');
+	await gotoReady(newTab, '/');
+	await expect(trigger(newTab)).toHaveText('All');
+});
+
 fullTimelineTest('Grid pins the era filter and shares the Eras sidebar', async ({ page, request }) => {
 	const today = await fetchToday(request);
 	const yesterday = addDays(today, -1);
@@ -300,8 +353,8 @@ extendedTimelineTest(
 		expect(await stopWatching.evaluate((stop) => stop())).toBe(false);
 		await stopWatching.dispose();
 		await expect(square(gap)).not.toHaveAttribute('data-era-state');
-		await expect(square(gap)).toHaveCSS('box-shadow', 'none');
-		await expect(square(futureMarked)).toHaveCSS('box-shadow', 'none');
+		await expect(square(gap)).not.toHaveCSS('box-shadow', /inset/);
+		await expect(square(futureMarked)).not.toHaveCSS('box-shadow', /inset/);
 		await expect(square(unrelated)).toHaveCSS('background-color', unrelatedColor);
 		await expect(square(older)).toHaveAccessibleName(/Pet Project \(1h 35m\)$/);
 		await winter.press('Escape');

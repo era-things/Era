@@ -17,6 +17,20 @@ import {
 
 export type AppView = (typeof APP_VIEWS)[number];
 
+const ERA_VISIBILITY_STORAGE_KEY = 'era:visible-eras';
+
+function readEraVisibility() {
+	const stored = readStorage(ERA_VISIBILITY_STORAGE_KEY);
+	if (stored === null) return;
+	try {
+		const ids: unknown = JSON.parse(stored);
+		if (Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+			return new Set<string>(ids);
+	} catch {
+		// Ignore corrupt browser state.
+	}
+}
+
 export interface TimelineSnapshot {
 	views: Partial<Record<ViewMode, SavedView>>;
 	mode: ViewMode;
@@ -198,7 +212,8 @@ export function createTimelineController({
 		const requestedDay = getRequestedDay();
 		const latestEraDay = getLatestEraDay();
 
-		eraVisibility = undefined;
+		eraVisibility =
+			activeView.section === 'calendar' && eraId === null ? readEraVisibility() : undefined;
 		eraWorkspace?.cancelMarkRange();
 		if (activeView.section !== 'calendar') {
 			restored = true;
@@ -373,6 +388,7 @@ export function createTimelineController({
 		},
 		set eraVisibility(value: Set<string> | undefined) {
 			eraVisibility = value;
+			writeStorage(ERA_VISIBILITY_STORAGE_KEY, JSON.stringify(value ? [...value] : null));
 		},
 		get eraWorkspace() {
 			return eraWorkspace;

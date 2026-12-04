@@ -57,9 +57,13 @@
 	let rangeTools = $state<EraRangeTools>();
 
 	const markRange = $derived(rangeTools?.getMarkRange());
-	const visibleEras = $derived(
-		eraVisibility ? eras.filter(({ id }) => eraVisibility?.has(id)) : routeEra ? [routeEra] : eras
-	);
+	const visibleEras = $derived.by(() => {
+		const defaultEras = routeEra ? [routeEra] : eras;
+		const visibility = eraVisibility;
+		if (!visibility) return defaultEras;
+		const filtered = eras.filter(({ id }) => visibility.has(id));
+		return filtered.length || visibility.size === 0 ? filtered : defaultEras;
+	});
 	const visibleEraIds = $derived(new Set(visibleEras.map(({ id }) => id)));
 	const selectedEra = $derived(visibleEras.length === 1 ? visibleEras[0] : undefined);
 	const filterLabel = $derived(
@@ -100,9 +104,9 @@
 		eraVisibility = new Set([id]);
 	}
 
-	function resetEraVisibility() {
-		if (eraId === null) eraVisibility = undefined;
-		else void goto(eraHref(page.url.pathname), { reset: false });
+	async function resetEraVisibility() {
+		if (eraId !== null) await goto(eraHref(page.url.pathname), { reset: false });
+		eraVisibility = undefined;
 	}
 
 	function removeEraVisibility(id: string) {
