@@ -2,20 +2,21 @@
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
-	import { addDays, weekdayOffset, type DateKey } from '../calendar';
+	import type { DateKey } from '../calendar';
 	import type { Era, EraDays } from '../eras';
 	import { readStorage, writeStorage } from '../storage';
 	import {
 		regularHourColor,
-		weeklyDotCenters,
-		weeklyHours,
-		weeklyHoursColumns,
-		weeklyHoursScale,
+		hoursDotCenters,
+		timelineHours,
+		hoursColumns,
+		hoursScale,
 		WEEKLY_HOURS_WIDGETS_KEY
-	} from '../weekly-hours';
+	} from '../timeline-hours';
+	import { periodStart, type TimelinePeriod } from '../timeline-period';
 	import { HOUR_WIDGETS, type HourWidgetData } from '../widgets';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
-	import WeeklyHoursTooltip from './WeeklyHoursTooltip.svelte';
+	import TimelineHoursTooltip from './TimelineHoursTooltip.svelte';
 
 	let {
 		eras = [],
@@ -23,6 +24,7 @@
 		widgetData,
 		firstDay,
 		lastDay,
+		period,
 		today,
 		hoveredDay,
 		firstColumn,
@@ -35,6 +37,7 @@
 		widgetData: HourWidgetData;
 		firstDay: DateKey;
 		lastDay: DateKey;
+		period: TimelinePeriod;
 		today: DateKey;
 		hoveredDay?: DateKey;
 		firstColumn: number;
@@ -59,13 +62,14 @@
 	const automated = $derived(widgetData.automated);
 	const data = $derived(
 		hourWidgets.length || eras.some((era) => era.linkedValue === 'hours')
-			? weeklyHours(
+			? timelineHours(
 					eras,
 					eraDays,
 					hourWidgets.length ? { sleep, time, automated } : undefined,
 					hourWidgets,
 					firstDay,
-					lastDay
+					lastDay,
+					period
 				)
 			: undefined
 	);
@@ -87,32 +91,32 @@
 	const stripes = `url(#${id}-stripes)`;
 	const dotSpacing = 6;
 	const dotRadius = 1;
-	const dotCenters = $derived(weeklyDotCenters(cell, dotSpacing));
+	const dotCenters = $derived(hoursDotCenters(cell, dotSpacing));
 	const height = 200;
 	const inset = 9;
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const hoverDuration = $derived(motion.current ? 120 : 0);
-	const scale = $derived(weeklyHoursScale(data?.totals ?? [], height, inset));
+	const scale = $derived(hoursScale(data?.totals ?? [], height, inset));
 	const bottom = $derived(scale.bottom);
 	const ticks = $derived(scale.ticks);
 	const pixelsPerMinute = $derived(scale.pixelsPerMinute);
-	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
-	const weeksPerChunk = 16;
-	const start = $derived(Math.floor(firstColumn / weeksPerChunk) * weeksPerChunk);
+	const currentPeriod = $derived(periodStart(today, period));
+	const columnsPerChunk = 16;
+	const start = $derived(Math.floor(firstColumn / columnsPerChunk) * columnsPerChunk);
 	const end = $derived(
-		Math.min(Math.ceil(lastColumn / weeksPerChunk) * weeksPerChunk, data?.weeks.length ?? 0)
+		Math.min(Math.ceil(lastColumn / columnsPerChunk) * columnsPerChunk, data?.dates.length ?? 0)
 	);
 	const columns = $derived(
-		data ? weeklyHoursColumns(data, start, end, bottom, pixelsPerMinute, currentMonday) : []
+		data ? hoursColumns(data, start, end, bottom, pixelsPerMinute, currentPeriod) : []
 	);
 
 	let chart: HTMLDivElement;
 	let pointer = $state<{ index: number; x: number; y: number; barY?: number }>();
 	const pointerIndex = $derived(pointer?.index);
-	const hoveredWeekIndex = $derived(
+	const hoveredPeriodIndex = $derived(
 		data
 			? (pointerIndex ??
-					(hoveredDay ? data.weeks.indexOf(addDays(hoveredDay, -weekdayOffset(hoveredDay))) : -1))
+					(hoveredDay ? data.dates.indexOf(periodStart(hoveredDay, period)) : -1))
 			: -1
 	);
 	const hoveredColumn = $derived(columns.find(({ index }) => index === pointerIndex));
@@ -126,6 +130,10 @@
 	function clearHover() {
 		pointer = undefined;
 	}
+	$effect(() => {
+		period;
+		clearHover();
+	});
 
 	onMount(() => {
 		const storedHours = readStorage(WEEKLY_HOURS_WIDGETS_KEY)?.split(',') ?? [];
@@ -174,7 +182,7 @@
 			onisolate={(id) => setVisibleHourWidgets([id])}
 		/>
 	</div>
-	{#each hoveredWeekIndex >= 0 ? [hoveredWeekIndex] : [] as index (index)}
+	{#each hoveredPeriodIndex >= 0 ? [hoveredPeriodIndex] : [] as index (index)}
 		<div
 			class="hours-week-hover"
 			style:--week-index={index}
@@ -186,7 +194,7 @@
 		<div
 			class="hours-plot"
 			role="img"
-			aria-label="Weekly hours"
+			aria-label={period === 'day' ? 'Daily hours' : 'Weekly hours'}
 			style:height={height + 'px'}
 			onpointermove={hoverColumn}
 			onpointerleave={clearHover}
@@ -212,7 +220,7 @@
 					{@const y = Math.floor(bottom - hours * 60 * pixelsPerMinute) + 0.5}
 					<line x1="0" x2="100%" y1={y} y2={y} stroke="var(--line)" />
 				{/each}
-				{#each columns as column (data.weeks[column.index])}
+				{#each columns as column (data.dates[column.index])}
 					{@const x = column.index * pitch}
 					{#each column.bars as bar (bar.id)}
 						<rect {x} y={bar.y} width={cell} height={bar.height} fill={bar.color} />
@@ -256,9 +264,10 @@
 		</div>
 	{/if}
 	{#if pointer && data && hoveredColumn}
-		<WeeklyHoursTooltip
+		<TimelineHoursTooltip
 			{pointer}
-			week={data.weeks[hoveredColumn.index]}
+			date={data.dates[hoveredColumn.index]}
+			{period}
 			current={hoveredColumn.current}
 			bars={hoveredColumn.bars}
 			totalMinutes={data.totals[hoveredColumn.index]}

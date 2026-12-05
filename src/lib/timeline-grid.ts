@@ -1,7 +1,9 @@
 import { asDate, daysBetween, shortMonthFormat, weekdayOffset, yearOf, type DateKey } from './calendar';
 import { decadeRange } from './calendar-view';
+import { daysPerPeriod, type TimelinePeriod } from './timeline-period';
 
 export const TIMELINE_GAP = 5;
+export const TIMELINE_GUTTER = 24;
 const VERTICAL_OVERSCAN_PX = 240;
 const HORIZONTAL_OVERSCAN_PX = 600;
 
@@ -44,10 +46,16 @@ export function limitTimelineRange(range: TimelineRange, limit: number, selected
 	};
 }
 
-export function timelineLayout(range: TimelineRange, horizontal: boolean, cell: number, columns: number) {
+export function timelineLayout(
+	range: TimelineRange,
+	horizontal: boolean,
+	cell: number,
+	columns: number,
+	period: TimelinePeriod = 'week'
+) {
 	const { first, last, count, days } = range;
-	const padding = horizontal ? weekdayOffset(first) : 0;
-	const stride = horizontal ? 7 : columns;
+	const padding = horizontal && period === 'week' ? weekdayOffset(first) : 0;
+	const stride = horizontal ? daysPerPeriod(period) : columns;
 	const groups = Math.ceil((padding + count) / stride);
 	const pitch = cell + TIMELINE_GAP;
 	const overscan = Math.max(
@@ -121,7 +129,7 @@ export function timelineYears({ first, last }: TimelineRange) {
 	}));
 }
 
-export function timelineMonths({ first, last }: TimelineRange, padding: number) {
+export function timelineMonths({ first, last }: TimelineRange, layout: TimelineLayout) {
 	const month = asDate(first);
 	month.setUTCDate(1);
 	const labels: { date: DateKey; column: number; label?: string; year?: number }[] = [];
@@ -130,7 +138,7 @@ export function timelineMonths({ first, last }: TimelineRange, padding: number) 
 		const january = month.getUTCMonth() === 0;
 		labels.push({
 			date,
-			column: Math.floor((padding + offset) / 7) + 1,
+			column: layout.cellAt(offset).column + 1,
 			label: january ? undefined : shortMonthFormat.format(month),
 			year: offset === 0 || january ? month.getUTCFullYear() : undefined
 		});

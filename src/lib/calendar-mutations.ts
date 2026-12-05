@@ -5,7 +5,6 @@ import { widgetBody } from './api-values';
 import { normalizeEmoji, setDayEmoji } from './day-emojis';
 import {
 	ERA_FIELDS,
-	clearEraFocus,
 	setEraMarks,
 	setEraValue,
 	type Era,
@@ -88,20 +87,9 @@ export function mutateDeleteEra(data: CalendarData, id: string): MutationResult 
 		data: {
 			...data,
 			eras: data.eras.filter((era) => era.id !== id),
-			focusedEraId: clearEraFocus(data.focusedEraId, id),
 			eraDays: removeNestedEntry(data.eraDays, id)
 		},
 		requests: [{ url: `/api/eras/${id}`, method: 'DELETE' }]
-	};
-}
-
-export function mutateEraFocus(data: CalendarData, id: string, focused: boolean): MutationResult | undefined {
-	if (!data.eras.some((era) => era.id === id)) return;
-	const focusedEraId = focused ? id : clearEraFocus(data.focusedEraId, id);
-	if (focusedEraId === data.focusedEraId) return { data, requests: [] };
-	return {
-		data: { ...data, focusedEraId },
-		requests: [{ url: `/api/eras/${id}/focus`, method: focused ? 'PUT' : 'DELETE' }]
 	};
 }
 

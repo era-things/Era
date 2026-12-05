@@ -57,34 +57,6 @@ test('era icons persist through create and edit and reject unknown icon names', 
 	}
 });
 
-test('era focus is exclusive and is removed with its era', async () => {
-	const { store, call } = apiTestClient();
-	try {
-		for (const id of ['first', 'second']) {
-			await call(`eras/${id}`, 'PUT', {
-				name: id, description: '', archived: false, linkedValue: 'none'
-			});
-		}
-		const focus = () => store.readGlobals().focusedEraId;
-		expect(focus()).toBeNull();
-		expect((await call('eras/missing/focus', 'PUT')).status).toBe(404);
-		expect((await call('eras/first/focus', 'PUT')).status).toBe(204);
-		expect(focus()).toBe('first');
-		await call('eras/second/focus', 'PUT');
-		await call('eras/first/focus', 'DELETE');
-		expect(focus()).toBe('second');
-		await call('eras/second', 'PATCH', { archived: true });
-		expect(focus()).toBe('second');
-		await call('eras/second/focus', 'DELETE');
-		expect(focus()).toBeNull();
-		await call('eras/second/focus', 'PUT');
-		await call('eras/second', 'DELETE');
-		expect(focus()).toBeNull();
-	} finally {
-		store.db.close();
-	}
-});
-
 test('stamp settings persist with the era, validate their bounds, and can be reset', async () => {
 	const { store, call } = apiTestClient();
 	const path = 'eras/reading';

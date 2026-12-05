@@ -53,9 +53,10 @@
 			ArrowLeft: -horizontalStep,
 			ArrowRight: horizontalStep
 		};
-		if (event.key in offsets) {
+		const offset = offsets[event.key];
+		if (typeof offset === 'number' && offset !== 0) {
 			event.preventDefault();
-			onNavigate(day, offsets[event.key]);
+			onNavigate(day, offset);
 		} else if (event.key === 'Home' || event.key === 'End') {
 			event.preventDefault();
 			onNavigate(day.slice(0, 4) + (event.key === 'Home' ? '-01-01' : '-12-31'), 0);

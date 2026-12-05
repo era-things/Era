@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { fade } from 'svelte/transition';
-	import { addDays, asDate, monthDayFormat, type DateKey } from '../calendar';
-	import { formatTrendSpan, formatTrendValue, type TrendPoint } from '../weekly-trends';
+	import type { DateKey } from '../calendar';
+	import { formatTimelinePeriod, type TimelinePeriod } from '../timeline-period';
+	import { formatTrendSpan, formatTrendValue, type TrendPoint } from '../timeline-trends';
 
 	export type TrendTooltipItem = {
 		id: string;
@@ -14,7 +15,8 @@
 
 	let {
 		pointer,
-		week,
+		date,
+		period,
 		current,
 		items,
 		highlightedId,
@@ -22,7 +24,8 @@
 		duration
 	}: {
 		pointer: { x: number; y: number };
-		week: DateKey;
+		date: DateKey;
+		period: TimelinePeriod;
 		current: boolean;
 		items: readonly TrendTooltipItem[];
 		highlightedId?: string;
@@ -35,7 +38,7 @@
 </script>
 
 <div
-	class="weekly-trends-tooltip"
+	class="trends-tooltip"
 	role="tooltip"
 	bind:offsetWidth={tooltipWidth}
 	bind:offsetHeight={tooltipHeight}
@@ -49,8 +52,8 @@
 	transition:fade={{ duration }}
 >
 	<div class="tooltip-header">
-		<strong>{monthDayFormat.formatRange(asDate(week), asDate(addDays(week, 6)))}</strong>
-		{#if current}<span class="week-status">Week in progress</span>{/if}
+		<strong>{formatTimelinePeriod(date, period)}</strong>
+		{#if current}<span class="period-status">{period === 'day' ? 'Day' : 'Week'} in progress</span>{/if}
 	</div>
 	<div class="tooltip-rows">
 		{#each items as item (item.id)}
@@ -75,7 +78,7 @@
 				</span>
 				{#if item.point.interpolated}
 					<span class="tooltip-meta tooltip-interpolated">interpolated</span>
-				{:else}
+				{:else if period === 'week'}
 					<span class="tooltip-meta tooltip-range">{span ?? ''}</span>
 					<span class="tooltip-meta tooltip-days">{item.point.stat.count}d</span>
 				{/if}
@@ -107,7 +110,7 @@
 </div>
 
 <style>
-	.weekly-trends-tooltip {
+	.trends-tooltip {
 		position: fixed;
 		z-index: 50;
 		pointer-events: none;
@@ -130,7 +133,7 @@
 		padding-bottom: 4px;
 		border-bottom: 1px solid var(--line);
 	}
-	.week-status {
+	.period-status {
 		color: var(--muted);
 		font-size: 11px;
 		white-space: nowrap;

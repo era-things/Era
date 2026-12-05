@@ -72,14 +72,26 @@ extendedTimelineTest(
 		await expect(day).toBeHidden();
 
 		const cards = drawer.getByRole('article');
+		const tags = drawer.getByRole('tablist', { name: 'Select era' });
+		const projectTag = tags.getByRole('tab', { name: 'Pet Project', exact: true });
+		const winterTag = tags.getByRole('tab', { name: 'Winter Arc', exact: true });
+		const studyTag = tags.getByRole('tab', { name: 'Study', exact: true });
 		const projectCard = drawer.getByRole('article', { name: 'Pet Project' });
 		const winterCard = drawer.getByRole('article', { name: 'Winter Arc' });
 		const studyCard = drawer.getByRole('article', { name: 'Study' });
-		await expect(cards).toHaveCount(2);
+		await expect(tags.getByRole('tab')).toHaveText(['Pet Project', 'Winter Arc', 'Study']);
+		await expect(cards).toHaveCount(1);
+		await expect(projectTag).toHaveAttribute('aria-selected', 'true');
 		await expect(studyCard).toBeHidden();
-		await drawer.getByText('Archived (1)', { exact: true }).click();
-		await expect(cards).toHaveCount(3);
+		await projectTag.press('ArrowRight');
+		await expect(winterTag).toHaveAttribute('aria-selected', 'true');
+		await expect(winterCard.getByText('Keep a winter routine')).toBeVisible();
+		await expect(projectCard).toHaveCount(0);
+		await studyTag.click();
+		await expect(cards).toHaveCount(1);
 		await expect(studyCard.getByTitle('Days on / days logged').locator('dd')).toHaveText('1 / 2');
+		await expect(studyCard.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
+		await projectTag.click();
 		const timeStats = projectCard.locator('.era-stats');
 		await expect(timeStats.locator('dd')).toHaveText(['1h 35m', '0h 32m', '0h 48m']);
 		await expect(timeStats.locator('svg')).toHaveCount(3);
@@ -98,17 +110,17 @@ extendedTimelineTest(
 		}).formatRange(asDate(older), asDate(newest));
 		await expect(projectCard.getByText(span, { exact: true })).toHaveCount(0);
 		await expect(projectCard.getByText('Work on the demo')).toBeVisible();
-		await expect(winterCard.getByText('Keep a winter routine')).toBeVisible();
+		await expect(winterCard).toHaveCount(0);
 		const projectBounds = (await projectCard.boundingBox())!;
-		expect((await winterCard.boundingBox())!.y).toBeGreaterThan(
-			projectBounds.y + projectBounds.height
-		);
+		const tagsBounds = (await tags.boundingBox())!;
+		expect(projectBounds.y).toBeGreaterThan(tagsBounds.y + tagsBounds.height);
 
 		const timeline = page.locator('#timeline-panel');
 		const year = timeline.locator('.horizontal-years h2').first();
 		const month = timeline.locator('.horizontal-month-marker time').nth(1);
 		const dayPreview = page.getByRole('group', { name: 'Day preview' });
 		const markRange = page.getByRole('button', { name: 'Mark range', exact: true });
+		const period = page.getByRole('group', { name: 'Timeline view', exact: true });
 		const viewport = (await timeline.boundingBox())!;
 		const selectorBounds = (await selector.boundingBox())!;
 		const yearBounds = (await year.boundingBox())!;
@@ -117,10 +129,12 @@ extendedTimelineTest(
 		const sidebarBounds = (await sidebar.boundingBox())!;
 		const previewBounds = (await dayPreview.boundingBox())!;
 		const markBounds = (await markRange.boundingBox())!;
+		const periodBounds = (await period.boundingBox())!;
 		expect(viewport.x).toBeGreaterThan(0);
 		expect(viewport.x + viewport.width).toBeLessThan(sidebarBounds.x);
 		expect(markBounds.x).toBeCloseTo(viewport.x);
-		expect(markBounds.x + markBounds.width).toBeLessThan(selectorBounds.x);
+		expect(markBounds.x + markBounds.width).toBeLessThan(periodBounds.x);
+		expect(periodBounds.x + periodBounds.width).toBeLessThan(selectorBounds.x);
 		expect(selectorBounds.x + selectorBounds.width).toBeLessThan(previewBounds.x);
 		await expect(markRange.locator('svg')).toBeVisible();
 		await expect(markRange).toHaveText('');
@@ -177,8 +191,10 @@ extendedTimelineTest(
 		await expect(selector.getByRole('button')).toHaveCount(1);
 		const mobileSelector = (await selector.boundingBox())!;
 		const mobileMark = (await markRange.boundingBox())!;
+		const mobilePeriod = (await period.boundingBox())!;
 		const mobilePreview = (await dayPreview.boundingBox())!;
-		expect(mobileMark.x + mobileMark.width).toBeLessThan(mobileSelector.x);
+		expect(mobileMark.x + mobileMark.width).toBeLessThan(mobilePeriod.x);
+		expect(mobilePeriod.x + mobilePeriod.width).toBeLessThan(mobileSelector.x);
 		expect(mobileSelector.x + mobileSelector.width).toBeLessThan(mobilePreview.x);
 		expect(mobileMark.y + mobileMark.height / 2).toBeCloseTo(
 			mobileSelector.y + mobileSelector.height / 2

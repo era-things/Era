@@ -16,8 +16,6 @@
 		summary,
 		today,
 		markedToday = false,
-		focused,
-		onfocuschange,
 		onsave,
 		onmark,
 		onshow,
@@ -28,8 +26,6 @@
 		summary?: EraSummary;
 		today: DateKey;
 		markedToday?: boolean;
-		focused: boolean;
-		onfocuschange: (focused: boolean) => boolean;
 		onsave: (era: Era) => boolean;
 		onmark: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		onshow: (id: string) => void;
@@ -100,16 +96,6 @@
 					Active
 				</label>
 			{/if}
-			<label class={['era-toggle', focused && 'checked']}>
-				<input
-					type="checkbox"
-					checked={focused}
-					onchange={(event) => {
-						if (!onfocuschange(event.currentTarget.checked)) event.currentTarget.checked = focused;
-					}}
-				/>
-				Focus
-			</label>
 			<button type="button" class="era-btn" disabled={editing} onclick={() => (editing = true)}>Edit</button>
 			<button type="button" class="era-btn" onclick={toggleArchive}>{era.archived ? 'Restore' : 'Archive'}</button>
 		</div>

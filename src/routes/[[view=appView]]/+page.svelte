@@ -96,7 +96,8 @@
 {#snippet timeline(
 	eras: Era[],
 	markRange: readonly [DateKey, DateKey] | undefined,
-	onSelect: (day: DateKey, extend?: boolean) => void
+	onSelect: (day: DateKey, extend?: boolean) => void,
+	onSelectEra: (id: string) => void
 )}
 	<div
 		class={['timeline-scroll', tl.mode]}
@@ -118,6 +119,7 @@
 			focusedDay={tl.focusedDay}
 			hoveredDay={tl.hoveredDay}
 			mode={tl.mode}
+			period={tl.period}
 			cellSize={tl.cellSize}
 			{hasReminderMarker}
 			{eras}
@@ -128,6 +130,7 @@
 			widgetData={app.data}
 			{markRange}
 			{onSelect}
+			{onSelectEra}
 			onhoverday={(day) => (tl.hoveredDay = day)}
 			onNavigate={tl.navigateDay}
 		/>
@@ -184,6 +187,8 @@
 		>
 			<EraWorkspace
 				horizontal={tl.mode === 'horizontal'}
+				period={tl.period}
+				onperiodchange={tl.setPeriod}
 				bind:this={tl.eraWorkspace}
 				bind:eraVisibility={tl.eraVisibility}
 				bind:sidebarTab={tl.sidebarTab}

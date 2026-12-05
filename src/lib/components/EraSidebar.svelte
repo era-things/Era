@@ -9,19 +9,21 @@
 </script>
 
 <script lang="ts">
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { Tabs } from 'bits-ui';
 	import { readStorage, writeStorage } from '../storage';
 	import EraStack from './EraStack.svelte';
 	import LocationStack from './LocationStack.svelte';
 
 	const sidebarWidthKey = 'era.sidebar-width';
+	const selectedEraKey = 'era.sidebar-era';
 
 	let {
 		sidebarTab = $bindable<SidebarTab>('day'),
 		sidebarWidth = $bindable<number | undefined>(undefined),
 		timelineWidth,
 		resizable,
+		eraId,
 		unavailable,
 		onShowEra,
 		onDeleteEra,
@@ -33,6 +35,7 @@
 		sidebarWidth?: number;
 		timelineWidth: number;
 		resizable: boolean;
+		eraId: string | null;
 		unavailable: boolean;
 		onShowEra: (id: string) => void;
 		onDeleteEra?: (id: string) => void;
@@ -42,8 +45,10 @@
 	} = $props();
 
 	let sidebar = $state<HTMLElement>();
+	let eraStack = $state<EraStack>();
 	let eraDayPanel = $state<HTMLElement | null>(null);
 	let measuredSidebarWidth = $state(0);
+	let selectedEraId = $state<string | null>(untrack(() => eraId));
 
 	const sidebarMax = $derived(
 		Math.max(280, Math.min(620, Math.floor((timelineWidth + measuredSidebarWidth) * 0.55)))
@@ -52,7 +57,23 @@
 	onMount(() => {
 		const storedWidth = Number(readStorage(sidebarWidthKey));
 		if (storedWidth >= 280 && storedWidth <= 620) sidebarWidth = storedWidth;
+		if (eraId === null) selectedEraId = readStorage(selectedEraKey) || null;
 	});
+	$effect(() => {
+		if (eraId !== null) selectedEraId = eraId;
+	});
+
+	function selectEra(id: string | null) {
+		selectedEraId = id;
+		writeStorage(selectedEraKey, id ?? '');
+	}
+
+	export async function openEra(id: string) {
+		selectEra(id);
+		sidebarTab = 'eras';
+		await tick();
+		await eraStack?.revealSelection();
+	}
 
 	export function scrollDayToTop() {
 		void tick().then(() => {
@@ -156,7 +177,15 @@
 			{@render dayEditor()}
 		</Tabs.Content>
 		<Tabs.Content value="eras" id="sidebar-panel-eras" class="era-sidebar-panel" tabindex={-1}>
-			<EraStack {unavailable} onshow={onShowEra} ondelete={onDeleteEra} onpickrange={onPickEraRange} />
+			<EraStack
+				bind:this={eraStack}
+				{unavailable}
+				selectedId={selectedEraId}
+				onselect={selectEra}
+				onshow={onShowEra}
+				ondelete={onDeleteEra}
+				onpickrange={onPickEraRange}
+			/>
 		</Tabs.Content>
 		<Tabs.Content value="locations" id="sidebar-panel-locations" class="era-sidebar-panel" tabindex={-1}>
 			<LocationStack onpickrange={onPickLocationRange} />

@@ -1,20 +1,27 @@
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
+	import { Tabs } from 'bits-ui';
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
 	import { eraHref } from '../app-views';
-	import { activeSortedEras, type Era } from '../eras';
-	import Disclosure from './Disclosure.svelte';
+	import { activeSortedEras, eraPalette, type Era } from '../eras';
 	import EraCard from './EraCard.svelte';
 	import EraEditor from './EraEditor.svelte';
+	import EraIcon from './EraIcon.svelte';
 
 	let {
 		unavailable,
+		selectedId,
+		onselect,
 		onshow,
 		ondelete,
 		onpickrange
 	}: {
 		unavailable: boolean;
+		selectedId: string | null;
+		onselect: (id: string | null) => void;
 		onshow: (id: string) => void;
 		ondelete?: (id: string) => void;
 		onpickrange?: (id: string) => void;
@@ -24,18 +31,42 @@
 	const eras = $derived(app.data.eras);
 	const today = $derived(app.today);
 	let creating = $state(false);
-	let archivedOpen = $state(false);
-	const orderedEras = $derived(activeSortedEras(eras));
-	const archivedEras = $derived(eras.filter(({ archived }) => archived));
+	let tags = $state<HTMLDivElement | null>(null);
+	const orderedEras = $derived([...activeSortedEras(eras), ...eras.filter(({ archived }) => archived)]);
+	const selectedEra = $derived(eras.find(({ id }) => id === selectedId) ?? orderedEras[0]);
+
+	$effect(() => {
+		if (!tags || !selectedEra || creating) return;
+		const button = tags.querySelector('[aria-selected="true"]');
+		if (!button) return;
+		const strip = tags.getBoundingClientRect();
+		const tag = button.getBoundingClientRect();
+		if (tag.left < strip.left) tags.scrollLeft += tag.left - strip.left;
+		else if (tag.right > strip.right) tags.scrollLeft += tag.right - strip.right;
+	});
+
+	function select(id: string) {
+		creating = false;
+		onselect(id);
+	}
+
+	export async function revealSelection() {
+		creating = false;
+		await tick();
+		const tag = tags?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+		tag?.focus({ preventScroll: true });
+		tag?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	}
 
 	function create(era: Era) {
 		if (!app.saveEra(era)) return;
-		creating = false;
+		select(era.id);
 		void goto(eraHref(page.url.pathname, era.id), { reset: false });
 	}
 
 	function remove(id: string) {
 		if (!app.deleteEra(id)) return false;
+		onselect(orderedEras[0]?.id ?? null);
 		ondelete?.(id);
 		if (page.url.searchParams.get('era') === id)
 			void goto(eraHref(page.url.pathname), { reset: false });
@@ -43,60 +74,109 @@
 	}
 </script>
 
-{#snippet card(era: Era)}
-	<EraCard
-		{era}
-		summary={app.eraSummaries[era.id]}
-		{today}
-		markedToday={Boolean(app.data.eraDays[today]?.[era.id]?.marked)}
-		focused={app.data.focusedEraId === era.id}
-		onfocuschange={(focused) => app.setEraFocus(era.id, focused)}
-		onsave={app.saveEra}
-		onmark={app.changeEraMarks}
-		{onshow}
-		ondelete={remove}
-		{onpickrange}
-	/>
-{/snippet}
-
 <div class="era-stack">
-	<button
-		class="era-btn new-era"
-		type="button"
-		disabled={creating}
-		onclick={() => (creating = true)}>+ New era</button
-	>
-	{#if creating}
-		<h2>New era</h2>
-		<EraEditor onsave={create} oncancel={() => (creating = false)} />
-	{/if}
-	{#if unavailable}<p class="unavailable">Era unavailable.</p>{/if}
-	{#each orderedEras as era (era.id)}
-		{@render card(era)}
-	{/each}
-	{#if archivedEras.length}
-		<Disclosure class="archived-eras" lazy bind:open={archivedOpen}>
-			{#snippet summary()}Archived ({archivedEras.length}){/snippet}
-			<div class="archived-list">
-				{#each archivedEras as era (era.id)}
-					{@render card(era)}
-				{/each}
-			</div>
-		</Disclosure>
-	{/if}
+	<Tabs.Root class="contents" value={creating ? '' : (selectedEra?.id ?? '')} onValueChange={select}>
+		<div class="era-picker">
+			{#if orderedEras.length}
+				<Tabs.List class="era-tags" aria-label="Select era" bind:ref={tags}>
+					{#each orderedEras as era (era.id)}
+						{@const palette = eraPalette(era)}
+						<Tabs.Trigger
+							class={['era-tag', era.archived && 'archived']}
+							value={era.id}
+							title={era.archived ? `${era.name} (archived)` : era.name}
+							style={`--era-color:${palette.bright};--era-faint:${palette.faint}`}
+						>
+							<EraIcon icon={era.icon} size={13} />
+							<span class="era-truncate">{era.name}</span>
+						</Tabs.Trigger>
+					{/each}
+				</Tabs.List>
+			{/if}
+			<button class="era-btn-sm new-era" type="button" aria-label="New era" title="New era" disabled={creating} onclick={() => (creating = true)}>
+				<Plus size={14} aria-hidden="true" />
+				{#if !orderedEras.length}New era{/if}
+			</button>
+		</div>
+		{#if unavailable}<p class="unavailable">Era unavailable.</p>{/if}
+		{#if creating}
+			<h2>New era</h2>
+			<EraEditor onsave={create} oncancel={() => (creating = false)} />
+		{:else if selectedEra}
+			{#key selectedEra.id}
+				<Tabs.Content value={selectedEra.id}>
+					<EraCard
+						era={selectedEra}
+						summary={app.eraSummaries[selectedEra.id]}
+						{today}
+						markedToday={Boolean(app.data.eraDays[today]?.[selectedEra.id]?.marked)}
+						onsave={app.saveEra}
+						onmark={app.changeEraMarks}
+						{onshow}
+						ondelete={remove}
+						{onpickrange}
+					/>
+				</Tabs.Content>
+			{/key}
+		{/if}
+	</Tabs.Root>
 </div>
 
 <style>
-	.era-stack,
-	.archived-list {
+	.era-stack {
 		display: grid;
 		gap: 10px;
-	}
-	.era-stack {
 		padding: 16px;
 	}
+	.era-picker {
+		display: flex;
+		align-items: start;
+		min-width: 0;
+		gap: 6px;
+	}
+	.era-picker :global(.era-tags) {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		gap: 5px;
+		padding: 2px;
+		overflow-x: auto;
+		scrollbar-width: thin;
+	}
+	.era-picker :global(.era-tag) {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 5px;
+		max-width: min(100%, 192px);
+		min-height: 28px;
+		padding: 3px 7px;
+		border: 1px solid var(--line);
+		border-radius: 4px;
+		font-size: 12px;
+	}
+	.era-picker :global(.era-tag.archived) {
+		color: var(--muted);
+	}
+	.era-picker :global(.era-tag:hover) {
+		background: var(--hover);
+	}
+	.era-picker :global(.era-tag[aria-selected='true']) {
+		border-color: color-mix(in srgb, var(--era-color) 45%, var(--line));
+		background: var(--era-faint);
+		color: var(--ink);
+	}
+	.era-picker :global(.era-tag svg) {
+		flex: none;
+		color: var(--era-color);
+	}
 	.new-era {
-		justify-self: end;
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 4px;
+		margin-block-start: 2px;
+		margin-inline-start: auto;
 	}
 	h2 {
 		font-size: 15px;
@@ -106,13 +186,5 @@
 		padding-block: 8px;
 		color: var(--muted);
 		font-size: 13px;
-	}
-	.era-stack :global(.archived-eras) {
-		border-top: 1px solid var(--line);
-	}
-	.era-stack :global(.archived-eras > summary) {
-		padding: 8px 4px;
-		color: var(--muted);
-		font-size: 12px;
 	}
 </style>

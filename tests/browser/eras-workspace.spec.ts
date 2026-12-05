@@ -94,7 +94,7 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 	expect((await sidebar.boundingBox())!.width).toBeCloseTo(resized);
 });
 
-test('active eras move to the top of the stack and stay active after reload', async ({
+test('active eras move to the front of the tags and selection survives reload', async ({
 	page,
 	request
 }) => {
@@ -109,26 +109,33 @@ test('active eras move to the top of the stack and stay active after reload', as
 	const stackTab = page.getByRole('tab', { name: 'Eras stack' });
 	await stackTab.click();
 	const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
+	const tags = drawer.getByRole('tablist', { name: 'Select era' });
+	const second = tags.getByRole('tab', { name: 'Second era', exact: true });
 	const titles = drawer.getByRole('article').getByRole('heading');
 	const active = drawer
 		.getByRole('article', { name: 'Second era' })
 		.getByRole('checkbox', { name: 'Active' });
-	await expect(titles).toHaveText(['First era', 'Second era']);
+	await expect(tags.getByRole('tab')).toHaveText(['First era', 'Second era']);
+	await expect(titles).toHaveText(['First era']);
+	await second.click();
 	await active.check();
-	await expect(titles).toHaveText(['Second era', 'First era']);
+	await expect(tags.getByRole('tab')).toHaveText(['Second era', 'First era']);
+	await expect(titles).toHaveText(['Second era']);
 	await expect
 		.poll(async () => (await (await request.get('/api/eras/second')).json()).autoMarkedThrough)
 		.toMatch(/^\d{4}-\d{2}-\d{2}$/);
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await stackTab.click();
+	await expect(second).toHaveAttribute('aria-selected', 'true');
 	await expect(active).toBeChecked();
 	await expect(drawer.getByText('Auto-marks daily')).toBeVisible();
 	await drawer.getByRole('button', { name: 'Mark today', exact: true }).click();
 	await expect(drawer.getByRole('button', { name: 'Mark today', exact: true })).toHaveCount(0);
-	await expect(titles).toHaveText(['Second era', 'First era']);
+	await expect(titles).toHaveText(['Second era']);
 	await active.uncheck();
-	await expect(titles).toHaveText(['First era', 'Second era']);
+	await expect(tags.getByRole('tab')).toHaveText(['First era', 'Second era']);
+	await expect(titles).toHaveText(['Second era']);
 	await expect
 		.poll(async () => (await (await request.get('/api/eras/second')).json()).autoMarkedThrough)
 		.toBeUndefined();

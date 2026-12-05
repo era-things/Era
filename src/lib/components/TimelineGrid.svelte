@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { yearOf, type DateKey } from '../calendar';
+	import { asDate, shortMonthFormat, yearOf, type DateKey } from '../calendar';
 	import type { EraSummary } from '../calendar-view';
 	import type { Era, EraDays } from '../eras';
 	import { locationPalette, type Location, type LocationDays } from '../locations';
@@ -7,6 +7,7 @@
 	import { timelineLocationBands } from '../timeline-locations';
 	import {
 		TIMELINE_GAP,
+		TIMELINE_GUTTER,
 		limitTimelineRange,
 		timelineLayout,
 		timelineMonths,
@@ -16,15 +17,15 @@
 		type TimelineWindow
 	} from '../timeline-grid';
 	import { timelineOffset } from '../timeline-position';
+	import type { TimelinePeriod } from '../timeline-period';
 	import type { ViewMode } from '../view-state';
 	import type { CalendarData } from '../data-export';
 	import DaySquare from './DaySquare.svelte';
 	import EraGantt from './EraGantt.svelte';
-	import WeeklyHours from './WeeklyHours.svelte';
-	import WeeklyTrends from './WeeklyTrends.svelte';
+	import TimelineHours from './TimelineHours.svelte';
+	import TimelineTrends from './TimelineTrends.svelte';
 
 	const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-	const weekdayGutter = 24;
 
 	let {
 		firstYear,
@@ -34,6 +35,7 @@
 		focusedDay,
 		hoveredDay,
 		mode,
+		period,
 		cellSize,
 		hasReminderMarker,
 		eras,
@@ -44,6 +46,7 @@
 		widgetData,
 		markRange,
 		onSelect,
+		onSelectEra,
 		onhoverday,
 		onNavigate
 	}: {
@@ -54,6 +57,7 @@
 		focusedDay?: DateKey;
 		hoveredDay?: DateKey;
 		mode: ViewMode;
+		period: TimelinePeriod;
 		cellSize: number;
 		hasReminderMarker: (day: DateKey) => boolean;
 		eras: Era[];
@@ -64,6 +68,7 @@
 		widgetData: CalendarData;
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
+		onSelectEra: (id: string) => void;
 		onhoverday: (key?: DateKey) => void;
 		onNavigate: (key: DateKey, offset: number) => void;
 	} = $props();
@@ -71,9 +76,10 @@
 	let grid = $state<HTMLDivElement>();
 	let verticalColumns = $state(28);
 	const horizontal = $derived(mode === 'horizontal');
+	const daily = $derived(horizontal && period === 'day');
 	const decade = $derived(timelineRange(firstYear));
 	const range = $derived(dayLimit === undefined ? decade : limitTimelineRange(decade, dayLimit, selected, today));
-	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns));
+	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns, period));
 	let start = $state(0);
 	let end = $state(0);
 	let visibleLeft = $state(0);
@@ -107,7 +113,7 @@
 		return indices;
 	});
 	const years = $derived(timelineYears(range));
-	const months = $derived(timelineMonths(range, layout.padding));
+	const months = $derived(horizontal && !daily ? timelineMonths(range, layout) : []);
 	const timelineEras = $derived(eras.length ? timelineEraStamps(eras, eraDays, eraSummaries) : undefined);
 	const locationStyles = $derived(
 		new Map(
@@ -165,7 +171,7 @@
 		if (!grid) return;
 		if (horizontal) {
 			animateRows = animate;
-			visibleLeft = weekdayGutter - offset.x;
+			visibleLeft = TIMELINE_GUTTER - offset.x;
 			visibleRight = viewport.clientWidth - offset.x;
 		}
 		const next = layout.window(
@@ -183,24 +189,43 @@
 
 <div
 	class={horizontal ? 'horizontal-timeline' : 'vertical-timeline'}
-	style:--weekday-gutter={horizontal ? weekdayGutter + 'px' : undefined}
+	class:daily-timeline={daily}
+	style:--weekday-gutter={horizontal ? TIMELINE_GUTTER + 'px' : undefined}
 >
 	{#if horizontal}
 		<div
 			class="horizontal-years"
 			style:grid-template-columns={'repeat(' + layout.cols + ', var(--cell))'}
 		>
-			{#each months as entry (entry.date)}
-				<div class="horizontal-month-marker" style:grid-column={entry.column}>
-					{#if entry.year !== undefined}
-						<h2 class:current-year={entry.year === yearOf(today)}>{entry.year}</h2>
-					{/if}
-					{#if entry.label}<time datetime={entry.date.slice(0, 7)}>{entry.label}</time>{/if}
-				</div>
-			{/each}
+			{#if daily}
+				{#each dayIndices as index (layout.dayAt(index))}
+					{@const date = layout.dayAt(index)}
+					{@const day = Number(date.slice(-2))}
+					<time
+						class="horizontal-day-marker"
+						class:current-day={date === today}
+						style:grid-column={index + 1}
+						datetime={date}
+						aria-hidden="true"
+					>
+						{day === 1 ? shortMonthFormat.format(asDate(date)) : day}
+					</time>
+				{/each}
+			{:else}
+				{#each months as entry (entry.date)}
+					<div class="horizontal-month-marker" style:grid-column={entry.column}>
+						{#if entry.year !== undefined}
+							<h2 class:current-year={entry.year === yearOf(today)}>{entry.year}</h2>
+						{/if}
+						{#if entry.label}<time datetime={entry.date.slice(0, 7)}>{entry.label}</time>{/if}
+					</div>
+				{/each}
+			{/if}
 		</div>
-		<div class="timeline-axis weekday-labels" aria-hidden="true">
-			{#each weekdays as weekday}<span>{weekday}</span>{/each}
+		<div class="timeline-axis calendar-gutter" class:weekday-labels={!daily} aria-hidden="true">
+			{#if !daily}
+				{#each weekdays as weekday}<span>{weekday}</span>{/each}
+			{/if}
 		</div>
 	{:else}
 		<div class="vertical-years">
@@ -221,7 +246,7 @@
 		class={horizontal ? 'horizontal-days' : 'vertical-days'}
 		bind:this={grid}
 		role="group"
-		aria-label={horizontal ? 'Days aligned by weekday' : 'Days in date order'}
+		aria-label={horizontal && !daily ? 'Days aligned by weekday' : 'Days in date order'}
 		style:width={horizontal ? layout.cols * layout.pitch - TIMELINE_GAP + 'px' : undefined}
 		style:height={layout.rows * layout.pitch - TIMELINE_GAP + 'px'}
 		onclick={selectGap}
@@ -252,19 +277,20 @@
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
 				{onNavigate}
-				horizontalStep={horizontal ? 7 : 1}
-				verticalStep={horizontal ? 1 : verticalColumns}
+				horizontalStep={horizontal ? layout.rows : 1}
+				verticalStep={horizontal ? (daily ? 0 : 1) : verticalColumns}
 			/>
 		{/each}
 	</div>
 	{#if horizontal}
-		<EraGantt {layout} {today} {visibleLeft} {visibleRight} {animateRows} />
-		<WeeklyHours
+		<EraGantt {layout} {today} {visibleLeft} {visibleRight} {animateRows} onselect={onSelectEra} />
+		<TimelineHours
 			{eras}
 			{eraDays}
 			{widgetData}
 			firstDay={range.first}
 			lastDay={range.last}
+			{period}
 			{today}
 			{hoveredDay}
 			firstColumn={layout.cellAt(start).column}
@@ -272,13 +298,14 @@
 			cell={layout.cell}
 			pitch={layout.pitch}
 		/>
-		<WeeklyTrends
+		<TimelineTrends
 			{eras}
 			{eraDays}
 			trendData={widgetData}
 			measures={widgetData.measures}
 			firstDay={range.first}
 			lastDay={range.last}
+			{period}
 			{today}
 			{hoveredDay}
 			firstColumn={layout.cellAt(start).column}
@@ -395,14 +422,35 @@
 		font-size: 8px;
 		white-space: nowrap;
 	}
-	.weekday-labels {
+	.daily-timeline {
+		--month-row-height: calc(13px + var(--gap));
+	}
+	.daily-timeline .horizontal-years {
+		background: none;
+	}
+	.horizontal-day-marker {
+		grid-row: 1;
+		place-self: start center;
+		white-space: nowrap;
+		font-size: 9px;
+		line-height: 12px;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.horizontal-day-marker.current-day {
+		color: var(--ink);
+		font-weight: 650;
+	}
+	.calendar-gutter {
 		grid-row: 2;
+	}
+	.weekday-labels {
 		display: grid;
 		grid-template-rows: repeat(7, var(--cell));
 		gap: var(--gap);
 		line-height: var(--cell);
 	}
-	.weekday-labels::before {
+	.calendar-gutter::before {
 		content: '';
 		position: absolute;
 		inset-inline: 0;

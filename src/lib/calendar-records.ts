@@ -11,7 +11,6 @@ import { remindersSchema, type Reminder } from './reminders';
 import { screenAppsDaysSchema } from './screen-apps';
 import { sleepDaysSchema } from './sleep';
 import { DEFAULT_TIMELINE_COLOR, timelineColorSchema } from './timeline-color';
-import { resourceIdSchema } from './validation';
 import { widgetMapSchema } from './widget-data';
 import { COUNTERS, TIME_WIDGETS, WIDGETS, emptyLayout, layoutSchema, type WidgetId } from './widgets';
 
@@ -19,7 +18,6 @@ export type Section = keyof CalendarData;
 type RecordOptions = {
 	includeDefaultSettings?: boolean;
 	includeDefaultTimelineColor?: boolean;
-	includeDefaultEraFocus?: boolean;
 };
 type PutRecord = (value: unknown, ...path: string[]) => void;
 type Decoder = (data: CalendarData, day: string, id: string, value: unknown) => void;
@@ -107,21 +105,6 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 				daily: false,
 				read: (data, _day, _id, value) => {
 					data.eras.push(value as Era);
-				}
-			}
-		}
-	},
-	focusedEraId: {
-		empty: () => null,
-		schema: v.nullable(resourceIdSchema),
-		write: (data, put, { includeDefaultEraFocus = false }) => {
-			if (includeDefaultEraFocus || data.focusedEraId !== null) put(data.focusedEraId, 'era-focus');
-		},
-		kinds: {
-			'era-focus': {
-				daily: false,
-				read: (data, _day, _id, value) => {
-					data.focusedEraId = value as string | null;
 				}
 			}
 		}
@@ -284,10 +267,6 @@ export const calendarDataSchema = v.pipe(
 		const eraIds = new Set(eras.map(({ id }) => id));
 		return Object.values(eraDays).every((entries) => Object.keys(entries).every((id) => eraIds.has(id)));
 	}, 'Unknown era reference in eraDays.'),
-	v.check(
-		({ eras, focusedEraId }) => focusedEraId === null || eras.some(({ id }) => id === focusedEraId),
-		'Unknown focused era.'
-	),
 	v.check(({ locations, locationDays }) => {
 		const locationIds = new Set(locations.map(({ id }) => id));
 		return Object.values(locationDays).every((id) => locationIds.has(id));

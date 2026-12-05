@@ -4,7 +4,6 @@ import { eraIconSchema } from '../../era-icons';
 import {
 	ERA_DESCRIPTION_LIMIT,
 	ERA_NAME_LIMIT,
-	clearEraFocus,
 	eraSchema,
 	isEraValue,
 	isEraValueKind,
@@ -99,16 +98,6 @@ async function saveEra(c: ApiContext) {
 	return reply(c, findEra(next, id));
 }
 
-function updateFocus(c: ApiContext) {
-	const id = resourceId(c.req.param('id'));
-	const focused = c.req.method === 'PUT';
-	c.get('store').updateGlobals((data) => {
-		if (focused) findEra(data, id);
-		return { ...data, focusedEraId: focused ? id : clearEraFocus(data.focusedEraId, id) };
-	});
-	return noContent(c);
-}
-
 async function updateValue(c: ApiContext) {
 	const body = c.req.method === 'PUT' ? await readJson(c) : undefined;
 	const id = resourceId(c.req.param('id'));
@@ -141,14 +130,11 @@ export const eraRoutes = apiRouter()
 	})
 	.put('/eras/:id', saveEra)
 	.patch('/eras/:id', saveEra)
-	.put('/eras/:id/focus', updateFocus)
-	.delete('/eras/:id/focus', updateFocus)
 	.delete('/eras/:id', (c) => {
 		const id = resourceId(c.req.param('id'));
 		c.get('store').update((data) => ({
 			...data,
 			eras: data.eras.filter((era) => era.id !== id),
-			focusedEraId: clearEraFocus(data.focusedEraId, id),
 			eraDays: removeNestedEntry(data.eraDays, id)
 		}));
 		return noContent(c);

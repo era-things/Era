@@ -1,4 +1,4 @@
-import { addDays, daysBetween, weekdayOffset, type DateKey } from './calendar';
+import type { DateKey } from './calendar';
 import { eraPalette, type Era, type EraDays } from './eras';
 import { paletteFor, type MeasuresState } from './measures';
 import {
@@ -10,6 +10,7 @@ import {
 	type NutritionDays
 } from './nutrition';
 import type { SleepDays } from './sleep';
+import { timelinePeriods, type TimelinePeriod } from './timeline-period';
 import { widgetValue } from './widget-data';
 import { widgetFor, type CounterDays, type WidgetValues } from './widgets';
 
@@ -62,7 +63,7 @@ export type TrendSource = {
 	) => Record<string, number> | undefined;
 };
 
-export type TrendWeekPart = {
+export type TrendStatPart = {
 	key: string;
 	label: string;
 	color: string;
@@ -71,20 +72,20 @@ export type TrendWeekPart = {
 	grams?: number;
 };
 
-export type TrendWeekStat = {
+export type TrendStat = {
 	count: number;
 	min: number;
 	max: number;
 	avg: number;
-	parts?: TrendWeekPart[];
+	parts?: TrendStatPart[];
 };
 
 export type TrendSeriesData = {
 	source: TrendSource;
-	bins: (TrendWeekStat | undefined)[];
+	bins: (TrendStat | undefined)[];
 	min: number;
 	max: number;
-	loggedWeeks: number[];
+	loggedColumns: number[];
 };
 
 export type TrendScale = {
@@ -119,7 +120,7 @@ export type TrendPoint = {
 	y: number;
 	yMin: number;
 	yMax: number;
-	stat: TrendWeekStat;
+	stat: TrendStat;
 	barParts?: TrendBarPart[];
 	current: boolean;
 	interpolated?: boolean;
@@ -137,8 +138,8 @@ export type TrendSeriesPlot = {
 	scale: TrendScale;
 	segments: TrendSegment[];
 	points: TrendPoint[];
-	byWeek: Map<number, TrendPoint>;
-	pointAt: (weekIndex: number) => TrendPoint | undefined;
+	byColumn: Map<number, TrendPoint>;
+	pointAt: (columnIndex: number) => TrendPoint | undefined;
 };
 
 const nutritionHasData = widgetFor('nutrition').hasData as (
@@ -288,15 +289,14 @@ export function trendSources(eras: readonly Era[], measures: MeasuresState): Tre
 	return [...BUILT_IN_TRENDS, ...customMeasures, ...numericEras];
 }
 
-export function weeklyTrends(
+export function timelineTrends(
 	sources: readonly TrendSource[],
 	data: TrendDataInput,
 	first: DateKey,
-	last: DateKey
+	last: DateKey,
+	period: TimelinePeriod = 'week'
 ) {
-	const monday = addDays(first, -weekdayOffset(first));
-	const weekCount = Math.floor(daysBetween(monday, last) / 7) + 1;
-	const weeks = Array.from({ length: weekCount }, (_, index) => addDays(monday, index * 7));
+	const { dates, indexOf } = timelinePeriods(first, last, period);
 	const loggedDates = new Set<DateKey>();
 	for (const map of [
 		data.counters,
@@ -317,20 +317,20 @@ export function weeklyTrends(
 		bins: new Array<
 			| { sum: number; count: number; min: number; max: number; partSums?: Record<string, number> }
 			| undefined
-		>(weekCount),
+		>(dates.length),
 		min: Infinity,
 		max: -Infinity
 	}));
 
 	for (const date of loggedDates) {
-		const week = Math.floor(daysBetween(monday, date) / 7);
+		const column = indexOf(date);
 		for (const item of accumulators) {
 			const value = item.source.valueForDay(data, date, nutritionCache);
 			if (value === undefined || !Number.isFinite(value)) continue;
 			const dayParts = item.source.partsForDay?.(data, date, nutritionCache);
 			item.min = Math.min(item.min, value);
 			item.max = Math.max(item.max, value);
-			let current = item.bins[week];
+			let current = item.bins[column];
 			if (current) {
 				current.sum += value;
 				current.count += 1;
@@ -344,7 +344,7 @@ export function weeklyTrends(
 					max: value,
 					...(item.source.parts ? { partSums: {} } : {})
 				};
-				item.bins[week] = current;
+				item.bins[column] = current;
 			}
 			if (dayParts && current.partSums && item.source.parts) {
 				for (const part of item.source.parts) {
@@ -357,9 +357,9 @@ export function weeklyTrends(
 	const series: TrendSeriesData[] = [];
 	for (const item of accumulators) {
 		if (!Number.isFinite(item.min)) continue;
-		const bins: (TrendWeekStat | undefined)[] = new Array(weekCount);
-		const loggedWeeks: number[] = [];
-		for (let i = 0; i < weekCount; i++) {
+		const bins: (TrendStat | undefined)[] = new Array(dates.length);
+		const loggedColumns: number[] = [];
+		for (let i = 0; i < dates.length; i++) {
 			const bin = item.bins[i];
 			if (!bin) continue;
 			const parts =
@@ -383,15 +383,15 @@ export function weeklyTrends(
 				avg: bin.sum / bin.count,
 				...(parts ? { parts } : {})
 			};
-			loggedWeeks.push(i);
+			loggedColumns.push(i);
 		}
-		series.push({ source: item.source, bins, min: item.min, max: item.max, loggedWeeks });
+		series.push({ source: item.source, bins, min: item.min, max: item.max, loggedColumns });
 	}
 
-	return { weeks, series };
+	return { dates, series };
 }
 
-export type WeeklyTrendsData = ReturnType<typeof weeklyTrends>;
+export type TimelineTrendsData = ReturnType<typeof timelineTrends>;
 
 function roundClean(value: number) {
 	if (Math.abs(value) < 1e-12) return 0;
@@ -400,28 +400,28 @@ function roundClean(value: number) {
 
 function interpolatedStat(
 	series: TrendSeriesData,
-	weekIndex: number
-): { stat: TrendWeekStat; interpolated: boolean } | undefined {
-	const exact = series.bins[weekIndex];
+	columnIndex: number
+): { stat: TrendStat; interpolated: boolean } | undefined {
+	const exact = series.bins[columnIndex];
 	if (exact) return { stat: exact, interpolated: false };
 	if (series.source.gapMode !== 'interpolate') return undefined;
-	const { loggedWeeks, bins } = series;
-	if (loggedWeeks.length < 2) return undefined;
-	if (weekIndex < loggedWeeks[0] || weekIndex > loggedWeeks[loggedWeeks.length - 1]) return undefined;
+	const { loggedColumns, bins } = series;
+	if (loggedColumns.length < 2) return undefined;
+	if (columnIndex < loggedColumns[0] || columnIndex > loggedColumns[loggedColumns.length - 1]) return undefined;
 
 	let lo = 0;
-	let hi = loggedWeeks.length - 1;
+	let hi = loggedColumns.length - 1;
 	while (lo + 1 < hi) {
 		const mid = (lo + hi) >> 1;
-		if (loggedWeeks[mid] < weekIndex) lo = mid;
+		if (loggedColumns[mid] < columnIndex) lo = mid;
 		else hi = mid;
 	}
-	const w0 = loggedWeeks[lo];
-	const w1 = loggedWeeks[hi];
-	if (w0 >= weekIndex || w1 <= weekIndex) return undefined;
+	const w0 = loggedColumns[lo];
+	const w1 = loggedColumns[hi];
+	if (w0 >= columnIndex || w1 <= columnIndex) return undefined;
 	const avg0 = bins[w0]!.avg;
 	const avg1 = bins[w1]!.avg;
-	const avg = avg0 + ((avg1 - avg0) * (weekIndex - w0)) / (w1 - w0);
+	const avg = avg0 + ((avg1 - avg0) * (columnIndex - w0)) / (w1 - w0);
 	return { stat: { count: 0, min: avg, max: avg, avg }, interpolated: true };
 }
 
@@ -432,12 +432,12 @@ export function trendScale(
 	rangeStart = 0,
 	rangeEnd = series.bins.length
 ): TrendScale {
-	const { source, loggedWeeks, bins } = series;
+	const { source, loggedColumns, bins } = series;
 	let min = Infinity;
 	let max = -Infinity;
-	for (const weekIndex of loggedWeeks) {
-		if (weekIndex < rangeStart || weekIndex >= rangeEnd) continue;
-		const bin = bins[weekIndex]!;
+	for (const columnIndex of loggedColumns) {
+		if (columnIndex < rangeStart || columnIndex >= rangeEnd) continue;
+		const bin = bins[columnIndex]!;
 		const low = source.visual === 'line' ? bin.min : bin.avg;
 		const high = source.visual === 'line' ? bin.max : bin.avg;
 		min = Math.min(min, low);
@@ -575,9 +575,9 @@ export function trendScale(
 	return { min: finalMin, max: scaleMax, ticks, top, bottom, pixelsPerUnit };
 }
 
-function pointForWeek(
-	weekIndex: number,
-	stat: TrendWeekStat,
+function pointForColumn(
+	columnIndex: number,
+	stat: TrendStat,
 	scale: TrendScale,
 	cell: number,
 	pitch: number,
@@ -605,8 +605,8 @@ function pointForWeek(
 		}
 	}
 	return {
-		index: weekIndex,
-		cx: weekIndex * pitch + cell / 2,
+		index: columnIndex,
+		cx: columnIndex * pitch + cell / 2,
 		y: yFor(stat.avg),
 		yMin: yFor(stat.min),
 		yMax: yFor(stat.max),
@@ -618,30 +618,30 @@ function pointForWeek(
 
 export function trendSeriesPlot(
 	series: TrendSeriesData,
-	weeks: readonly DateKey[],
+	dates: readonly DateKey[],
 	start: number,
 	end: number,
 	top: number,
 	bottom: number,
 	cell: number,
 	pitch: number,
-	currentMonday: DateKey,
+	currentPeriod: DateKey,
 	scaleStart = start,
 	scaleEnd = end
 ): TrendSeriesPlot {
 	const scale = trendScale(series, top, bottom, scaleStart, scaleEnd);
-	const { loggedWeeks, bins, source } = series;
+	const { loggedColumns, bins, source } = series;
 
-	let firstPos = loggedWeeks.findIndex((index) => index >= start);
-	if (firstPos === -1) firstPos = loggedWeeks.length;
+	let firstPos = loggedColumns.findIndex((index) => index >= start);
+	if (firstPos === -1) firstPos = loggedColumns.length;
 	const fromPos = source.visual === 'line' ? Math.max(0, firstPos - 1) : firstPos;
 
-	let lastPos = loggedWeeks.length - 1;
-	while (lastPos >= 0 && loggedWeeks[lastPos] >= end) lastPos--;
-	const toPos = source.visual === 'line' ? Math.min(loggedWeeks.length - 1, lastPos + 1) : lastPos;
+	let lastPos = loggedColumns.length - 1;
+	while (lastPos >= 0 && loggedColumns[lastPos] >= end) lastPos--;
+	const toPos = source.visual === 'line' ? Math.min(loggedColumns.length - 1, lastPos + 1) : lastPos;
 
 	const points: TrendPoint[] = [];
-	const byWeek = new Map<number, TrendPoint>();
+	const byColumn = new Map<number, TrendPoint>();
 	const segments: TrendSegment[] = [];
 
 	let prevPoint: TrendPoint | undefined;
@@ -661,20 +661,20 @@ export function trendSeriesPlot(
 	};
 
 	for (let pos = fromPos; pos <= toPos; pos++) {
-		const weekIndex = loggedWeeks[pos];
-		const stat = bins[weekIndex]!;
-		const current = weeks[weekIndex] === currentMonday;
-		const point = pointForWeek(weekIndex, stat, scale, cell, pitch, current);
-		if (weekIndex >= start && weekIndex < end) {
+		const columnIndex = loggedColumns[pos];
+		const stat = bins[columnIndex]!;
+		const current = dates[columnIndex] === currentPeriod;
+		const point = pointForColumn(columnIndex, stat, scale, cell, pitch, current);
+		if (columnIndex >= start && columnIndex < end) {
 			points.push(point);
-			byWeek.set(weekIndex, point);
+			byColumn.set(columnIndex, point);
 		}
 		if (source.visual === 'line') {
 			if (prevPoint) {
 				const dashed =
 					source.gapMode === 'interpolate'
 						? false
-						: weekIndex - prevPoint.index > 1 || current;
+						: columnIndex - prevPoint.index > 1 || current;
 				if (currentDashed !== dashed) {
 					flushSegment();
 					currentDashed = dashed;
@@ -688,14 +688,14 @@ export function trendSeriesPlot(
 	}
 	flushSegment();
 
-	function pointAt(weekIndex: number): TrendPoint | undefined {
-		const exact = byWeek.get(weekIndex);
+	function pointAt(columnIndex: number): TrendPoint | undefined {
+		const exact = byColumn.get(columnIndex);
 		if (exact) return exact;
-		if (weekIndex < 0 || weekIndex >= weeks.length) return undefined;
-		const found = interpolatedStat(series, weekIndex);
+		if (columnIndex < 0 || columnIndex >= dates.length) return undefined;
+		const found = interpolatedStat(series, columnIndex);
 		if (!found) return undefined;
 		return {
-			...pointForWeek(weekIndex, found.stat, scale, cell, pitch, weeks[weekIndex] === currentMonday),
+			...pointForColumn(columnIndex, found.stat, scale, cell, pitch, dates[columnIndex] === currentPeriod),
 			interpolated: found.interpolated
 		};
 	}
@@ -712,7 +712,7 @@ export function trendSeriesPlot(
 		scale,
 		segments,
 		points,
-		byWeek,
+		byColumn,
 		pointAt
 	};
 }
@@ -737,7 +737,7 @@ export function formatTrendValue(value: number, decimals: number, unit: string):
 	return unit === '%' ? `${formatted}%` : `${formatted} ${unit}`;
 }
 
-export function formatTrendSpan(stat: TrendWeekStat, decimals: number): string | undefined {
+export function formatTrendSpan(stat: TrendStat, decimals: number): string | undefined {
 	if (stat.count <= 1 || stat.min === stat.max) return undefined;
 	const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: decimals });
 	const min = format.format(stat.min);
@@ -745,7 +745,7 @@ export function formatTrendSpan(stat: TrendWeekStat, decimals: number): string |
 	return min === max ? undefined : `${min}–${max}`;
 }
 
-export function formatTrendRange(stat: TrendWeekStat, decimals: number, unit: string): string {
+export function formatTrendRange(stat: TrendStat, decimals: number, unit: string): string {
 	const span = formatTrendSpan(stat, decimals);
 	if (!span) return `${stat.count}d`;
 	const suffix = unit ? (unit === '%' ? '%' : ` ${unit}`) : '';

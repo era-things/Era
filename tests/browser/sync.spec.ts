@@ -1,8 +1,6 @@
 import { test, expect } from './fixtures';
 import { addDays, eraToday } from '../../src/lib/calendar';
-import { emptyCalendar } from '../../src/lib/calendar-records';
 import { createReminder } from '../../src/lib/reminders';
-import { fetchToday, gotoReady, seedData } from './api-helpers';
 
 test('saved edits refresh another tab and failed writes can be retried', async ({
 	page,
@@ -53,59 +51,6 @@ test('pushed updates preserve a draft for a different reminder', async ({ page, 
 	expect((await request.put('/api/reminders/' + added.id, { data: added })).ok()).toBe(true);
 	await expect(reminders.getByText(added.text, { exact: true })).toBeVisible();
 	await expect(draft).toHaveValue('Draft in progress');
-});
-
-test('era focus moves to one timeline, syncs to another tab, and survives reload', async ({
-	page,
-	context,
-	request
-}) => {
-	const today = await fetchToday(request);
-	await seedData(request, {
-		...emptyCalendar(),
-		eras: [
-			{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' },
-			{
-				id: 'training', name: 'Training', description: '', archived: false,
-				linkedValue: 'none', autoMarkedThrough: today
-			}
-		],
-		eraDays: {
-			[addDays(today, -14)]: { project: { marked: true } },
-			[addDays(today, -7)]: { training: { marked: true } },
-			[addDays(today, -2)]: { project: { marked: true } }
-		}
-	});
-	const other = await context.newPage();
-	await gotoReady(other, '/eras');
-	await gotoReady(page, '/eras');
-	const chart = other.getByRole('region', { name: 'Era Gantt chart' });
-	await expect(chart.getByRole('listitem')).toHaveCount(2);
-	await expect(chart.locator('.gantt-focus')).toHaveCount(0);
-
-	const stackTab = page.getByRole('tab', { name: 'Eras stack' });
-	await stackTab.click();
-	const stack = page.getByRole('tabpanel', { name: 'Eras stack' });
-	const focus = (name: string) => stack.getByRole('article', { name, exact: true })
-		.getByRole('checkbox', { name: 'Focus', exact: true });
-	await focus('Project').check();
-	await expect(chart.getByRole('listitem', { name: /^Project · In focus/ })).toHaveCount(1);
-	await expect(chart.locator('.gantt-focus')).toHaveCount(1);
-
-	await focus('Training').check();
-	await expect(focus('Project')).not.toBeChecked();
-	await expect(chart.getByRole('listitem', { name: /^Training · Active · In focus/ })).toHaveCount(1);
-	await expect(chart.locator('.gantt-focus')).toHaveCount(1);
-
-	await page.reload();
-	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
-	await stackTab.click();
-	await expect(focus('Training')).toBeChecked();
-	await focus('Training').uncheck();
-	await expect(chart.locator('.gantt-focus')).toHaveCount(0);
-	await expect(stack.getByRole('article', { name: 'Training' })
-		.getByRole('checkbox', { name: 'Active', exact: true })).toBeChecked();
-	await other.close();
 });
 
 test('crossing the day window reuses the timeline and shows remote reminder markers', async ({

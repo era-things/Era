@@ -8,6 +8,7 @@
 	import { asDate, formatDate, shortDateFormat, type DateKey } from '../calendar';
 	import { activeSortedEras, type Era } from '../eras';
 	import { locationPalette } from '../locations';
+	import type { TimelinePeriod } from '../timeline-period';
 	import EraIcon from './EraIcon.svelte';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
@@ -15,6 +16,8 @@
 
 	let {
 		horizontal,
+		period,
+		onperiodchange,
 		reminderMarked,
 		hoveredDay,
 		previewDay,
@@ -27,6 +30,8 @@
 		dayEditor
 	}: {
 		horizontal: boolean;
+		period: TimelinePeriod;
+		onperiodchange: (period: TimelinePeriod) => void;
 		reminderMarked: boolean;
 		hoveredDay?: DateKey;
 		previewDay: DateKey;
@@ -39,7 +44,8 @@
 			[
 				eras: Era[],
 				markRange: readonly [DateKey, DateKey] | undefined,
-				onSelect: (day: DateKey, extend?: boolean) => void
+				onSelect: (day: DateKey, extend?: boolean) => void,
+				onSelectEra: (id: string) => void
 			]
 		>;
 		dayEditor: Snippet;
@@ -126,6 +132,12 @@
 {#snippet toolbar(markButton?: Snippet)}
 	<div class="timeline-toolbar">
 		{@render markButton?.()}
+		{#if horizontal}
+			<div class="period-control" role="group" aria-label="Timeline view">
+				<button type="button" aria-pressed={period === 'week'} onclick={() => onperiodchange('week')}>Week</button>
+				<button type="button" aria-pressed={period === 'day'} onclick={() => onperiodchange('day')}>Day</button>
+			</div>
+		{/if}
 		<div class="era-filter">
 			<VisibilityDropdown
 				label={filterLabel}
@@ -170,7 +182,7 @@
 >
 	<div class="era-timeline" bind:clientWidth={eraTimelineWidth}>
 		<EraRangeTools bind:this={rangeTools} {visibleEras} {hoveredDay} {toolbar} />
-		{@render timeline(visibleEras, markRange, pickGridDay)}
+		{@render timeline(visibleEras, markRange, pickGridDay, (id) => void sidebar?.openEra(id))}
 	</div>
 	<EraSidebar
 		bind:this={sidebar}
@@ -178,6 +190,7 @@
 		bind:sidebarWidth
 		timelineWidth={eraTimelineWidth}
 		resizable={horizontal}
+		{eraId}
 		unavailable={eraId !== null && !routeEra}
 		onShowEra={isolateEra}
 		onDeleteEra={removeEraVisibility}
@@ -215,6 +228,30 @@
 	.era-filter {
 		flex: 1;
 		min-width: 0;
+	}
+	.period-control {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 1px;
+		padding: 2px;
+		border: 1px solid var(--line);
+		border-radius: 4px;
+	}
+	.period-control button {
+		height: 22px;
+		padding-inline: 7px;
+		border-radius: 2px;
+		font-size: 11px;
+		color: var(--muted);
+	}
+	.period-control button:hover,
+	.period-control button[aria-pressed='true'] {
+		background: var(--hover);
+		color: var(--ink);
+	}
+	.period-control button[aria-pressed='true'] {
+		font-weight: 650;
 	}
 	.day-preview {
 		flex: none;

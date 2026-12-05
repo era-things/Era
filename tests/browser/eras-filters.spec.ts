@@ -291,7 +291,9 @@ extendedTimelineTest(
 		const project = filters.getByRole('button', { name: 'Pet Project' });
 		const winter = filters.getByRole('button', { name: 'Winter Arc' });
 		await stackTab.click();
-		await drawer.getByText('Archived (1)', { exact: true }).click();
+		const tags = drawer.getByRole('tablist', { name: 'Select era' });
+		const projectTag = tags.getByRole('tab', { name: 'Pet Project', exact: true });
+		const winterTag = tags.getByRole('tab', { name: 'Winter Arc', exact: true });
 		const cards = drawer.getByRole('article');
 		const projectCard = drawer.getByRole('article', { name: 'Pet Project' });
 		const winterCard = drawer.getByRole('article', { name: 'Winter Arc' });
@@ -324,11 +326,12 @@ extendedTimelineTest(
 		await expect(preview).toContainText('The second chapter begins. More notes');
 		await expect(preview).toHaveCSS('white-space', 'nowrap');
 		await expect(preview).toHaveCSS('text-overflow', 'ellipsis');
+		await winterTag.click();
 		await expect(winterCard.getByRole('button', { name: 'Days 3' })).toHaveAttribute(
 			'aria-expanded',
 			'false'
 		);
-		await projectDays.click();
+		await projectTag.click();
 
 		await expect(trigger).toHaveText('All');
 		await expect(filters).toBeHidden();
@@ -345,7 +348,8 @@ extendedTimelineTest(
 		await expect(selectedDay).toHaveAttribute('datetime', selectedDate!);
 		await expect(project).toHaveAttribute('aria-pressed', 'false');
 		await expect(projectCard).toBeVisible();
-		await expect(cards).toHaveCount(4);
+		await expect(tags.getByRole('tab')).toHaveCount(4);
+		await expect(cards).toHaveCount(1);
 		await expect(reset).toHaveAttribute('aria-pressed', 'false');
 		await expect(trigger).toHaveText('Custom');
 		await expect(winter).toHaveAttribute('aria-pressed', 'true');
@@ -358,8 +362,8 @@ extendedTimelineTest(
 		await filters.getByRole('button', { name: 'Study' }).click();
 		await expect(filters.getByRole('button', { pressed: true })).toHaveCount(1);
 		await expect(trigger).toHaveText('Winter Arc');
-		await expect(cards).toHaveCount(4);
-		await expect(drawer.getByRole('heading', { name: 'Winter Arc' })).toBeVisible();
+		await expect(cards).toHaveCount(1);
+		await expect(projectCard).toBeVisible();
 		await expect(stamps(newest)).toHaveCount(0);
 		await expect(square(marked)).toHaveAccessibleName(/Winter Arc$/);
 		await expect(square(unrelated)).toHaveCSS('background-color', unrelatedColor);
@@ -430,7 +434,7 @@ extendedTimelineTest(
 		await project.click();
 		await expect(filters.getByRole('button', { pressed: true })).toHaveText(['Nothing']);
 		await expect(trigger).toHaveText('Nothing');
-		await expect(cards).toHaveCount(4);
+		await expect(cards).toHaveCount(1);
 		await expect(stamps(marked)).toHaveCount(0);
 		await winter.press('Shift+Enter');
 		await expect(stamps(gap)).toHaveClass(/lucide-mountain/);

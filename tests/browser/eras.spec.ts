@@ -125,7 +125,7 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await winterCard.getByRole('button', { name: 'Mark date range' }).click();
 	await page.getByLabel('From', { exact: true }).fill(yesterday);
 	await page.getByLabel('Through', { exact: true }).fill(tomorrow);
-	await page.getByRole('button', { name: 'Mark days' }).click();
+	await winterCard.getByRole('button', { name: 'Mark days', exact: true }).click();
 	const history = winterCard.getByRole('region', { name: 'Era history' });
 	const list = history.getByRole('list', { name: 'Linked days' });
 	await history.getByRole('button', { name: 'Days 3' }).click();
@@ -177,8 +177,10 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await expect(projectHistory.getByTitle('Total time').locator('dd')).toHaveText('0h 35m');
 	await expect(page.getByText('Finish the demo')).toBeVisible();
 	await projectCard.getByRole('button', { name: 'Archive', exact: true }).click();
-	await expect(projectCard).toBeHidden();
-	await stack.getByText('Archived (1)', { exact: true }).click();
+	const projectTag = stack.getByRole('tablist', { name: 'Select era' })
+		.getByRole('tab', { name: 'Pet Project', exact: true });
+	await expect(projectTag).toHaveAttribute('title', 'Pet Project (archived)');
+	await expect(projectTag).toHaveAttribute('aria-selected', 'true');
 	await expect(projectCard.getByRole('button', { name: 'Restore' })).toBeVisible();
 	const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
 	const trigger = selector.locator('button[aria-expanded]');
@@ -192,8 +194,7 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 		.toMatchObject({ archived: true, palette: 'blue' });
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
-	await expect(projectCard).toBeHidden();
-	await stack.getByText('Archived (1)', { exact: true }).click();
+	await expect(projectTag).toHaveAttribute('aria-selected', 'true');
 	await expect(projectHistory.getByTitle('Total time').locator('dd')).toHaveText('0h 35m');
 	await projectHistory.getByRole('button', { name: /^Days / }).click();
 	await projectHistory.getByRole('list', { name: 'Linked days' }).getByRole('link').click();

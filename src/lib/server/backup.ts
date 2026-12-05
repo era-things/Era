@@ -30,16 +30,14 @@ function backupRecords(backup: unknown) {
 	// Exports explicitly include defaults for every widget when layout is present.
 	return records(data, {
 		includeDefaultSettings: Object.hasOwn(sections, 'layout'),
-		includeDefaultTimelineColor: Object.hasOwn(sections, 'timelineColor'),
-		includeDefaultEraFocus: Object.hasOwn(sections, 'focusedEraId')
+		includeDefaultTimelineColor: Object.hasOwn(sections, 'timelineColor')
 	});
 }
 
 function planImport(current: CalendarData, incoming: Map<string, string>) {
 	const rows = records(current, {
 		includeDefaultSettings: true,
-		includeDefaultTimelineColor: true,
-		includeDefaultEraFocus: true
+		includeDefaultTimelineColor: true
 	});
 	const days = new Set<string>();
 	const overwrittenDays = new Set<string>();

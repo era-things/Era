@@ -6,6 +6,35 @@ import { openCalendar } from '../src/lib/server/database';
 import { setWidgetValue } from '../src/lib/widget-data';
 import { setEraMarks } from '../src/lib/eras';
 
+test('opening a version 4 calendar removes the retired era focus record and preserves entries', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'era-test-'));
+	const path = join(dir, 'calendar.sqlite');
+	const retiredKey = JSON.stringify(['era-focus']);
+	try {
+		const original = openCalendar(path);
+		const data = original.update((current) => ({
+			...current,
+			eras: [{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }],
+			eraDays: { '2026-11-22': { project: { marked: true } } }
+		}));
+		try {
+			original.db.exec('PRAGMA user_version=4');
+			original.db.query('INSERT INTO records(key,value) VALUES (?,?)').run(retiredKey, '"project"');
+		} finally {
+			original.db.close();
+		}
+		const reopened = openCalendar(path);
+		try {
+			expect(reopened.db.query('PRAGMA user_version').get()).toEqual({ user_version: 5 });
+			expect(reopened.read()).toEqual(data);
+		} finally {
+			reopened.db.close();
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test('active eras catch up after reopening and keep manual changes on processed days', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'era-test-'));
 	const path = join(dir, 'calendar.sqlite');

@@ -8,8 +8,8 @@ import {
 	trendScale,
 	trendSeriesPlot,
 	trendSources,
-	weeklyTrends
-} from '../src/lib/weekly-trends';
+	timelineTrends
+} from '../src/lib/timeline-trends';
 
 test('trendSources assigns line/bar visuals and includes built-ins, uint measures, and number eras', () => {
 	const sources = trendSources(
@@ -35,7 +35,7 @@ test('trendSources assigns line/bar visuals and includes built-ins, uint measure
 	]);
 });
 
-test('weeklyTrends aggregates daily averages, min/max, automated overrides, nutrition Atwater parts, and ignores empty entries', () => {
+test('timelineTrends aggregates daily averages, min/max, automated overrides, nutrition Atwater parts, and ignores empty entries', () => {
 	const data = {
 		...emptyCalendar(),
 		eras: [{ id: 'pages', name: 'Pages', description: '', archived: false, linkedValue: 'number' as const }],
@@ -72,8 +72,8 @@ test('weeklyTrends aggregates daily averages, min/max, automated overrides, nutr
 	};
 
 	const sources = trendSources(data.eras, data.measures);
-	const result = weeklyTrends(sources, data, '2026-11-16', '2026-11-29');
-	expect(result.weeks).toEqual(['2026-11-16', '2026-11-23']);
+	const result = timelineTrends(sources, data, '2026-11-16', '2026-11-29');
+	expect(result.dates).toEqual(['2026-11-16', '2026-11-23']);
 
 	const byId = new Map(result.series.map((s) => [s.source.id, s]));
 	expect(byId.get('weight')?.bins[0]).toEqual({ count: 2, min: 72.0, max: 72.5, avg: 72.25 });
@@ -92,7 +92,7 @@ test('weeklyTrends aggregates daily averages, min/max, automated overrides, nutr
 	]);
 	const nutritionPlot = trendSeriesPlot(
 		byId.get('nutrition')!,
-		result.weeks,
+		result.dates,
 		0,
 		2,
 		22,
@@ -107,6 +107,13 @@ test('weeklyTrends aggregates daily averages, min/max, automated overrides, nutr
 	expect(byId.get('sleep-score')?.bins[0]).toEqual({ count: 1, min: 88, max: 88, avg: 88 });
 	expect(byId.get('measure-water')?.bins[0]).toEqual({ count: 2, min: 6, max: 8, avg: 7 });
 	expect(byId.get('era-pages')?.bins[0]).toEqual({ count: 2, min: 20, max: 30, avg: 25 });
+
+	const daily = timelineTrends(sources, data, '2026-11-17', '2026-11-19', 'day');
+	const dailyById = new Map(daily.series.map((series) => [series.source.id, series]));
+	expect(daily.dates).toEqual(['2026-11-17', '2026-11-18', '2026-11-19']);
+	expect(dailyById.get('steps')?.bins.map((bin) => bin?.avg)).toEqual([8000, 10000, undefined]);
+	expect(dailyById.get('nutrition')?.bins.map((bin) => bin?.avg)).toEqual([400, 1400, undefined]);
+	expect(dailyById.get('weight')?.bins[0]).toEqual({ count: 1, min: 72.5, max: 72.5, avg: 72.5 });
 });
 
 test('trendScale picks 4 compact ticks per track and scales to the visible week window', () => {
@@ -125,7 +132,7 @@ test('trendScale picks 4 compact ticks per track and scales to the visible week 
 	const sources = trendSources([], data.measures).filter((s) =>
 		['weight', 'steps', 'sleep-score'].includes(s.id)
 	);
-	const { series } = weeklyTrends(sources, data, '2026-11-02', '2026-11-29');
+	const { series } = timelineTrends(sources, data, '2026-11-02', '2026-11-29');
 	const byId = new Map(series.map((s) => [s.source.id, s]));
 
 	expect(trendScale(byId.get('weight')!, 22, 191, 2, 4).ticks).toEqual([76, 74, 72, 70]);
@@ -133,7 +140,7 @@ test('trendScale picks 4 compact ticks per track and scales to the visible week 
 	expect(trendScale(byId.get('steps')!, 22, 191, 2, 4).ticks).toEqual([15000, 10000, 5000, 0]);
 	expect(trendScale(byId.get('sleep-score')!, 22, 191, 2, 4).ticks).toEqual([94, 90, 86, 82]);
 
-	const narrowWeight = weeklyTrends(
+	const narrowWeight = timelineTrends(
 		[sources[0]],
 		{
 			...emptyCalendar(),
@@ -147,7 +154,7 @@ test('trendScale picks 4 compact ticks per track and scales to the visible week 
 	).series[0];
 	expect(trendScale(narrowWeight, 22, 191).ticks).toEqual([59, 57, 55, 53]);
 
-	const wideWeight = weeklyTrends(
+	const wideWeight = timelineTrends(
 		[sources[0]],
 		{
 			...emptyCalendar(),
@@ -161,7 +168,7 @@ test('trendScale picks 4 compact ticks per track and scales to the visible week 
 	).series[0];
 	expect(trendScale(wideWeight, 22, 191).ticks).toEqual([63, 60, 57, 54]);
 
-	const wideSleep = weeklyTrends(
+	const wideSleep = timelineTrends(
 		[sources[2]],
 		{
 			...emptyCalendar(),
@@ -193,11 +200,11 @@ test('weight interpolates continuously across multi-month gaps while dashed line
 	const weightSource = allSources.find((s) => s.id === 'weight')!;
 	const sleepSource = allSources.find((s) => s.id === 'sleep-score')!;
 
-	const weightTrends = weeklyTrends([weightSource], data, '2026-08-03', '2026-11-15');
+	const weightTrends = timelineTrends([weightSource], data, '2026-08-03', '2026-11-15');
 	// Window [2, 10) sits completely inside the 3-month gap between week 0 and week 13.
 	const weightPlot = trendSeriesPlot(
 		weightTrends.series[0],
-		weightTrends.weeks,
+		weightTrends.dates,
 		2,
 		10,
 		22,
@@ -213,7 +220,7 @@ test('weight interpolates continuously across multi-month gaps while dashed line
 	// Scale uses the visible [7, 13) interpolated segment (~72.77 down to ~70.46).
 	const subPlot = trendSeriesPlot(
 		weightTrends.series[0],
-		weightTrends.weeks,
+		weightTrends.dates,
 		7,
 		13,
 		22,
@@ -231,10 +238,10 @@ test('weight interpolates continuously across multi-month gaps while dashed line
 	expect(weightPlot.pointAt(6)!.stat.avg).toBeCloseTo(76 - (6 * 6) / 13, 5);
 	expect(weightPlot.pointAt(14)).toBeUndefined();
 
-	const sleepTrends = weeklyTrends([sleepSource], data, '2026-08-03', '2026-08-30');
+	const sleepTrends = timelineTrends([sleepSource], data, '2026-08-03', '2026-08-30');
 	const sleepPlot = trendSeriesPlot(
 		sleepTrends.series[0],
-		sleepTrends.weeks,
+		sleepTrends.dates,
 		0,
 		4,
 		18,

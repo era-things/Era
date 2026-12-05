@@ -58,7 +58,6 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 		...days,
 		timelineColor: base.timelineColor,
 		eras: base.eras,
-		focusedEraId: base.focusedEraId,
 		locations: base.locations,
 		reminders: base.reminders,
 		layout: base.layout,

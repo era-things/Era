@@ -40,10 +40,6 @@ export const eraSchema = v.pipe(
 );
 export type Era = v.InferOutput<typeof eraSchema>;
 
-export function clearEraFocus(focusedEraId: string | null, id: string) {
-	return focusedEraId === id ? null : focusedEraId;
-}
-
 export const eraValuesSchema = v.pipe(
 	v.strictObject({
 		boolean: v.exactOptional(v.boolean()),

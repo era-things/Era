@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { fade } from 'svelte/transition';
-	import { addDays, asDate, monthDayFormat, type DateKey } from '../calendar';
+	import type { DateKey } from '../calendar';
 	import { formatDuration } from '../duration';
-	import type { WeeklyBar } from '../weekly-hours';
+	import type { HoursBar } from '../timeline-hours';
+	import { formatTimelinePeriod, type TimelinePeriod } from '../timeline-period';
 
 	let {
 		pointer,
-		week,
+		date,
+		period,
 		current,
 		bars,
 		totalMinutes,
@@ -14,9 +16,10 @@
 		duration
 	}: {
 		pointer: { x: number; y: number };
-		week: DateKey;
+		date: DateKey;
+		period: TimelinePeriod;
 		current: boolean;
-		bars: readonly WeeklyBar[];
+		bars: readonly HoursBar[];
 		totalMinutes: number;
 		highlightedId?: string;
 		duration: number;
@@ -28,7 +31,7 @@
 </script>
 
 <div
-	class="weekly-hours-tooltip"
+	class="hours-tooltip"
 	role="tooltip"
 	bind:offsetWidth={tooltipWidth}
 	bind:offsetHeight={tooltipHeight}
@@ -41,8 +44,8 @@
 	style:top={Math.max(4, pointer.y - tooltipHeight - 8) + 'px'}
 	transition:fade={{ duration }}
 >
-	<strong>{monthDayFormat.formatRange(asDate(week), asDate(addDays(week, 6)))}</strong>
-	{#if current}<div class="week-status">Week in progress</div>{/if}
+	<strong>{formatTimelinePeriod(date, period)}</strong>
+	{#if current}<div class="period-status">{period === 'day' ? 'Day' : 'Week'} in progress</div>{/if}
 	{#each displayBars as bar (bar.id)}
 		<div class="tooltip-series" class:highlighted={highlightedId === bar.id}>
 			<span class="era-swatch swatch" style:background={bar.color} aria-hidden="true"></span>{bar.name} · {formatDuration(
@@ -54,7 +57,7 @@
 </div>
 
 <style>
-	.weekly-hours-tooltip {
+	.hours-tooltip {
 		position: fixed;
 		z-index: 50;
 		pointer-events: none;
@@ -68,7 +71,7 @@
 		font-size: 12px;
 		box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent);
 	}
-	.week-status {
+	.period-status {
 		color: var(--muted);
 	}
 	.tooltip-series {

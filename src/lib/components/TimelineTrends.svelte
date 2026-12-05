@@ -2,21 +2,22 @@
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
-	import { addDays, weekdayOffset, type DateKey } from '../calendar';
+	import type { DateKey } from '../calendar';
 	import type { Era, EraDays } from '../eras';
 	import type { MeasuresState } from '../measures';
 	import { readStorage, writeStorage } from '../storage';
+	import { periodStart, type TimelinePeriod } from '../timeline-period';
 	import {
 		DEFAULT_TREND_IDS,
 		formatTrendTick,
 		trendSeriesPlot,
 		trendSources,
-		weeklyTrends,
+		timelineTrends,
 		WEEKLY_TRENDS_KEY,
 		type TrendDataInput
-	} from '../weekly-trends';
+	} from '../timeline-trends';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
-	import WeeklyTrendsTooltip, { type TrendTooltipItem } from './WeeklyTrendsTooltip.svelte';
+	import TimelineTrendsTooltip, { type TrendTooltipItem } from './TimelineTrendsTooltip.svelte';
 
 	let {
 		eras = [],
@@ -25,6 +26,7 @@
 		measures,
 		firstDay,
 		lastDay,
+		period,
 		today,
 		hoveredDay,
 		firstColumn,
@@ -40,6 +42,7 @@
 		measures: MeasuresState;
 		firstDay: DateKey;
 		lastDay: DateKey;
+		period: TimelinePeriod;
 		today: DateKey;
 		hoveredDay?: DateKey;
 		firstColumn: number;
@@ -73,7 +76,7 @@
 
 	const trends = $derived(
 		activeSources.length
-			? weeklyTrends(activeSources, { ...trendData, measures, eraDays }, firstDay, lastDay)
+			? timelineTrends(activeSources, { ...trendData, measures, eraDays }, firstDay, lastDay, period)
 			: undefined
 	);
 
@@ -96,11 +99,11 @@
 	const bottom = height - 9;
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const hoverDuration = $derived(motion.current ? 120 : 0);
-	const currentMonday = $derived(addDays(today, -weekdayOffset(today)));
-	const weeksPerChunk = 16;
-	const start = $derived(Math.floor(firstColumn / weeksPerChunk) * weeksPerChunk);
+	const currentPeriod = $derived(periodStart(today, period));
+	const columnsPerChunk = 16;
+	const start = $derived(Math.floor(firstColumn / columnsPerChunk) * columnsPerChunk);
 	const end = $derived(
-		Math.min(Math.ceil(lastColumn / weeksPerChunk) * weeksPerChunk, trends?.weeks.length ?? 0)
+		Math.min(Math.ceil(lastColumn / columnsPerChunk) * columnsPerChunk, trends?.dates.length ?? 0)
 	);
 
 	const scaleStart = $derived(
@@ -108,7 +111,7 @@
 	);
 	const scaleEnd = $derived(
 		visibleLastColumn > visibleFirstColumn
-			? Math.min(visibleLastColumn, trends?.weeks.length ?? visibleLastColumn)
+			? Math.min(visibleLastColumn, trends?.dates.length ?? visibleLastColumn)
 			: end
 	);
 
@@ -117,14 +120,14 @@
 			? trends.series.map((series, index) =>
 					trendSeriesPlot(
 						series,
-						trends.weeks,
+						trends.dates,
 						start,
 						end,
 						index === 0 ? firstTop : top,
 						bottom,
 						cell,
 						pitch,
-						currentMonday,
+						currentPeriod,
 						scaleStart,
 						scaleEnd
 					)
@@ -135,17 +138,17 @@
 
 	let pointer = $state<{ index: number; trackId: string; x: number; y: number; barY?: number }>();
 
-	const hoveredWeekIndex = $derived(
+	const hoveredPeriodIndex = $derived(
 		trends
 			? (pointer?.index ??
-					(hoveredDay ? trends.weeks.indexOf(addDays(hoveredDay, -weekdayOffset(hoveredDay))) : -1))
+					(hoveredDay ? trends.dates.indexOf(periodStart(hoveredDay, period)) : -1))
 			: -1
 	);
 
 	const hoveredPartKey = $derived.by(() => {
 		if (!pointer || pointer.barY === undefined) return undefined;
 		const plot = plots.find((p) => p.id === pointer!.trackId);
-		const point = plot?.byWeek.get(pointer.index);
+		const point = plot?.byColumn.get(pointer.index);
 		const y = pointer.barY;
 		return point?.barParts?.find((part) => y >= part.y && y < part.y + part.height)?.key;
 	});
@@ -172,6 +175,10 @@
 	function clearHover() {
 		pointer = undefined;
 	}
+	$effect(() => {
+		period;
+		clearHover();
+	});
 
 	function watchScroll(node: HTMLElement) {
 		const viewport = node.closest('.timeline-scroll');
@@ -230,7 +237,7 @@
 	{@const trackTop = plot.scale.top}
 	{@const stripeId = `${id}-stripe-${plot.id}`}
 	{@const areaId = `${id}-area-${plot.id}`}
-	{@const hoveredPoint = hoveredWeekIndex >= 0 ? plot.pointAt(hoveredWeekIndex) : undefined}
+	{@const hoveredPoint = hoveredPeriodIndex >= 0 ? plot.pointAt(hoveredPeriodIndex) : undefined}
 	<div
 		class="timeline-axis trends-scale"
 		style:grid-row={row}
@@ -271,7 +278,7 @@
 				{/if}
 			</div>
 		</div>
-		{#each hoveredWeekIndex >= 0 ? [hoveredWeekIndex] : [] as index (index)}
+		{#each hoveredPeriodIndex >= 0 ? [hoveredPeriodIndex] : [] as index (index)}
 			<div
 				class="trends-week-hover"
 				style:--week-index={index}
@@ -282,7 +289,7 @@
 		<div
 			class="trends-plot"
 			role="img"
-			aria-label={plot.name + ' weekly trend'}
+			aria-label={plot.name + (period === 'day' ? ' daily trend' : ' weekly trend')}
 			style:height={height + 'px'}
 			onpointermove={(event) => hoverTrack(event, plot.id)}
 			onpointerleave={clearHover}
@@ -433,10 +440,11 @@
 {/each}
 
 {#if pointer && trends && tooltipItems.length}
-	<WeeklyTrendsTooltip
+	<TimelineTrendsTooltip
 		{pointer}
-		week={trends.weeks[pointer.index]}
-		current={trends.weeks[pointer.index] === currentMonday}
+		date={trends.dates[pointer.index]}
+		{period}
+		current={trends.dates[pointer.index] === currentPeriod}
 		items={tooltipItems}
 		highlightedId={pointer.trackId}
 		highlightedPartKey={hoveredPartKey}

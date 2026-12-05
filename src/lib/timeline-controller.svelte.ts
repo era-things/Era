@@ -6,11 +6,14 @@ import type { SidebarTab } from './components/EraSidebar.svelte';
 import type EraWorkspace from './components/EraWorkspace.svelte';
 import type TimelineGrid from './components/TimelineGrid.svelte';
 import { readStorage, writeStorage } from './storage';
+import { TIMELINE_GUTTER } from './timeline-grid';
+import type { TimelinePeriod } from './timeline-period';
 import { capturePosition, restorePosition, scrollDayIntoView, timelineOffset } from './timeline-position';
 import {
 	parseSavedView,
 	VIEW_STORAGE_KEY,
 	type SavedView,
+	type TimelinePosition,
 	type ViewMode,
 	type ZoomLevel
 } from './view-state';
@@ -18,6 +21,7 @@ import {
 export type AppView = (typeof APP_VIEWS)[number];
 
 const ERA_VISIBILITY_STORAGE_KEY = 'era:visible-eras';
+const ERA_PERIOD_STORAGE_KEY = 'era:timeline-period';
 
 function readEraVisibility() {
 	const stored = readStorage(ERA_VISIBILITY_STORAGE_KEY);
@@ -66,6 +70,7 @@ export function createTimelineController({
 	let selection = $state<DateKey | null>(null);
 	let restored = $state(false);
 	let mode = $state<ViewMode>(initialMode);
+	let period = $state<TimelinePeriod>('week');
 	let zoom = $state<ZoomLevel>(100);
 	let sidebarTab = $state<SidebarTab>(initialSidebarTab);
 	let eraVisibility = $state<Set<string>>();
@@ -116,7 +121,7 @@ export function createTimelineController({
 		scrollOrigin = undefined;
 	}
 
-	async function positionView(view?: SavedView) {
+	async function positionView(view?: SavedView, position: TimelinePosition | undefined = view?.position) {
 		const ticket = ++positioning;
 		clearScrollWork();
 		restored = false;
@@ -128,11 +133,32 @@ export function createTimelineController({
 		if (ticket !== positioning || !viewport || !grid) return;
 		const geometry = grid.geometry();
 		if (!geometry) return;
-		restorePosition(viewport, geometry, view?.position ?? { day: selected, x: -cellSize / 2, y: -cellSize / 2 });
+		restorePosition(viewport, geometry, position ?? { day: selected, x: -cellSize / 2, y: -cellSize / 2 });
 		grid.updateWindow(viewport);
 		positionedViewport = viewport;
 		restored = true;
 		saveView();
+	}
+
+	async function setPeriod(next: TimelinePeriod) {
+		if (mode !== 'horizontal' || period === next) return;
+		const element = viewport;
+		const geometry = grid?.geometry();
+		if (!element || !geometry) return;
+		const offset = timelineOffset(element, geometry.grid);
+		const position = capturePosition(element, geometry, offset);
+		const { layout } = geometry;
+		if (position && selected >= layout.first && selected <= layout.last) {
+			const left = offset.x + layout.cellAt(layout.indexOf(selected)).column * layout.pitch;
+			if (left + layout.cell > TIMELINE_GUTTER && left < element.clientWidth) {
+				position.day = selected;
+				position.x = left - element.clientWidth / 2;
+			}
+		}
+		period = next;
+		hoveredDay = undefined;
+		writeStorage(ERA_PERIOD_STORAGE_KEY, next);
+		await positionView(undefined, position ?? undefined);
 	}
 
 	function scheduleSave() {
@@ -292,6 +318,7 @@ export function createTimelineController({
 	}
 
 	function mount() {
+		period = readStorage(ERA_PERIOD_STORAGE_KEY) === 'day' ? 'day' : 'week';
 		const saved = parseSavedView(readStorage(VIEW_STORAGE_KEY));
 		if (!historyRestored) {
 			if (saved) {
@@ -352,6 +379,9 @@ export function createTimelineController({
 		},
 		get mode() {
 			return mode;
+		},
+		get period() {
+			return period;
 		},
 		get zoom() {
 			return zoom;
@@ -422,6 +452,7 @@ export function createTimelineController({
 		navigateDay,
 		activateRoute,
 		setZoom,
+		setPeriod,
 		captureSnapshot,
 		restoreSnapshot,
 		handleBeforeNavigate

@@ -12,13 +12,15 @@
 		today,
 		visibleLeft,
 		visibleRight,
-		animateRows
+		animateRows,
+		onselect
 	}: {
 		layout: TimelineLayout;
 		today: DateKey;
 		visibleLeft: number;
 		visibleRight: number;
 		animateRows: boolean;
+		onselect: (id: string) => void;
 	} = $props();
 	const app = getAppState();
 	const rows = $derived(eraGantt(app.data.eras, app.eraSummaries, today, layout));
@@ -27,7 +29,6 @@
 			? rows.filter(({ bar }) => bar.left < visibleRight && bar.left + bar.width > visibleLeft)
 			: []
 	);
-	const focusedBar = $derived(visibleRows.find(({ era }) => era.id === app.data.focusedEraId)?.bar);
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const duration = $derived(animateRows && motion.current ? 180 : 0);
 
@@ -40,29 +41,25 @@
 {#if visibleRows.length}
 	<div class="timeline-axis gantt-gutter" aria-hidden="true"></div>
 	<section class="era-gantt" aria-label="Era Gantt chart" transition:slide={{ duration }}>
-		<div class="gantt-plot" aria-hidden="true">
-			{#if focusedBar}
-				<span
-					class="gantt-focus"
-					style:left={focusedBar.left + 'px'}
-					style:width={focusedBar.width + 'px'}
-				></span>
-			{/if}
-		</div>
 		<div role="list" aria-label="Era timelines">
 			{#each visibleRows as { era, active, first, last, bar } (era.id)}
-				{@const focused = era.id === app.data.focusedEraId}
-				{@const description = `${era.name} · ${active ? 'Active · ' : ''}${focused ? 'In focus · ' : ''}${dates(first, last)}`}
+				{@const description = `${era.name} · ${active ? 'Active · ' : ''}${dates(first, last)}`}
 				{@const palette = eraPalette(era)}
 				<div
 					class="gantt-row"
 					class:active
-					class:focused
 					role="listitem"
 					aria-label={description}
 					transition:slide={{ duration }}
 				>
-					<span class="gantt-timeline" style:left={bar.left + 'px'} title={description}>
+					<button
+						type="button"
+						class="gantt-timeline"
+						style:left={bar.left + 'px'}
+						title={description}
+						aria-controls="sidebar-panel-eras"
+						onclick={() => onselect(era.id)}
+					>
 						<span
 							class="gantt-bar"
 							style:--gantt-fill={palette.medium}
@@ -70,7 +67,7 @@
 							style:width={bar.width + 'px'}
 						></span>
 						<span class="gantt-label">{era.name}</span>
-					</span>
+					</button>
 				</div>
 			{/each}
 		</div>
@@ -87,27 +84,15 @@
 	}
 	.era-gantt {
 		grid-area: 3 / 2 / 4 / 3;
-		position: relative;
 		min-width: 0;
 		padding-block: 3px 2px;
 		border-block: 1px solid var(--line);
-	}
-	.gantt-plot {
-		position: absolute;
-		inset: 0;
 		background: repeating-linear-gradient(
 			to right,
 			transparent 0 calc(var(--cell) + var(--gap) - 1px),
 			color-mix(in srgb, var(--ink) 7%, transparent) calc(var(--cell) + var(--gap) - 1px)
 				calc(var(--cell) + var(--gap))
 		);
-		pointer-events: none;
-	}
-	.gantt-focus {
-		position: absolute;
-		inset-block: 0;
-		border-block-start: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
-		background: color-mix(in srgb, var(--accent) 11%, transparent);
 	}
 	.gantt-row {
 		position: relative;
@@ -126,8 +111,11 @@
 		font-size: 11px;
 		color: var(--muted);
 	}
-	.active .gantt-label,
-	.focused .gantt-label {
+	.gantt-timeline:hover .gantt-label {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	.active .gantt-label {
 		color: var(--ink);
 		font-weight: 600;
 	}

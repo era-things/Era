@@ -33,9 +33,12 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		};
 		if (version === 0) {
 			db.exec(
-				'CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value))); PRAGMA user_version=4'
+				'CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value))); PRAGMA user_version=5'
 			);
-		} else if (version !== 4) throw new Error('Unknown database version');
+		} else if (version === 4) {
+			db.query('DELETE FROM records WHERE key=?').run(JSON.stringify(['era-focus']));
+			db.exec('PRAGMA user_version=5');
+		} else if (version !== 5) throw new Error('Unknown database version');
 	}).immediate();
 
 	const list = db.query<{ key: string; value: string }, []>(

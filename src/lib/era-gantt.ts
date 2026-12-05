@@ -6,11 +6,11 @@ import type { TimelineLayout } from './timeline-grid';
 type DayRange = { start: number; end: number };
 type Bar = { left: number; width: number };
 
-function timelineBar({ start, end }: DayRange, { padding, pitch, cell }: TimelineLayout): Bar {
-	const first = start + padding;
-	const last = end - 1 + padding;
-	const left = Math.floor(first / 7) * pitch + ((first % 7) / 7) * cell;
-	const right = Math.floor(last / 7) * pitch + (((last % 7) + 1) / 7) * cell;
+function timelineBar({ start, end }: DayRange, { cellAt, rows, pitch, cell }: TimelineLayout): Bar {
+	const first = cellAt(start);
+	const last = cellAt(end - 1);
+	const left = first.column * pitch + (first.row / rows) * cell;
+	const right = last.column * pitch + ((last.row + 1) / rows) * cell;
 	return { left, width: right - left };
 }
 

@@ -1,6 +1,7 @@
-import { addDays, daysBetween, weekdayOffset, type DateKey } from './calendar';
+import type { DateKey } from './calendar';
 import { eraPalette, type Era, type EraDays } from './eras';
 import { paletteFor, type PaletteId } from './measures';
+import { timelinePeriods, type TimelinePeriod } from './timeline-period';
 import { type HourWidget, type HourWidgetData } from './widgets';
 import { hourWidgetMinutes } from './widget-data';
 
@@ -10,18 +11,17 @@ export function regularHourColor(palette: PaletteId) {
 	return `color-mix(in srgb, ${paletteFor(palette).medium} 90%, var(--ink))`;
 }
 
-export function weeklyHours(
+export function timelineHours(
 	eras: Era[],
 	eraDays: EraDays,
 	widgets: HourWidgetData | undefined,
 	visibleWidgets: HourWidget[],
 	first: DateKey,
-	last: DateKey
+	last: DateKey,
+	period: TimelinePeriod
 ) {
-	const monday = addDays(first, -weekdayOffset(first));
-	const weekCount = Math.floor(daysBetween(monday, last) / 7) + 1;
-	const weeks = Array.from({ length: weekCount }, (_, index) => addDays(monday, index * 7));
-	const emptyMinutes = () => new Array<number>(weekCount).fill(0);
+	const { dates, indexOf } = timelinePeriods(first, last, period);
+	const emptyMinutes = () => new Array<number>(dates.length).fill(0);
 	const byEra = new Map<string, number[]>();
 	const eraSeries = eras
 		.filter((era) => era.linkedValue === 'hours')
@@ -40,13 +40,13 @@ export function weeklyHours(
 	const totals = emptyMinutes();
 	for (const [date, entries] of Object.entries(eraDays)) {
 		if (date < first || date > last) continue;
-		const week = Math.floor(daysBetween(monday, date) / 7);
+		const column = indexOf(date);
 		for (const [id, entry] of Object.entries(entries)) {
 			const minutes = byEra.get(id);
 			const duration = entry.values?.hours;
 			if (!minutes || duration === undefined) continue;
-			minutes[week] += duration;
-			totals[week] += duration;
+			minutes[column] += duration;
+			totals[column] += duration;
 		}
 	}
 	if (widgets && widgetSeries.length) {
@@ -57,20 +57,20 @@ export function weeklyHours(
 		]);
 		for (const date of loggedDates) {
 			if (date < first || date > last) continue;
-			const week = Math.floor(daysBetween(monday, date) / 7);
+			const column = indexOf(date);
 			for (const { widget, minutes } of widgetSeries) {
 				const duration = hourWidgetMinutes(widgets, date, widget);
-				minutes[week] += duration;
-				totals[week] += duration;
+				minutes[column] += duration;
+				totals[column] += duration;
 			}
 		}
 	}
-	return { weeks, series: [...widgetSeries, ...eraSeries], totals };
+	return { dates, series: [...widgetSeries, ...eraSeries], totals };
 }
 
-export type WeeklyHoursData = ReturnType<typeof weeklyHours>;
+export type TimelineHoursData = ReturnType<typeof timelineHours>;
 
-export type WeeklyBar = {
+export type HoursBar = {
 	id: string;
 	name: string;
 	color: string;
@@ -80,20 +80,20 @@ export type WeeklyBar = {
 	height: number;
 };
 
-export type WeeklyColumn = {
+export type HoursColumn = {
 	index: number;
-	bars: WeeklyBar[];
+	bars: HoursBar[];
 	regularTop: number;
 	current: boolean;
 };
 
-export function weeklyDotCenters(cell: number, dotSpacing = 6): number[] {
+export function hoursDotCenters(cell: number, dotSpacing = 6): number[] {
 	const count = Math.max(1, Math.floor(cell / dotSpacing));
 	const first = (cell - (count - 1) * dotSpacing) / 2;
 	return Array.from({ length: count }, (_, index) => first + index * dotSpacing);
 }
 
-export function weeklyHoursScale(totals: readonly number[], height: number, inset: number) {
+export function hoursScale(totals: readonly number[], height: number, inset: number) {
 	const bottom = height - inset;
 	const interval = Math.max(1, Math.ceil(Math.max(0, ...totals) / 180));
 	const ticks = [3 * interval, 2 * interval, interval, 0];
@@ -101,20 +101,20 @@ export function weeklyHoursScale(totals: readonly number[], height: number, inse
 	return { bottom, ticks, pixelsPerMinute };
 }
 
-export function weeklyHoursColumns(
-	data: WeeklyHoursData,
+export function hoursColumns(
+	data: TimelineHoursData,
 	start: number,
 	end: number,
 	bottom: number,
 	pixelsPerMinute: number,
-	currentMonday: DateKey
-): WeeklyColumn[] {
-	const weeks: WeeklyColumn[] = [];
+	currentPeriod: DateKey
+): HoursColumn[] {
+	const columns: HoursColumn[] = [];
 	for (let index = start; index < end; index++) {
 		if (!data.totals[index]) continue;
 		let y = bottom;
 		let regularTop = bottom;
-		const bars: WeeklyBar[] = [];
+		const bars: HoursBar[] = [];
 		for (const source of data.series) {
 			const minutes = source.minutes[index];
 			if (!minutes) continue;
@@ -132,7 +132,7 @@ export function weeklyHoursColumns(
 				height: barHeight
 			});
 		}
-		weeks.push({ index, bars, regularTop, current: data.weeks[index] === currentMonday });
+		columns.push({ index, bars, regularTop, current: data.dates[index] === currentPeriod });
 	}
-	return weeks;
+	return columns;
 }
