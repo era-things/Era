@@ -19,6 +19,7 @@ export default defineConfig({
 			'@silkdown/core',
 			'bits-ui',
 			'emoji-picker-element/picker',
+			'fuse.js',
 			'markdown-it',
 			'valibot'
 		]

@@ -58,7 +58,7 @@ export function createReminder(
 export const isReminderLeadDays = (value: unknown): value is Reminder['leadDays'] =>
 	v.is(reminderLeadDaysSchema, value);
 
-export function reminderOverridesEmoji(reminder: Reminder, day: DateKey, today: DateKey): boolean {
+export function reminderMarksTimeline(reminder: Reminder, day: DateKey, today: DateKey): boolean {
 	return (
 		reminder.overrideEmoji &&
 		!reminder.completedDates.includes(day) &&

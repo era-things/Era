@@ -1,15 +1,18 @@
 <script lang="ts">
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { formatDate, relativeDay, type DateKey } from '../calendar';
-	import { eraOverlapPaint, type EraDayColor } from '../timeline-eras';
+	import type { TimelineEraDay } from '../timeline-eras';
+	import EraStampIcon from './EraStampIcon.svelte';
 	let {
 		day,
 		x,
 		y,
 		today,
 		selected,
-		emoji = '',
+		reminderMarked,
 		location,
-		eraColors,
+		eraDay,
+		compactStamps,
 		inRange = false,
 		horizontalStep,
 		verticalStep,
@@ -21,9 +24,10 @@
 		y: number;
 		today: DateKey;
 		selected: DateKey;
-		emoji?: string;
+		reminderMarked: boolean;
 		location?: { name: string; color: string };
-		eraColors?: EraDayColor[];
+		eraDay?: TimelineEraDay;
+		compactStamps: boolean;
 		horizontalStep: number;
 		verticalStep: number;
 		inRange?: boolean;
@@ -31,29 +35,15 @@
 		onNavigate: (key: DateKey, offset: number) => void;
 	} = $props();
 	const future = $derived(day > today);
-	const overlap = $derived(eraColors !== undefined && eraColors.length > 1);
-	const eraColor = $derived(eraColors?.[0]);
-	const eraState = $derived(
-		!eraColor
-			? undefined
-			: overlap
-				? 'overlap'
-				: eraColor.intensity === 0
-					? 'marked'
-					: eraColor.intensity === 1
-						? 'bold'
-						: 'graded'
-	);
-	const overlapPaint = $derived(
-		overlap && eraColors ? eraOverlapPaint(eraColors, future) : undefined
-	);
+	const stampLimit = $derived(compactStamps ? 1 : 2);
+	const visibleStamps = $derived(eraDay?.stamps.slice(0, stampLimit) ?? []);
 	const label = $derived(
 		formatDate(day) +
 			' · ' +
 			relativeDay(day, today) +
-			(emoji ? ' · ' + emoji : '') +
+			(reminderMarked ? ' · Reminder' : '') +
 			(location ? ' · ' + location.name : '') +
-			(eraColors?.length ? ' · ' + eraColors.map(({ detail }) => detail).join(' · ') : '')
+			(eraDay ? ' · ' + eraDay.labels.join(' · ') : '')
 	);
 
 	function navigate(event: KeyboardEvent) {
@@ -85,7 +75,6 @@
 			'range-day': inRange
 		}
 	]}
-	data-era-state={eraState}
 	style:left={x + 'px'}
 	style:top={y + 'px'}
 	style:--location-fill={location?.color}
@@ -96,16 +85,19 @@
 	onclick={(event) => onSelect(day, event.shiftKey)}
 	onkeydown={navigate}
 >
-	{#if eraColor}
-		<span
-			class="era-marker"
-			aria-hidden="true"
-			style:--era-fill={overlap ? undefined : eraColor.color}
-			style:--era-overlap-fill={overlapPaint?.fill}
-			style:--era-overlap-border={overlapPaint?.border}
-		></span>
+	{#if visibleStamps.length}
+		<span class="day-stamps era-stamp-ink" aria-hidden="true">
+			<span class="era-stamps" class:pair={visibleStamps.length === 2}>
+				{#each visibleStamps as { id, icon, appearance } (id)}
+					<EraStampIcon {icon} {appearance} />
+				{/each}
+			</span>
+			{#if eraDay && eraDay.stamps.length > stampLimit}<span class="era-stamp-overflow"></span>{/if}
+		</span>
 	{/if}
-	{#if emoji}<span class="day-emoji" aria-hidden="true">{emoji}</span>{/if}
+	{#if reminderMarked}
+		<span class="day-reminder" aria-hidden="true"><CircleAlert strokeWidth={3} /></span>
+	{/if}
 </button>
 
 <style>
@@ -160,33 +152,42 @@
 	.day.range-day {
 		box-shadow: inset 0 0 0 2px var(--accent);
 	}
-	.era-marker {
-		--era-shade: var(--era-fill, var(--line));
+	.day-stamps {
+		pointer-events: none;
+	}
+	.era-stamps {
+		--stamp-gap: calc(var(--cell) * 0.04);
+		display: flex;
+		align-items: center;
+		gap: var(--stamp-gap);
+	}
+	.era-stamps.pair {
+		--stamp-size: calc(var(--cell) * 0.41);
+		--stamp-limit: calc((var(--cell) - 2px - var(--stamp-gap)) / 2);
+	}
+	.future .day-stamps {
+		opacity: 0.65;
+	}
+	.era-stamp-overflow {
 		position: absolute;
-		inset: 18%;
-		border: 1px solid color-mix(in srgb, var(--ink) var(--day-border-strength), var(--era-shade));
-		border-radius: 2px;
-		background-color: var(--era-shade);
+		inset-inline-end: 1px;
+		bottom: 1px;
+		width: clamp(2px, calc(var(--cell) / 9), 4px);
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.day-reminder {
+		position: absolute;
+		inset-block-start: 1px;
+		inset-inline-end: 1px;
+		display: flex;
+		color: var(--danger);
 		pointer-events: none;
 	}
-	.future .era-marker {
-		background-color: color-mix(in srgb, var(--era-shade) 22%, var(--paper));
-	}
-	.day[data-era-state='overlap'] .era-marker {
-		border-color: transparent;
-		background-image: var(--era-overlap-fill), var(--era-overlap-border);
-		background-origin: border-box;
-		background-clip: padding-box, border-box;
-	}
-	.day-emoji {
-		position: relative;
-		font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
-		font-size: calc(var(--cell) * 0.75);
-		line-height: 1;
-		pointer-events: none;
-	}
-	.era-marker + .day-emoji {
-		font-size: calc(var(--cell) * 0.44);
+	.day-reminder :global(svg) {
+		width: max(5px, calc(var(--cell) * 0.32));
+		height: max(5px, calc(var(--cell) * 0.32));
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.day {

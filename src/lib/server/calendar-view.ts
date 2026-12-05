@@ -5,7 +5,7 @@ import type {
 	EraSummary,
 	LocationSummary
 } from '../calendar-view';
-import { eraNumberRange, eraStats, type Era, type EraDay, type EraDays } from '../eras';
+import { eraStats, type Era, type EraDay, type EraDays } from '../eras';
 import type { Location, LocationDays } from '../locations';
 import type { DateKey } from '../calendar';
 import type { openCalendar } from './database';
@@ -13,11 +13,12 @@ import type { openCalendar } from './database';
 type Store = ReturnType<typeof openCalendar>;
 
 function summarizeEras(eras: Era[], eraDays: EraDays) {
-	const byId = new Map<string, { latest: DateKey; entries: EraDay[] }>();
+	const byId = new Map<string, { earliest: DateKey; latest: DateKey; entries: EraDay[] }>();
 	for (const [date, entries] of Object.entries(eraDays)) {
 		for (const [id, entry] of Object.entries(entries)) {
 			let group = byId.get(id);
-			if (!group) byId.set(id, (group = { latest: date, entries: [] }));
+			if (!group) byId.set(id, (group = { earliest: date, latest: date, entries: [] }));
+			if (date < group.earliest) group.earliest = date;
 			if (date > group.latest) group.latest = date;
 			group.entries.push(entry);
 		}
@@ -26,12 +27,12 @@ function summarizeEras(eras: Era[], eraDays: EraDays) {
 	for (const { id, linkedValue } of eras) {
 		const group = byId.get(id);
 		if (!group) continue;
-		const { latest, entries } = group;
+		const { earliest, latest, entries } = group;
 		summaries[id] = {
 			count: entries.length,
+			earliest,
 			latest,
-			stats: eraStats(linkedValue, entries),
-			numberRange: linkedValue === 'number' ? eraNumberRange(entries) : undefined
+			stats: eraStats(linkedValue, entries)
 		};
 	}
 	return summaries;

@@ -310,6 +310,9 @@ button:disabled {
 	flex-direction: column;
 	overflow: hidden;
 }
+.era-stamp-ink {
+	color: color-mix(in oklab, var(--day-shade, var(--grid-day-color)) 83%, black);
+}
 .calendar-content {
 	display: flex;
 	flex-direction: column;

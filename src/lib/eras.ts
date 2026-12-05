@@ -1,6 +1,8 @@
 import * as v from 'valibot';
 import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
 import { durationSchema, formatDuration } from './duration';
+import { eraIconSchema } from './era-icons';
+import { eraStampStyleSchema } from './era-stamp-style';
 import { eraColorSchema, paletteFor } from './measures';
 import {
 	dateKeySchema,
@@ -18,10 +20,9 @@ export const ERA_LINKED_VALUES = {
 export type EraLinkedValue = keyof typeof ERA_LINKED_VALUES;
 export type EraValues = Required<v.InferOutput<typeof eraValuesSchema>>;
 export type EraValueKind = keyof EraValues;
-export type EraNumberRange = { min: number; max: number };
 export const ERA_NAME_LIMIT = 80;
 export const ERA_DESCRIPTION_LIMIT = 4000;
-export const ERA_FIELDS = ['name', 'description', 'archived', 'palette', 'linkedValue'] as const;
+export const ERA_FIELDS = ['name', 'description', 'archived', 'palette', 'icon', 'stampStyle', 'linkedValue'] as const;
 
 export const eraSchema = v.pipe(
 	v.strictObject({
@@ -31,11 +32,17 @@ export const eraSchema = v.pipe(
 		archived: v.boolean(),
 		linkedValue: v.picklist(['none', 'boolean', 'number', 'hours']),
 		palette: v.exactOptional(eraColorSchema),
+		icon: v.exactOptional(eraIconSchema),
+		stampStyle: v.exactOptional(eraStampStyleSchema),
 		autoMarkedThrough: v.exactOptional(dateKeySchema)
 	}),
 	v.check((era) => !era.archived || era.autoMarkedThrough === undefined)
 );
 export type Era = v.InferOutput<typeof eraSchema>;
+
+export function clearEraFocus(focusedEraId: string | null, id: string) {
+	return focusedEraId === id ? null : focusedEraId;
+}
 
 export const eraValuesSchema = v.pipe(
 	v.strictObject({
@@ -118,31 +125,6 @@ export function eraStats(kind: EraLinkedValue, entries: Iterable<EraDay>) {
 		? total / values.length
 		: values.reduce((sum, value) => sum + value / values.length, 0);
 	return { kind, total, average, min, max, count: values.length };
-}
-
-export function eraNumberRange(entries: Iterable<EraDay>): EraNumberRange | undefined {
-	let range: EraNumberRange | undefined;
-	for (const entry of entries) {
-		const value = entry.values?.number;
-		if (value === undefined) continue;
-		if (range) {
-			range.min = Math.min(range.min, value);
-			range.max = Math.max(range.max, value);
-		} else range = { min: value, max: value };
-	}
-	return range;
-}
-
-export function eraIntensity(kind: EraLinkedValue, entry: EraDay, range?: EraNumberRange): number {
-	if (kind === 'boolean') return Number(entry.values?.boolean === true);
-	if (kind === 'hours') return Math.min((entry.values?.hours ?? 0) / 480, 1);
-	const value = entry.values?.number;
-	if (kind !== 'number' || value === undefined || !range || range.min === range.max) return 0;
-	// Halving the range prevents overflow for finite values of opposite signs.
-	const width = range.max - range.min;
-	return Number.isFinite(width)
-		? (value - range.min) / width
-		: (value / 2 - range.min / 2) / (range.max / 2 - range.min / 2);
 }
 
 function writeEntry(days: EraDays, date: DateKey, id: string, entry: EraDay) {

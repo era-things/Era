@@ -5,6 +5,172 @@ import { test, expect } from './fixtures';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 
+extendedTimelineTest('the era Gantt chart aligns its focus band, end labels, and the shared chart cutoff', async ({
+	page,
+	request
+}) => {
+	const today = await fetchToday(request);
+	const monday = addDays(today, -weekdayOffset(today) - 7);
+	const tuesday = addDays(monday, 1);
+	const thursday = addDays(monday, 3);
+	const friday = addDays(monday, 4);
+	await seedData(request, {
+		...emptyCalendar(),
+		focusedEraId: 'recent',
+		eras: [
+			{ id: 'old', name: 'Older era', description: '', archived: true, linkedValue: 'none' },
+			{ id: 'empty', name: 'Empty era', description: '', archived: false, linkedValue: 'none' },
+			{ id: 'recent', name: 'Recent era', description: '', archived: false, linkedValue: 'hours', palette: 'blue' },
+			{ id: 'active', name: 'Active era', description: '', archived: false, linkedValue: 'none', autoMarkedThrough: today }
+		],
+		locations: [{ id: 'home', name: 'Home', description: '', archived: false }],
+		locationDays: Object.fromEntries(
+			Array.from({ length: 7 }, (_, day) => [addDays(monday, day), 'home'])
+		),
+		counters: { [monday]: { weight: 72 } },
+		eraDays: {
+			[addDays(monday, -14)]: { old: { marked: true } },
+			[addDays(monday, -10)]: { old: { marked: true } },
+			[monday]: { recent: { values: { hours: 30 } } },
+			[tuesday]: { active: { marked: true } },
+			[thursday]: { recent: { marked: true } }
+		}
+	});
+	await gotoReady(page, '/eras');
+	const chart = page.getByRole('region', { name: 'Era Gantt chart' });
+	const grid = page.getByRole('group', { name: 'Days aligned by weekday' });
+	const hours = page.getByRole('img', { name: 'Weekly hours', exact: true });
+	const trend = page.getByRole('img', { name: 'Weight weekly trend', exact: true });
+	await expect(chart.getByRole('listitem')).toHaveText(['Active era', 'Recent era', 'Older era']);
+	await expect(page.locator('.weekday-labels')).toHaveCSS('width', '24px');
+	const gridBounds = (await grid.boundingBox())!;
+	const chartBounds = (await chart.boundingBox())!;
+	expect(chartBounds.x).toBeCloseTo(gridBounds.x, 0);
+	expect(chartBounds.y).toBeGreaterThan(gridBounds.y + gridBounds.height);
+	const hoursBounds = (await hours.boundingBox())!;
+	expect(hoursBounds.x).toBeCloseTo(gridBounds.x, 0);
+	expect((await trend.boundingBox())!.x).toBeCloseTo(gridBounds.x, 0);
+	expect(hoursBounds.y).toBeGreaterThan(chartBounds.y + chartBounds.height);
+	const mondayTile = (await grid.locator('#day-' + monday).boundingBox())!;
+	const row = chart.getByRole('listitem', { name: /^Recent era/ });
+	const bar = (await row.locator('.gantt-bar').boundingBox())!;
+	const label = (await row.getByText('Recent era', { exact: true }).boundingBox())!;
+	expect(bar.x).toBeCloseTo(mondayTile.x, 0);
+	expect(label.x - (bar.x + bar.width)).toBeCloseTo(5, 0);
+	expect(label.y + label.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
+	const focus = chart.locator('.gantt-focus');
+	await expect(focus).toHaveCount(1);
+	const focusBounds = (await focus.boundingBox())!;
+	expect(focusBounds.x).toBeCloseTo(bar.x, 0);
+	expect(focusBounds.width).toBeCloseTo(bar.width, 0);
+	await expect(chart.getByRole('listitem', { name: /^Active era · Active/ })).toHaveCount(1);
+	await expect(grid.locator('#day-' + friday + ' .era-stamp-icon')).toHaveCount(0);
+
+	await expect(grid.locator('.location-layer path')).toHaveCount(1);
+
+	await page.setViewportSize({ width: 390, height: 800 });
+	const gutter = await row.locator('.gantt-bar').evaluate((bar) => {
+		const scroller = bar.closest('#timeline-panel')!;
+		const weekdays = scroller.querySelector('.weekday-labels')!;
+		const barBounds = bar.getBoundingClientRect();
+		scroller.scrollLeft +=
+			barBounds.left + barBounds.width / 2 - weekdays.getBoundingClientRect().right;
+
+		const weekdayBounds = weekdays.getBoundingClientRect();
+		const barY = barBounds.top + barBounds.height / 2;
+		const cutoff = weekdayBounds.right;
+		const labelLeft = (selector: string) => {
+			const label = document.createRange();
+			label.selectNodeContents(scroller.querySelector(selector)!);
+			return label.getBoundingClientRect().left;
+		};
+		return {
+			axisEdges: [...scroller.querySelectorAll('.timeline-axis')].map(
+				(axis) => axis.getBoundingClientRect().right - cutoff
+			),
+			bottomOfWeekdaysCovered:
+				document.elementFromPoint(cutoff - 1, weekdayBounds.bottom + 1) === weekdays,
+			barCovered: document.elementFromPoint(cutoff - 1, barY)?.matches('.gantt-gutter'),
+			barVisible: document.elementFromPoint(cutoff + 1, barY) === bar,
+			scaleOffset: labelLeft('.trends-scale span') - labelLeft('.hours-scale span')
+		};
+	});
+	expect(gutter).toEqual({
+		axisEdges: [0, 0, 0, 0],
+		bottomOfWeekdaysCovered: true,
+		barCovered: true,
+		barVisible: true,
+		scaleOffset: 0
+	});
+
+	const filter = page.getByRole('navigation', { name: 'Eras', exact: true });
+	await filter.locator('button[aria-expanded]').click();
+	await filter.getByRole('button', { name: 'Nothing', exact: true }).click();
+	await expect(chart.getByRole('listitem')).toHaveText(['Active era', 'Recent era']);
+	await expect(focus).toHaveCount(1);
+});
+
+extendedTimelineTest('the era Gantt chart grows as older bars enter the visible dates', async ({
+	page,
+	request
+}) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	const today = await fetchToday(request);
+	await seedData(request, {
+		...emptyCalendar(),
+		focusedEraId: 'old',
+		eras: [
+			{ id: 'old', name: 'Older era', description: '', archived: true, linkedValue: 'none' },
+			{ id: 'recent', name: 'Recent era', description: '', archived: false, linkedValue: 'hours' },
+			{
+				id: 'ongoing', name: 'Ongoing era', description: '', archived: false,
+				linkedValue: 'none', autoMarkedThrough: today
+			}
+		],
+		eraDays: {
+			[addDays(today, -72)]: { old: { marked: true } },
+			[addDays(today, -60)]: { old: { marked: true } },
+			[addDays(today, -32)]: { ongoing: { marked: true } },
+			[addDays(today, -13)]: { recent: { values: { hours: 30 } } },
+			[addDays(today, -8)]: { recent: { marked: true } }
+		}
+	});
+	await gotoReady(page, '/eras');
+	const viewport = page.locator('#timeline-panel');
+	const chart = page.getByRole('region', { name: 'Era Gantt chart' });
+	const rows = chart.getByRole('listitem');
+	const focus = chart.locator('.gantt-focus');
+	await expect(rows).toHaveText(['Ongoing era', 'Recent era']);
+	await expect(focus).toHaveCount(0);
+	const start = await viewport.evaluate((panel) => panel.scrollLeft);
+	const initialHeight = (await chart.boundingBox())!.height;
+	const hours = page.getByRole('img', { name: 'Weekly hours', exact: true });
+	const hoursY = (await hours.boundingBox())!.y;
+	await chart.evaluate((node) => {
+		node.addEventListener('introstart', (event) => {
+			if ((event.target as Element).matches('.gantt-row')) {
+				node.setAttribute('data-row-intro', 'true');
+			}
+		}, true);
+	});
+	await viewport.evaluate((panel) => { panel.scrollLeft -= 140; });
+	await expect(rows).toHaveText(['Ongoing era', 'Recent era', 'Older era']);
+	await expect(chart).toHaveAttribute('data-row-intro', 'true');
+	await expect(focus).toHaveCount(1);
+	await expect.poll(async () => (await chart.boundingBox())!.height).toBe(initialHeight + 20);
+	expect((await hours.boundingBox())!.y).toBeCloseTo(hoursY + 20, 0);
+	expect(await viewport.evaluate((panel) => panel.scrollLeft)).toBe(start - 140);
+
+	await viewport.evaluate((panel, left) => { panel.scrollLeft = left; }, start);
+	await expect(rows).toHaveText(['Ongoing era', 'Recent era']);
+	await expect(focus).toHaveCount(0);
+	await expect.poll(async () => (await chart.boundingBox())!.height).toBe(initialHeight);
+	await viewport.evaluate((panel) => { panel.scrollLeft = panel.scrollWidth; });
+	await expect(chart).toHaveCount(0);
+	await expect.poll(async () => (await hours.boundingBox())!.y).toBeLessThan(hoursY);
+});
+
 test('weekly bars are present in the first Eras frame', async ({ page, request }) => {
 	const today = await fetchToday(request);
 	await seedData(request, {
@@ -151,7 +317,7 @@ extendedTimelineTest(
 		expect(await currentStripes.first().boundingBox()).toEqual(await project.last().boundingBox());
 		expect(await currentStripes.last().boundingBox()).toEqual(await training.last().boundingBox());
 		await expect(chart.locator('[fill="#d69aa8"]')).toHaveCount(0);
-		await expect(page.locator('#day-' + wednesday + ' .era-marker')).toHaveCSS('--era-fill', '#91b5d9');
+		await expect(page.locator('#day-' + wednesday + ' .era-stamps svg')).toHaveCount(1);
 		await training.first().scrollIntoViewIfNeeded();
 
 		const day = (await page.locator('#day-' + monday).boundingBox())!;
@@ -342,7 +508,7 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 	await dottedBars.first().hover();
 	await expect(tooltip.locator('.tooltip-series.highlighted')).toHaveText('Sleep · 8h 00m');
 	await expect(page.getByText('Total · 10h 20m', { exact: true })).toBeVisible();
-	await expect(page.locator('#day-' + monday)).not.toHaveAttribute('data-era-state');
+	await expect(page.locator('#day-' + monday + ' .era-stamps')).toHaveCount(0);
 
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');

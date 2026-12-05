@@ -1,10 +1,9 @@
-<script lang="ts">
+<script lang="ts" generics="T extends { id: string; name: string; color?: string }">
+	import type { Snippet } from 'svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import MenuPopover from './MenuPopover.svelte';
-
-	type Option = { id: string; name: string; color: string };
 
 	let {
 		label,
@@ -17,6 +16,7 @@
 		onclear,
 		clearLabel = 'None',
 		clearSelected,
+		optionMark,
 		ontoggle,
 		onisolate
 	}: {
@@ -24,12 +24,13 @@
 		accessibleLabel: string;
 		panelLabel: string;
 		portal?: boolean;
-		groups: { label?: string; options: Option[] }[];
+		groups: { label?: string; options: T[] }[];
 		visibleIds: ReadonlySet<string>;
 		onreset: () => void;
 		onclear?: () => void;
 		clearLabel?: string;
 		clearSelected?: boolean;
+		optionMark?: Snippet<[T]>;
 		ontoggle: (id: string) => void;
 		onisolate?: (id: string) => void;
 	} = $props();
@@ -39,7 +40,8 @@
 	);
 </script>
 
-{#snippet optionButton({ id, name, color }: Option)}
+{#snippet optionButton(option: T)}
+	{@const { id, name, color } = option}
 	<button
 		type="button"
 		class="era-menu-item option"
@@ -62,7 +64,9 @@
 		}}
 	>
 		<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
-		<span class="era-swatch swatch" aria-hidden="true"></span>
+		{#if optionMark}{@render optionMark(option)}{:else}
+			<span class="era-swatch swatch" aria-hidden="true"></span>
+		{/if}
 		<span>{name}</span>
 	</button>
 {/snippet}

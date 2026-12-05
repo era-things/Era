@@ -49,6 +49,8 @@
 		summary={app.eraSummaries[era.id]}
 		{today}
 		markedToday={Boolean(app.data.eraDays[today]?.[era.id]?.marked)}
+		focused={app.data.focusedEraId === era.id}
+		onfocuschange={(focused) => app.setEraFocus(era.id, focused)}
 		onsave={app.saveEra}
 		onmark={app.changeEraMarks}
 		{onshow}

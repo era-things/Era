@@ -8,9 +8,13 @@
 		type Era,
 		type EraLinkedValue
 	} from '../eras';
+	import type { EraIcon } from '../era-icons';
+	import type { EraStampStyle } from '../era-stamp-style';
 	import type { EraColor } from '../measures';
 	import { createResourceId } from '../resource-id';
 	import DeleteConfirm from './DeleteConfirm.svelte';
+	import EraIconPicker from './EraIconPicker.svelte';
+	import EraStampControls from './EraStampControls.svelte';
 	import FormActions from './FormActions.svelte';
 	import MarkdownNote from './MarkdownNote.svelte';
 	import PalettePicker from './PalettePicker.svelte';
@@ -27,9 +31,12 @@
 		ondelete?: () => boolean;
 	} = $props();
 
+	const eraId = untrack(() => era?.id ?? createResourceId());
 	let name = $state(untrack(() => era?.name ?? ''));
 	let description = $state(untrack(() => era?.description ?? ''));
 	let palette = $state<EraColor>(untrack(() => eraPalette(era ?? {}).id));
+	let icon = $state<EraIcon | undefined>(untrack(() => era?.icon));
+	let stampStyle = $state<EraStampStyle | undefined>(untrack(() => era?.stampStyle));
 	let linkedValue = $state<EraLinkedValue>(untrack(() => era?.linkedValue ?? 'none'));
 	let deleting = $state(false);
 	const descriptionTooLong = $derived(description.trim().length > ERA_DESCRIPTION_LIMIT);
@@ -37,15 +44,19 @@
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!name.trim() || descriptionTooLong) return;
-		onsave({
+		const next: Era = {
 			...era,
-			id: era?.id ?? createResourceId(),
+			id: eraId,
 			name: name.trim(),
 			description: description.trim(),
 			archived: era?.archived ?? false,
 			linkedValue,
-			palette
-		});
+			palette,
+			...(icon ? { icon } : {})
+		};
+		if (stampStyle) next.stampStyle = { ...stampStyle };
+		else delete next.stampStyle;
+		onsave(next);
 	}
 </script>
 
@@ -74,6 +85,8 @@
 			{/each}
 		</select>
 	</label>
+	<EraIconPicker bind:value={icon} />
+	<EraStampControls {eraId} {icon} bind:value={stampStyle} />
 	<PalettePicker legend="Color" name="era-color" allowCustom bind:value={palette} />
 	<FormActions
 		submitLabel={era ? 'Save changes' : 'Create era'}

@@ -226,13 +226,13 @@
 {/if}
 
 {#each plots as plot, trackIndex (plot.id)}
-	{@const row = 4 + trackIndex}
+	{@const row = 5 + trackIndex}
 	{@const trackTop = plot.scale.top}
 	{@const stripeId = `${id}-stripe-${plot.id}`}
 	{@const areaId = `${id}-area-${plot.id}`}
 	{@const hoveredPoint = hoveredWeekIndex >= 0 ? plot.pointAt(hoveredWeekIndex) : undefined}
 	<div
-		class="trends-scale"
+		class="timeline-axis trends-scale"
 		style:grid-row={row}
 		style:--top={trackTop + 'px'}
 		style:--bottom-inset={height - bottom + 'px'}
@@ -452,28 +452,19 @@
 	}
 	.trends-empty {
 		grid-column: 2;
-		grid-row: 4;
+		grid-row: 5;
 		min-width: 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.trends-scale {
-		grid-column: 1;
-		position: sticky;
-		left: 0;
-		z-index: 4;
-		background: var(--paper);
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
 		padding-top: calc(var(--top) - 6px);
 		padding-bottom: calc(var(--bottom-inset) - 6px);
-		padding-inline-end: 6px;
-		text-align: right;
-		font-size: 9px;
 		line-height: 12px;
 		font-variant-numeric: tabular-nums;
-		color: var(--muted);
 	}
 	.trends-track {
 		grid-column: 2;

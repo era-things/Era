@@ -148,7 +148,7 @@ export function createTimelineController({
 				scrollOrigin = { viewport: element, grid: geometry.grid, x: offset.x + x, y: offset.y + y };
 			}
 			const offset = { x: scrollOrigin.x - x, y: scrollOrigin.y - y };
-			grid?.updateWindow(element, offset);
+			grid?.updateWindow(element, offset, restored && positionedViewport === element);
 			rememberView(offset);
 		});
 		clearTimeout(saveTimer);
@@ -320,7 +320,13 @@ export function createTimelineController({
 	$effect(() => {
 		const element = viewport;
 		if (!element) return;
+		let width = element.clientWidth;
 		const observer = new ResizeObserver(async () => {
+			const nextWidth = element.clientWidth;
+			const widthChanged = width !== nextWidth;
+			width = nextWidth;
+			// The Gantt chart changes the panel height while scrolling horizontally.
+			if (mode === 'horizontal' && !widthChanged) return;
 			scrollOrigin = undefined;
 			const view = views[mode];
 			const ticket = positioning;

@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { currentEraDay } from '../src/lib/server/era-day';
-import { eraIntensity, eraNumberRange, eraPalette } from '../src/lib/eras';
+import { eraPalette } from '../src/lib/eras';
+import { DEFAULT_ERA_STAMP_STYLE } from '../src/lib/era-stamp-style';
 import { addDays } from '../src/lib/calendar';
 import { apiTestClient } from './api-client-helper';
 
@@ -35,20 +36,77 @@ test('activating an era starts marking on the next day and archiving stops it', 
 	}
 });
 
-test('era shading uses the recorded number range and saturates hours at eight', () => {
-	const low = { values: { number: -5 } };
-	const mid = { values: { number: 0 } };
-	const high = { values: { number: 5 } };
-	const range = eraNumberRange([low, mid, high, { marked: true }]);
-	expect([low, mid, high].map((entry) => eraIntensity('number', entry, range))).toEqual([
-		0, 0.5, 1
-	]);
-	expect(eraIntensity('boolean', { values: { boolean: false } })).toBe(0);
-	expect(eraIntensity('boolean', { values: { boolean: true } })).toBe(1);
-	expect([0, 240, 480, 720].map((hours) => eraIntensity('hours', { values: { hours } }))).toEqual([
-		0, 0.5, 1, 1
-	]);
-	expect(eraIntensity('none', { values: { hours: 480 } })).toBe(0);
+test('era icons persist through create and edit and reject unknown icon names', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		const path = 'eras/reading';
+		const created = await call(path, 'PUT', {
+			name: 'Reading', description: '', archived: false, linkedValue: 'none', icon: 'BookOpen'
+		});
+		expect(created.status).toBe(200);
+		expect(store.readGlobals().eras[0].icon).toBe('BookOpen');
+		expect((await call(path, 'PATCH', { icon: 'unknown' })).status).toBe(400);
+		expect(store.readGlobals().eras[0].icon).toBe('BookOpen');
+		await call(path, 'PATCH', { icon: 'Pencil' });
+		await call(path, 'PATCH', { description: 'Daily notes' });
+		expect(store.readGlobals().eras[0]).toMatchObject({ icon: 'Pencil', description: 'Daily notes' });
+		await call(path, 'PATCH', { icon: null });
+		expect(store.readGlobals().eras[0].icon).toBeUndefined();
+	} finally {
+		store.db.close();
+	}
+});
+
+test('era focus is exclusive and is removed with its era', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		for (const id of ['first', 'second']) {
+			await call(`eras/${id}`, 'PUT', {
+				name: id, description: '', archived: false, linkedValue: 'none'
+			});
+		}
+		const focus = () => store.readGlobals().focusedEraId;
+		expect(focus()).toBeNull();
+		expect((await call('eras/missing/focus', 'PUT')).status).toBe(404);
+		expect((await call('eras/first/focus', 'PUT')).status).toBe(204);
+		expect(focus()).toBe('first');
+		await call('eras/second/focus', 'PUT');
+		await call('eras/first/focus', 'DELETE');
+		expect(focus()).toBe('second');
+		await call('eras/second', 'PATCH', { archived: true });
+		expect(focus()).toBe('second');
+		await call('eras/second/focus', 'DELETE');
+		expect(focus()).toBeNull();
+		await call('eras/second/focus', 'PUT');
+		await call('eras/second', 'DELETE');
+		expect(focus()).toBeNull();
+	} finally {
+		store.db.close();
+	}
+});
+
+test('stamp settings persist with the era, validate their bounds, and can be reset', async () => {
+	const { store, call } = apiTestClient();
+	const path = 'eras/reading';
+	const stampStyle = { ...DEFAULT_ERA_STAMP_STYLE, opacity: 55, sizeVariation: 15, rotation: -12, intervalDays: 7 };
+	try {
+		const created = await call(path, 'PUT', {
+			name: 'Reading', description: '', archived: false, linkedValue: 'none', stampStyle
+		});
+		expect(created.status).toBe(200);
+		expect((await (await call('data')).json()).eras[0].stampStyle).toEqual(stampStyle);
+		expect((await call(path, 'PATCH', { stampStyle: { ...stampStyle, opacity: 101 } })).status).toBe(400);
+		for (const intervalDays of [0, 1.5, 8]) {
+			expect((await call(path, 'PATCH', { stampStyle: { ...stampStyle, intervalDays } })).status).toBe(400);
+		}
+		await call(path, 'PATCH', { description: 'Daily notes' });
+		expect(store.readGlobals().eras[0].stampStyle).toEqual(stampStyle);
+		const cleared = await call(path, 'PATCH', { stampStyle: null });
+		expect(cleared.status).toBe(200);
+		expect(store.readGlobals().eras[0].stampStyle).toBeUndefined();
+	} finally {
+		store.db.close();
+	}
 });
 
 test('deleting an era removes its definition and all marked days and values', async () => {

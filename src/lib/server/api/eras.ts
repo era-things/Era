@@ -1,8 +1,10 @@
 import * as v from 'valibot';
 import type { CalendarData } from '../../data-export';
+import { eraIconSchema } from '../../era-icons';
 import {
 	ERA_DESCRIPTION_LIMIT,
 	ERA_NAME_LIMIT,
+	clearEraFocus,
 	eraSchema,
 	isEraValue,
 	isEraValueKind,
@@ -36,6 +38,8 @@ const eraInputSchema = v.strictObject({
 	),
 	archived: v.boolean(),
 	linkedValue: eraSchema.entries.linkedValue,
+	icon: v.optional(v.nullable(eraIconSchema)),
+	stampStyle: v.optional(v.nullable(eraSchema.entries.stampStyle.wrapped)),
 	palette: v.optional(
 		v.nullable(
 			v.pipe(
@@ -62,7 +66,7 @@ async function saveEra(c: ApiContext) {
 	const method = c.req.method;
 	const id = resourceId(c.req.param('id'));
 	const payload = parseBody(method === 'PUT' ? eraInputSchema : eraPatchSchema, body);
-	const { active, palette, ...fields } = payload;
+	const { active, palette, icon, stampStyle, ...fields } = payload;
 	const next = c.get('store').updateGlobals((data) => {
 		const previous =
 			method === 'PATCH' ? findEra(data, id) : data.eras.find((item) => item.id === id);
@@ -77,9 +81,13 @@ async function saveEra(c: ApiContext) {
 			...fields,
 			id,
 			archived,
+			...(icon != null ? { icon } : {}),
+			...(stampStyle != null ? { stampStyle } : {}),
 			...(nextPalette !== undefined ? { palette: nextPalette } : {}),
 			...(autoMarkedThrough !== undefined ? { autoMarkedThrough } : {})
 		};
+		if (icon === null) delete candidate.icon;
+		if (stampStyle === null) delete candidate.stampStyle;
 		if (nextPalette === undefined) delete candidate.palette;
 		if (autoMarkedThrough === undefined) delete candidate.autoMarkedThrough;
 		const era: Era = v.parse(eraSchema, candidate);
@@ -89,6 +97,16 @@ async function saveEra(c: ApiContext) {
 		};
 	});
 	return reply(c, findEra(next, id));
+}
+
+function updateFocus(c: ApiContext) {
+	const id = resourceId(c.req.param('id'));
+	const focused = c.req.method === 'PUT';
+	c.get('store').updateGlobals((data) => {
+		if (focused) findEra(data, id);
+		return { ...data, focusedEraId: focused ? id : clearEraFocus(data.focusedEraId, id) };
+	});
+	return noContent(c);
 }
 
 async function updateValue(c: ApiContext) {
@@ -123,11 +141,14 @@ export const eraRoutes = apiRouter()
 	})
 	.put('/eras/:id', saveEra)
 	.patch('/eras/:id', saveEra)
+	.put('/eras/:id/focus', updateFocus)
+	.delete('/eras/:id/focus', updateFocus)
 	.delete('/eras/:id', (c) => {
 		const id = resourceId(c.req.param('id'));
 		c.get('store').update((data) => ({
 			...data,
 			eras: data.eras.filter((era) => era.id !== id),
+			focusedEraId: clearEraFocus(data.focusedEraId, id),
 			eraDays: removeNestedEntry(data.eraDays, id)
 		}));
 		return noContent(c);

@@ -6,6 +6,7 @@
 	import { datesToMark, eraPalette, type Era } from '../eras';
 	import DatePicker from './DatePicker.svelte';
 	import EraEditor from './EraEditor.svelte';
+	import EraIcon from './EraIcon.svelte';
 	import EraHistoryList from './EraHistoryList.svelte';
 	import EraStats from './EraStats.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
@@ -15,6 +16,8 @@
 		summary,
 		today,
 		markedToday = false,
+		focused,
+		onfocuschange,
 		onsave,
 		onmark,
 		onshow,
@@ -25,6 +28,8 @@
 		summary?: EraSummary;
 		today: DateKey;
 		markedToday?: boolean;
+		focused: boolean;
+		onfocuschange: (focused: boolean) => boolean;
 		onsave: (era: Era) => boolean;
 		onmark: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
 		onshow: (id: string) => void;
@@ -77,12 +82,12 @@
 >
 	<div class="era-heading">
 		<h2 id={titleId} class="era-title">
-			<span class="era-swatch" aria-hidden="true"></span>{era.name}
+			<EraIcon icon={era.icon} size={16} />{era.name}
 		</h2>
 		<div class="era-actions">
 			<button type="button" class="era-btn" onclick={() => onshow(era.id)}>Show on grid</button>
 			{#if !era.archived}
-				<label class={['active', active && 'checked']}>
+				<label class={['era-toggle', active && 'checked']}>
 					<input
 						type="checkbox"
 						checked={era.autoMarkedThrough !== undefined}
@@ -95,6 +100,16 @@
 					Active
 				</label>
 			{/if}
+			<label class={['era-toggle', focused && 'checked']}>
+				<input
+					type="checkbox"
+					checked={focused}
+					onchange={(event) => {
+						if (!onfocuschange(event.currentTarget.checked)) event.currentTarget.checked = focused;
+					}}
+				/>
+				Focus
+			</label>
 			<button type="button" class="era-btn" disabled={editing} onclick={() => (editing = true)}>Edit</button>
 			<button type="button" class="era-btn" onclick={toggleArchive}>{era.archived ? 'Restore' : 'Archive'}</button>
 		</div>
@@ -205,17 +220,17 @@
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
-	.era-title .era-swatch {
+	.era-title :global(svg) {
 		margin-inline-end: 8px;
-		background: var(--era-color);
+		vertical-align: -3px;
 	}
-	.active {
+	.era-toggle {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		font-size: 12px;
 	}
-	.active.checked {
+	.era-toggle.checked {
 		padding: 2px 7px;
 		border: 1px solid color-mix(in srgb, var(--era-color) 42%, var(--line));
 		border-radius: 4px;

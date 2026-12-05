@@ -61,8 +61,9 @@ test('calendar views return bounded day details and validate unchanged revisions
 		expect(base.data.eraDays).toEqual({});
 		expect(base.eraSummaries.era).toMatchObject({
 			count: 1,
+			earliest: older,
 			latest: older,
-			numberRange: { min: 9, max: 9 }
+			stats: { count: 1, total: 9, min: 9, max: 9 }
 		});
 		expect((await call(path, 'GET', undefined, { 'if-none-match': tag })).status).toBe(304);
 		await call(`days/${day}/widgets/note`, 'PUT', { text: 'Updated' });

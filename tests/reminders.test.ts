@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import {
 	createReminder,
 	reminderOccursOn,
-	reminderOverridesEmoji,
+	reminderMarksTimeline,
 	remindersSchema,
 	setReminderCompleted,
 	type Reminder,
@@ -34,7 +34,7 @@ test('reminders never occur before their start', () => {
 	for (const period of ['weekly', 'monthly', 'yearly', 'once'] as const) {
 		assert.equal(reminderOccursOn(reminder(period), '2026-10-30'), false);
 		assert.equal(
-			reminderOverridesEmoji(
+			reminderMarksTimeline(
 				{ ...reminder(period), overrideEmoji: true, leadDays: 'always' },
 				'2026-10-30',
 				'2026-11-01'
@@ -93,23 +93,23 @@ test('completion dates are validated and deduplicated', () => {
 		assert.equal(v.safeParse(remindersSchema, [{ ...r, completedDates }]).success, false);
 });
 
-test('override starts at the lead-time boundary and stays active when overdue', () => {
+test('timeline markers start at the lead-time boundary and remain visible when overdue', () => {
 	const r = { ...reminder('once'), overrideEmoji: true, leadDays: 3 };
-	assert.equal(reminderOverridesEmoji(r, r.start, '2026-10-27'), false);
-	assert.equal(reminderOverridesEmoji(r, r.start, '2026-10-28'), true);
-	assert.equal(reminderOverridesEmoji(r, r.start, '2026-11-01'), true);
-	assert.equal(reminderOverridesEmoji({ ...r, leadDays: 0 }, r.start, '2026-10-30'), false);
-	assert.equal(reminderOverridesEmoji({ ...r, leadDays: 0 }, r.start, r.start), true);
-	assert.equal(reminderOverridesEmoji({ ...r, leadDays: 'always' }, r.start, '2020-01-01'), true);
-	assert.equal(reminderOverridesEmoji({ ...r, leadDays: 'always' }, '2026-11-01', r.start), false);
-	assert.equal(reminderOverridesEmoji({ ...r, overrideEmoji: false }, r.start, r.start), false);
+	assert.equal(reminderMarksTimeline(r, r.start, '2026-10-27'), false);
+	assert.equal(reminderMarksTimeline(r, r.start, '2026-10-28'), true);
+	assert.equal(reminderMarksTimeline(r, r.start, '2026-11-01'), true);
+	assert.equal(reminderMarksTimeline({ ...r, leadDays: 0 }, r.start, '2026-10-30'), false);
+	assert.equal(reminderMarksTimeline({ ...r, leadDays: 0 }, r.start, r.start), true);
+	assert.equal(reminderMarksTimeline({ ...r, leadDays: 'always' }, r.start, '2020-01-01'), true);
+	assert.equal(reminderMarksTimeline({ ...r, leadDays: 'always' }, '2026-11-01', r.start), false);
+	assert.equal(reminderMarksTimeline({ ...r, overrideEmoji: false }, r.start, r.start), false);
 });
 
-test('Done suppresses just one occurrence; Undo restores its override', () => {
+test('Done suppresses one occurrence and Undo restores its timeline marker', () => {
 	const r = { ...reminder('weekly'), overrideEmoji: true, leadDays: 'always' as const };
 	const done = setReminderCompleted(r, r.start, true);
-	assert.equal(reminderOverridesEmoji(done, r.start, r.start), false);
-	assert.equal(reminderOverridesEmoji(done, '2026-11-07', r.start), true);
+	assert.equal(reminderMarksTimeline(done, r.start, r.start), false);
+	assert.equal(reminderMarksTimeline(done, '2026-11-07', r.start), true);
 	assert.deepEqual(setReminderCompleted(done, r.start, true), done);
 	assert.deepEqual(setReminderCompleted(done, r.start, false), r);
 	assert.deepEqual(setReminderCompleted(r, '2026-11-01', true), r);

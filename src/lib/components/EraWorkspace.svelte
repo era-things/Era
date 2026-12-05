@@ -1,19 +1,21 @@
 <script lang="ts">
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
 	import { eraHref } from '../app-views';
 	import { asDate, formatDate, shortDateFormat, type DateKey } from '../calendar';
-	import { activeSortedEras, eraPalette, type Era } from '../eras';
+	import { activeSortedEras, type Era } from '../eras';
 	import { locationPalette } from '../locations';
+	import EraIcon from './EraIcon.svelte';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
 		horizontal,
-		displayedEmoji,
+		reminderMarked,
 		hoveredDay,
 		previewDay,
 		eraId,
@@ -25,7 +27,7 @@
 		dayEditor
 	}: {
 		horizontal: boolean;
-		displayedEmoji: (day: DateKey) => string;
+		reminderMarked: boolean;
 		hoveredDay?: DateKey;
 		previewDay: DateKey;
 		eraId: string | null;
@@ -74,11 +76,10 @@
 				? 'All'
 				: (selectedEra?.name ?? 'Custom')
 	);
-	const eraOption = (era: Era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright });
 	const archivedEras = $derived(eras.filter(({ archived }) => archived));
 	const filterGroups = $derived([
-		{ options: activeSortedEras(eras).map(eraOption) },
-		...(archivedEras.length ? [{ label: 'Archived', options: archivedEras.map(eraOption) }] : [])
+		{ options: activeSortedEras(eras) },
+		...(archivedEras.length ? [{ label: 'Archived', options: archivedEras }] : [])
 	]);
 
 	export function cancelMarkRange() {
@@ -138,9 +139,14 @@
 				clearSelected={nothingSelected}
 				ontoggle={toggleEraVisibility}
 				onisolate={isolateEra}
-			/>
+			>
+				{#snippet optionMark(era)}<EraIcon icon={era.icon} size={14} />{/snippet}
+			</VisibilityDropdown>
 		</div>
 		<div class="day-preview" role="group" aria-label="Day preview">
+			{#if reminderMarked}
+				<CircleAlert size={13} color="var(--danger)" aria-label="Reminder" />
+			{/if}
 			{#if previewLocation}
 				<span
 					class="preview-loc-swatch"
@@ -151,10 +157,9 @@
 					>{previewLocation.name}</span
 				>
 			{/if}
-			<time datetime={previewDay} title={formatDate(previewDay)}
-				>{displayedEmoji(previewDay)}
-				{shortDateFormat.format(asDate(previewDay))}</time
-			>
+			<time datetime={previewDay} title={formatDate(previewDay)}>
+				{shortDateFormat.format(asDate(previewDay))}
+			</time>
 		</div>
 	</div>
 {/snippet}

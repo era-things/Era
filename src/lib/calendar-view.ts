@@ -1,6 +1,6 @@
 import { addDays, isDateKey, yearOf, type DateKey } from './calendar';
 import type { CalendarData } from './data-export';
-import type { EraDay, EraNumberRange, eraStats } from './eras';
+import type { EraDay, eraStats } from './eras';
 
 export type CalendarScope = {
 	days: DateKey[];
@@ -9,9 +9,9 @@ export type CalendarScope = {
 
 export type EraSummary = {
 	count: number;
+	earliest: DateKey;
 	latest: DateKey;
 	stats: ReturnType<typeof eraStats>;
-	numberRange?: EraNumberRange;
 };
 
 export type LocationSummary = {
@@ -58,6 +58,7 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 		...days,
 		timelineColor: base.timelineColor,
 		eras: base.eras,
+		focusedEraId: base.focusedEraId,
 		locations: base.locations,
 		reminders: base.reminders,
 		layout: base.layout,

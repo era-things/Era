@@ -3,7 +3,7 @@
 	import type { EraSummary } from '../calendar-view';
 	import type { Era, EraDays } from '../eras';
 	import { locationPalette, type Location, type LocationDays } from '../locations';
-	import { timelineEraColors } from '../timeline-eras';
+	import { timelineEraStamps } from '../timeline-eras';
 	import { timelineLocationBands } from '../timeline-locations';
 	import {
 		TIMELINE_GAP,
@@ -19,10 +19,12 @@
 	import type { ViewMode } from '../view-state';
 	import type { CalendarData } from '../data-export';
 	import DaySquare from './DaySquare.svelte';
+	import EraGantt from './EraGantt.svelte';
 	import WeeklyHours from './WeeklyHours.svelte';
 	import WeeklyTrends from './WeeklyTrends.svelte';
 
 	const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+	const weekdayGutter = 24;
 
 	let {
 		firstYear,
@@ -33,7 +35,7 @@
 		hoveredDay,
 		mode,
 		cellSize,
-		displayedEmoji,
+		hasReminderMarker,
 		eras,
 		eraDays,
 		eraSummaries,
@@ -53,7 +55,7 @@
 		hoveredDay?: DateKey;
 		mode: ViewMode;
 		cellSize: number;
-		displayedEmoji: (day: DateKey) => string;
+		hasReminderMarker: (day: DateKey) => boolean;
 		eras: Era[];
 		eraDays: EraDays;
 		eraSummaries: Record<string, EraSummary>;
@@ -74,8 +76,11 @@
 	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns));
 	let start = $state(0);
 	let end = $state(0);
-	let visibleFirstColumn = $state(0);
-	let visibleLastColumn = $state(0);
+	let visibleLeft = $state(0);
+	let visibleRight = $state(0);
+	let animateRows = $state(false);
+	const visibleFirstColumn = $derived(Math.max(0, Math.floor(visibleLeft / layout.pitch)));
+	const visibleLastColumn = $derived(Math.min(layout.cols, Math.ceil(visibleRight / layout.pitch)));
 	let windowLayout: TimelineLayout | undefined;
 	let currentWindow: TimelineWindow | undefined;
 	function pinnedIndex(day: DateKey | undefined) {
@@ -103,7 +108,7 @@
 	});
 	const years = $derived(timelineYears(range));
 	const months = $derived(timelineMonths(range, layout.padding));
-	const eraColors = $derived(eras.length ? timelineEraColors(eras, eraDays, eraSummaries) : undefined);
+	const timelineEras = $derived(eras.length ? timelineEraStamps(eras, eraDays, eraSummaries) : undefined);
 	const locationStyles = $derived(
 		new Map(
 			locations.map((item) => [item.id, { name: item.name, color: locationPalette(item).medium }])
@@ -152,14 +157,16 @@
 		return grid && { grid, layout };
 	}
 
-	export function updateWindow(viewport: HTMLElement, offset = timelineOffset(viewport, grid!)) {
+	export function updateWindow(
+		viewport: HTMLElement,
+		offset = timelineOffset(viewport, grid!),
+		animate = false
+	) {
 		if (!grid) return;
 		if (horizontal) {
-			visibleFirstColumn = Math.max(0, Math.floor((-offset.x + 30) / layout.pitch));
-			visibleLastColumn = Math.min(
-				layout.cols,
-				Math.ceil((-offset.x + viewport.clientWidth) / layout.pitch)
-			);
+			animateRows = animate;
+			visibleLeft = weekdayGutter - offset.x;
+			visibleRight = viewport.clientWidth - offset.x;
 		}
 		const next = layout.window(
 			horizontal ? -offset.x : -offset.y,
@@ -174,7 +181,10 @@
 	}
 </script>
 
-<div class={horizontal ? 'horizontal-timeline' : 'vertical-timeline'}>
+<div
+	class={horizontal ? 'horizontal-timeline' : 'vertical-timeline'}
+	style:--weekday-gutter={horizontal ? weekdayGutter + 'px' : undefined}
+>
 	{#if horizontal}
 		<div
 			class="horizontal-years"
@@ -189,7 +199,7 @@
 				</div>
 			{/each}
 		</div>
-		<div class="weekday-labels" aria-hidden="true">
+		<div class="timeline-axis weekday-labels" aria-hidden="true">
 			{#each weekdays as weekday}<span>{weekday}</span>{/each}
 		</div>
 	{:else}
@@ -235,9 +245,10 @@
 				y={position.row * layout.pitch}
 				{today}
 				{selected}
-				emoji={displayedEmoji(day)}
+				reminderMarked={hasReminderMarker(day)}
 				location={locId ? locationStyles.get(locId) : undefined}
-				eraColors={eraColors?.[day]}
+				eraDay={timelineEras?.[day]}
+				compactStamps={cellSize < 24}
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
 				{onNavigate}
@@ -247,6 +258,7 @@
 		{/each}
 	</div>
 	{#if horizontal}
+		<EraGantt {layout} {today} {visibleLeft} {visibleRight} {animateRows} />
 		<WeeklyHours
 			{eras}
 			{eraDays}
@@ -319,13 +331,21 @@
 	}
 	.horizontal-timeline {
 		--month-row-height: 14px;
-		--weekday-gutter: 30px;
 		display: grid;
 		grid-template-columns: var(--weekday-gutter) max-content;
 		grid-template-rows: var(--month-row-height) auto;
 		width: max-content;
 		min-width: 100%;
-		padding: 2px 12px 12px;
+		padding: 2px 12px 12px 0;
+	}
+	.horizontal-timeline > :global(.timeline-axis) {
+		grid-column: 1;
+		position: sticky;
+		inset-inline-start: 0;
+		z-index: 4;
+		background: var(--paper);
+		font-size: 9px;
+		color: var(--muted);
 	}
 	.horizontal-years {
 		--tick-start: calc((var(--cell) - 1px) / 2);
@@ -376,25 +396,18 @@
 		white-space: nowrap;
 	}
 	.weekday-labels {
-		grid-column: 1;
 		grid-row: 2;
 		display: grid;
 		grid-template-rows: repeat(7, var(--cell));
 		gap: var(--gap);
-		position: sticky;
-		left: 0;
-		background: var(--paper);
-		z-index: 4;
-		font-size: 9px;
 		line-height: var(--cell);
-		color: var(--muted);
 	}
 	.weekday-labels::before {
 		content: '';
 		position: absolute;
 		inset-inline: 0;
-		inset-block-end: 100%;
-		block-size: var(--month-row-height);
+		inset-block: calc(-1 * var(--month-row-height)) calc(1px - var(--gap));
+		z-index: -1;
 		background: inherit;
 	}
 	.horizontal-days {
@@ -402,9 +415,11 @@
 		grid-row: 2;
 	}
 	@media (max-width: 560px) {
-		.vertical-timeline,
-		.horizontal-timeline {
+		.vertical-timeline {
 			padding-inline: 8px;
+		}
+		.horizontal-timeline {
+			padding-inline-end: 8px;
 		}
 	}
 </style>

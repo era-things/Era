@@ -122,12 +122,12 @@
 		<div class="override-controls">
 			<label class="override-toggle"
 				><input type="checkbox" bind:checked={draft.overrideEmoji} /><span
-					>Override emoji with ❗</span
+					>Show on timeline</span
 				></label
 			>
 			{#if draft.overrideEmoji}
 				<div class="lead-inputs">
-					<select aria-label="Show override" class="era-field lead-mode" bind:value={draft.leadMode}
+					<select aria-label="Reminder marker timing" class="era-field lead-mode" bind:value={draft.leadMode}
 						><option value="days">Days before</option><option value="always">Always</option></select
 					>
 					{#if draft.leadMode === 'days'}<input

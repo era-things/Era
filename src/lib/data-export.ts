@@ -14,6 +14,7 @@ import type { CounterDays, LayoutState, TimeDays, WidgetValues } from './widgets
 export type CalendarData = {
 	timelineColor: string;
 	eras: Era[];
+	focusedEraId: string | null;
 	eraDays: EraDays;
 	locations: Location[];
 	locationDays: LocationDays;

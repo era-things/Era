@@ -54,16 +54,16 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 	await expect(page.locator('.range-day')).toHaveCount(3);
 	const range = page.getByRole('group', { name: 'Mark grid date range' });
 	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(square(first)).toHaveAttribute('data-era-state', 'marked');
-	await expect(square(last)).toHaveAttribute('data-era-state', 'marked');
+	await expect(square(first).locator('.era-stamps svg')).toHaveCount(1);
+	await expect(square(last).locator('.era-stamps svg')).toHaveCount(1);
 	await expect
 		.poll(async () =>
 			Object.keys((await (await request.get('/api/eras/project')).json()).days).sort()
 		)
 		.toEqual([first, middle, last]);
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(square(first)).not.toHaveAttribute('data-era-state');
-	await expect(square(middle)).toHaveAttribute('data-era-state', 'marked');
+	await expect(square(first).locator('.era-stamps')).toHaveCount(0);
+	await expect(square(middle).locator('.era-stamps svg')).toHaveCount(1);
 	await expect
 		.poll(async () => Object.keys((await (await request.get('/api/eras/project')).json()).days))
 		.toEqual([middle]);
@@ -72,9 +72,9 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 	await square(first).click();
 	await expect(page.locator('.range-day')).toHaveCount(3);
 	await range.getByRole('button', { name: 'Unmark days' }).click();
-	await expect(square(middle)).not.toHaveAttribute('data-era-state');
+	await expect(square(middle).locator('.era-stamps')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(square(middle)).toHaveAttribute('data-era-state', 'marked');
+	await expect(square(middle).locator('.era-stamps svg')).toHaveCount(1);
 
 	const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
 	const resize = page.getByRole('separator', { name: 'Resize timeline sidebar' });
@@ -241,7 +241,7 @@ test('range picking previews hovered spans, works in vertical grid view, and lau
 	await expect(range).toContainText('3 days');
 	await square(last).click();
 	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(square(middle)).toHaveAttribute('data-era-state', 'marked');
+	await expect(square(middle).locator('.era-stamps svg')).toHaveCount(1);
 
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
 	await page.getByRole('tab', { name: 'Eras stack' }).click();

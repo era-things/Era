@@ -6,7 +6,7 @@
 	import { createAppState, setAppState } from '../../lib/app-state.svelte';
 	import { daysAround, decadeRange, type CalendarScope } from '../../lib/calendar-view';
 	import { addDays, relativeDay, watchEraToday, type DateKey } from '../../lib/calendar';
-	import { reminderOverridesEmoji } from '../../lib/reminders';
+	import { reminderMarksTimeline } from '../../lib/reminders';
 	import { createTimelineController, gridDayTarget } from '../../lib/timeline-controller.svelte';
 	import { TIMELINE_GAP } from '../../lib/timeline-grid';
 	import type { Era } from '../../lib/eras';
@@ -44,13 +44,9 @@
 		getToday: () => app.today
 	});
 
-	const reminders = $derived(app.data.reminders);
-	const emojiReminders = $derived(reminders.filter((reminder) => reminder.overrideEmoji));
-	const emojis = $derived(app.data.emojis);
-	function displayedEmoji(day: DateKey) {
-		return emojiReminders.some((reminder) => reminderOverridesEmoji(reminder, day, app.today))
-			? '❗'
-			: (emojis[day] ?? '');
+	const timelineReminders = $derived(app.data.reminders.filter((reminder) => reminder.overrideEmoji));
+	function hasReminderMarker(day: DateKey) {
+		return timelineReminders.some((reminder) => reminderMarksTimeline(reminder, day, app.today));
 	}
 
 	$effect(() => {
@@ -123,7 +119,7 @@
 			hoveredDay={tl.hoveredDay}
 			mode={tl.mode}
 			cellSize={tl.cellSize}
-			{displayedEmoji}
+			{hasReminderMarker}
 			{eras}
 			eraDays={app.data.eraDays}
 			eraSummaries={app.eraSummaries}
@@ -191,7 +187,7 @@
 				bind:this={tl.eraWorkspace}
 				bind:eraVisibility={tl.eraVisibility}
 				bind:sidebarTab={tl.sidebarTab}
-				{displayedEmoji}
+				reminderMarked={hasReminderMarker(tl.previewDay)}
 				hoveredDay={tl.hoveredDay}
 				previewDay={tl.previewDay}
 				{eraId}

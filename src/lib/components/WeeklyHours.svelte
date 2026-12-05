@@ -153,7 +153,7 @@
 </script>
 
 {#if data}
-	<div class="hours-scale" style:--inset={inset + 'px'} aria-hidden="true">
+	<div class="timeline-axis hours-scale" style:--inset={inset + 'px'} aria-hidden="true">
 		{#each ticks as hours (hours)}
 			<span>{hours}h</span>
 		{/each}
@@ -271,23 +271,16 @@
 <style>
 	.hours-scale,
 	.hours-chart {
-		grid-row: 3;
+		grid-row: 4;
 		margin-top: 6px;
 	}
 	.hours-scale {
-		grid-column: 1;
-		position: sticky;
-		left: 0;
-		z-index: 4;
-		background: var(--paper);
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
 		padding-block: calc(var(--inset) - 7px);
-		font-size: 9px;
 		line-height: 14px;
 		font-variant-numeric: tabular-nums;
-		color: var(--muted);
 	}
 	.hours-chart {
 		grid-column: 2;

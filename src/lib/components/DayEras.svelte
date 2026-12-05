@@ -5,6 +5,7 @@
 	import { eraHref } from '../app-views';
 	import type { DateKey } from '../calendar';
 	import { eraPalette } from '../eras';
+	import EraIcon from './EraIcon.svelte';
 	import MenuPopover from './MenuPopover.svelte';
 
 	let { day }: { day: DateKey } = $props();
@@ -42,7 +43,9 @@
 				<div class="tags">
 					{#each linked as era (era.id)}
 						<span class="tag" style:--era-fill={eraPalette(era).faint}>
-							<a class="era-truncate" href={eraHref(page.url.pathname, era.id)} title={era.name}>{era.name}</a>
+							<a class="era-truncate" href={eraHref(page.url.pathname, era.id)} title={era.name}>
+								<EraIcon icon={era.icon} size={12} />{era.name}
+							</a>
 							{#if entries[era.id]?.marked}
 								<button
 									type="button"
@@ -84,6 +87,10 @@
 	a {
 		padding: 3px 5px;
 		color: var(--ink);
+	}
+	a :global(svg) {
+		margin-inline-end: 4px;
+		vertical-align: -2px;
 	}
 	a:hover {
 		text-decoration: underline;
