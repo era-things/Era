@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy } from 'svelte';
@@ -12,7 +13,15 @@
 	} from '../era-icons';
 	import EraIcon from './EraIcon.svelte';
 
-	let { value = $bindable<IconId | undefined>() }: { value?: IconId } = $props();
+	let {
+		value,
+		kind,
+		onchange
+	}: {
+		value?: IconId;
+		kind: 'day' | 'era';
+		onchange: (icon: IconId | undefined) => boolean | void;
+	} = $props();
 	const rowHeight = 68;
 	const overscan = 2;
 	let open = $state(false);
@@ -30,7 +39,8 @@
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	const selectedId = $props.id();
 	const resultsId = selectedId + '-results';
-	const selectedName = $derived(eraIconName(value ?? DEFAULT_ERA_ICON));
+	const selectedName = $derived(kind === 'era' || value ? eraIconName(value ?? DEFAULT_ERA_ICON) : undefined);
+	const selectedLabel = $derived(selectedName && eraIconLabel(selectedName));
 	const columns = $derived(Math.min(6, Math.max(2, Math.floor(width / 84))));
 	const results = $derived(catalog?.searchEraIcons(searchQuery) ?? []);
 	const rowCount = $derived(Math.ceil(results.length / columns));
@@ -91,9 +101,8 @@
 		void loadCatalog();
 	}
 
-	function choose(id: IconId) {
-		value = id;
-		open = false;
+	function choose(id?: IconId) {
+		if (onchange(id) !== false) open = false;
 	}
 
 	function moveTo(index: number) {
@@ -139,13 +148,20 @@
 <Dialog.Root bind:open onOpenChange={changeOpen}>
 	<Dialog.Trigger
 		type="button"
-		class="era-btn era-icon-trigger"
-		aria-label="Choose era icon"
-		aria-describedby={selectedId}
+		class={kind === 'day' ? 'era-icon-btn lg day-icon-trigger' : 'era-btn era-icon-trigger'}
+		aria-label={kind === 'day' ? 'Choose day icon' : 'Choose era icon'}
+		aria-describedby={kind === 'era' ? selectedId : undefined}
+		title={kind === 'day' ? (selectedLabel ? `Change day icon (${selectedLabel})` : 'Choose day icon') : undefined}
 	>
-		<EraIcon icon={value} size={17} />
-		<span>Icon</span>
-		<span id={selectedId} class="current-icon">{eraIconLabel(selectedName)}</span>
+		{#if kind === 'day' && !value}
+			<ImagePlus size={19} strokeWidth={1.5} aria-hidden="true" />
+		{:else}
+			<EraIcon icon={value} size={kind === 'day' ? 20 : 17} />
+		{/if}
+		{#if kind === 'era'}
+			<span>Icon</span>
+			<span id={selectedId} class="current-icon">{selectedLabel}</span>
+		{/if}
 	</Dialog.Trigger>
 	<Dialog.Portal>
 		<Dialog.Overlay class="era-icon-overlay" />
@@ -159,10 +175,15 @@
 		>
 			<div class="picker" style:--columns={columns} style:--row-height={rowHeight + 'px'}>
 				<header>
-					<Dialog.Title class="picker-title">Era icon</Dialog.Title>
-					<Dialog.Close type="button" class="era-icon-btn" aria-label="Close icon picker">
-						<X size={18} aria-hidden="true" />
-					</Dialog.Close>
+					<Dialog.Title class="picker-title">{kind === 'day' ? 'Day icon' : 'Era icon'}</Dialog.Title>
+					<div class="picker-actions">
+						{#if kind === 'day' && value}
+							<button type="button" class="era-btn-sm" onclick={() => choose()}>Clear icon</button>
+						{/if}
+						<Dialog.Close type="button" class="era-icon-btn" aria-label="Close icon picker">
+							<X size={18} aria-hidden="true" />
+						</Dialog.Close>
+					</div>
 				</header>
 				<div class="search">
 					<Search size={17} aria-hidden="true" />
@@ -240,6 +261,13 @@
 		justify-self: start;
 		gap: 7px;
 	}
+	:global(.day-icon-trigger) {
+		border: 1px solid var(--line);
+		background: var(--paper);
+	}
+	:global(.day-icon-trigger .lucide-image-plus) {
+		color: var(--muted);
+	}
 	.current-icon {
 		color: var(--muted);
 	}
@@ -267,6 +295,11 @@
 		align-items: center;
 		justify-content: space-between;
 		margin-bottom: 8px;
+	}
+	.picker-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.picker :global(.picker-title) {
 		font-size: 15px;

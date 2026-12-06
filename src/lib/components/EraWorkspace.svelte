@@ -1,18 +1,13 @@
 <script lang="ts">
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
-	import { eraHref } from '../app-views';
 	import { asDate, formatDate, shortDateFormat, type DateKey } from '../calendar';
-	import { activeSortedEras, type Era } from '../eras';
+	import type { Era } from '../eras';
 	import { locationPalette } from '../locations';
 	import type { TimelinePeriod } from '../timeline-period';
-	import EraIcon from './EraIcon.svelte';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
-	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
 		horizontal,
@@ -23,9 +18,9 @@
 		previewDay,
 		eraId,
 		routeEra,
-		eraVisibility = $bindable<Set<string> | undefined>(undefined),
 		sidebarTab = $bindable<SidebarTab>('day'),
 		onSelectDay,
+		timelineScrollbar,
 		timeline,
 		dayEditor
 	}: {
@@ -37,12 +32,11 @@
 		previewDay: DateKey;
 		eraId: string | null;
 		routeEra: Era | undefined;
-		eraVisibility?: Set<string>;
 		sidebarTab?: SidebarTab;
 		onSelectDay: (day: DateKey, openDay?: boolean) => void;
+		timelineScrollbar: Snippet;
 		timeline: Snippet<
 			[
-				eras: Era[],
 				markRange: readonly [DateKey, DateKey] | undefined,
 				onSelect: (day: DateKey, extend?: boolean) => void,
 				onSelectEra: (id: string) => void
@@ -52,7 +46,6 @@
 	} = $props();
 
 	const app = getAppState();
-	const eras = $derived(app.data.eras);
 	const locations = $derived(app.data.locations);
 	const previewLocation = $derived.by(() => {
 		const id = app.data.locationDays[previewDay];
@@ -65,28 +58,6 @@
 	let rangeTools = $state<EraRangeTools>();
 
 	const markRange = $derived(rangeTools?.getMarkRange());
-	const visibleEras = $derived.by(() => {
-		const defaultEras = routeEra ? [routeEra] : eras;
-		const visibility = eraVisibility;
-		if (!visibility) return defaultEras;
-		const filtered = eras.filter(({ id }) => visibility.has(id));
-		return filtered.length || visibility.size === 0 ? filtered : defaultEras;
-	});
-	const visibleEraIds = $derived(new Set(visibleEras.map(({ id }) => id)));
-	const nothingSelected = $derived(eraVisibility?.size === 0);
-	const selectedEra = $derived(visibleEras.length === 1 ? visibleEras[0] : undefined);
-	const filterLabel = $derived(
-		nothingSelected
-			? 'Nothing'
-			: visibleEras.length === eras.length
-				? 'All'
-				: (selectedEra?.name ?? 'Custom')
-	);
-	const archivedEras = $derived(eras.filter(({ archived }) => archived));
-	const filterGroups = $derived([
-		{ options: activeSortedEras(eras) },
-		...(archivedEras.length ? [{ label: 'Archived', options: archivedEras }] : [])
-	]);
 
 	export function cancelMarkRange() {
 		rangeTools?.cancel();
@@ -104,29 +75,6 @@
 		if (rangeTools?.pickDay(day, extend)) return;
 		onSelectDay(day);
 	}
-
-	function toggleEraVisibility(id: string) {
-		const next = new Set(visibleEraIds);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		eraVisibility = next;
-	}
-
-	function isolateEra(id: string) {
-		eraVisibility = new Set([id]);
-	}
-
-	async function resetEraVisibility() {
-		if (eraId !== null) await goto(eraHref(page.url.pathname), { reset: false });
-		eraVisibility = undefined;
-	}
-
-	function removeEraVisibility(id: string) {
-		if (!eraVisibility?.has(id)) return;
-		const next = new Set(eraVisibility);
-		next.delete(id);
-		eraVisibility = next.size ? next : undefined;
-	}
 </script>
 
 {#snippet toolbar(markButton?: Snippet)}
@@ -138,23 +86,6 @@
 				<button type="button" aria-pressed={period === 'day'} onclick={() => onperiodchange('day')}>Day</button>
 			</div>
 		{/if}
-		<div class="era-filter">
-			<VisibilityDropdown
-				label={filterLabel}
-				accessibleLabel="Eras"
-				panelLabel="Visible eras"
-				groups={filterGroups}
-				visibleIds={visibleEraIds}
-				onreset={resetEraVisibility}
-				onclear={() => (eraVisibility = new Set())}
-				clearLabel="Nothing"
-				clearSelected={nothingSelected}
-				ontoggle={toggleEraVisibility}
-				onisolate={isolateEra}
-			>
-				{#snippet optionMark(era)}<EraIcon icon={era.icon} size={14} />{/snippet}
-			</VisibilityDropdown>
-		</div>
 		<div class="day-preview" role="group" aria-label="Day preview">
 			{#if reminderMarked}
 				<CircleAlert size={13} color="var(--danger)" aria-label="Reminder" />
@@ -181,8 +112,11 @@
 	class={['view-workspace', horizontal ? 'with-era-workspace' : 'with-day-panel']}
 >
 	<div class="era-timeline" bind:clientWidth={eraTimelineWidth}>
-		<EraRangeTools bind:this={rangeTools} {visibleEras} {hoveredDay} {toolbar} />
-		{@render timeline(visibleEras, markRange, pickGridDay, (id) => void sidebar?.openEra(id))}
+		{#if horizontal}
+			{@render timelineScrollbar()}
+		{/if}
+		<EraRangeTools bind:this={rangeTools} preferredEra={routeEra} {hoveredDay} {toolbar} />
+		{@render timeline(markRange, pickGridDay, (id) => void sidebar?.openEra(id))}
 	</div>
 	<EraSidebar
 		bind:this={sidebar}
@@ -192,8 +126,6 @@
 		resizable={horizontal}
 		{eraId}
 		unavailable={eraId !== null && !routeEra}
-		onShowEra={isolateEra}
-		onDeleteEra={removeEraVisibility}
 		onPickEraRange={(id) => rangeTools?.startForEra(id)}
 		onPickLocationRange={(id) => rangeTools?.startForLocation(id)}
 		{dayEditor}
@@ -224,10 +156,6 @@
 		position: relative;
 		z-index: 5;
 		margin: 8px var(--era-grid-margin, 12px) 3px;
-	}
-	.era-filter {
-		flex: 1;
-		min-width: 0;
 	}
 	.period-control {
 		display: inline-flex;
@@ -260,6 +188,7 @@
 		gap: 6px;
 		min-width: 0;
 		max-width: 45%;
+		margin-inline-start: auto;
 		min-height: 28px;
 		font-size: 12px;
 		white-space: nowrap;
@@ -287,16 +216,6 @@
 		.view-workspace.with-era-workspace {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: max-content auto;
-		}
-	}
-	@media (max-width: 375px) {
-		.with-day-panel .timeline-toolbar {
-			display: grid;
-			grid-template-columns: auto minmax(0, 1fr);
-		}
-		.with-day-panel .day-preview {
-			grid-column: 1 / -1;
-			justify-self: end;
 		}
 	}
 </style>

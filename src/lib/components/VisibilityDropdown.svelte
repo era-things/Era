@@ -13,9 +13,7 @@
 		groups,
 		visibleIds,
 		onreset,
-		onclear,
-		clearLabel = 'None',
-		clearSelected,
+		emptyLabel,
 		optionMark,
 		ontoggle,
 		onisolate
@@ -27,16 +25,14 @@
 		groups: { label?: string; options: T[] }[];
 		visibleIds: ReadonlySet<string>;
 		onreset: () => void;
-		onclear?: () => void;
-		clearLabel?: string;
-		clearSelected?: boolean;
+		emptyLabel?: string;
 		optionMark?: Snippet<[T]>;
 		ontoggle: (id: string) => void;
 		onisolate?: (id: string) => void;
 	} = $props();
 
 	const allSelected = $derived(
-		!clearSelected && groups.every(({ options }) => options.every(({ id }) => visibleIds.has(id)))
+		groups.every(({ options }) => options.every(({ id }) => visibleIds.has(id)))
 	);
 </script>
 
@@ -88,19 +84,12 @@
 				<ChevronDown size={13} aria-hidden="true" />
 			{/if}
 		{/snippet}
-		<button type="button" class="era-menu-item option" aria-pressed={allSelected} onclick={onreset}>
-			<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
-			All
-		</button>
-		{#if onclear}
-			<button
-				type="button"
-				class="era-menu-item option"
-				aria-pressed={clearSelected ?? !visibleIds.size}
-				onclick={onclear}
-			>
+		{#if emptyLabel && groups.every(({ options }) => !options.length)}
+			<p class="empty-options">{emptyLabel}</p>
+		{:else}
+			<button type="button" class="era-menu-item option" aria-pressed={allSelected} onclick={onreset}>
 				<span class="check" aria-hidden="true"><Check size={12} strokeWidth={2.5} /></span>
-				{clearLabel}
+				All
 			</button>
 		{/if}
 		{#each groups as group}
@@ -129,6 +118,11 @@
 	}
 	nav :global(button[aria-expanded='true']) {
 		background: var(--hover);
+	}
+	.empty-options {
+		padding: 4px 6px;
+		font-size: 12px;
+		color: var(--muted);
 	}
 	:global(.era-visibility-panel) {
 		display: grid;

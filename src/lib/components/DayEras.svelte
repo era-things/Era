@@ -5,6 +5,7 @@
 	import { eraHref } from '../app-views';
 	import type { DateKey } from '../calendar';
 	import { eraPalette } from '../eras';
+	import DayLocation from './DayLocation.svelte';
 	import EraIcon from './EraIcon.svelte';
 	import MenuPopover from './MenuPopover.svelte';
 
@@ -13,7 +14,6 @@
 	const app = getAppState();
 	const eras = $derived(app.data.eras);
 	const entries = $derived(app.data.eraDays[day] ?? {});
-	let choosing = $state(false);
 	const choices = $derived(eras.filter((era) => !era.archived && !entries[era.id]?.marked));
 	const choiceItems = $derived(
 		choices.map((era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright }))
@@ -25,44 +25,38 @@
 	}
 </script>
 
-{#if linked.length || eras.some(({ archived }) => !archived)}
-	<div class="day-eras" role="group" aria-label="Day eras">
+<div class="day-eras" role="group" aria-label="Day eras and backdrop">
+	<DayLocation {day} />
+	{#each linked as era (era.id)}
+		<span class="tag" style:--era-fill={eraPalette(era).faint}>
+			<a href={eraHref(page.url.pathname, era.id)} title={era.name}>
+				<EraIcon icon={era.icon} size={12} />
+				<span class="era-truncate">{era.name}</span>
+			</a>
+			{#if entries[era.id]?.marked}
+				<button
+					type="button"
+					class="era-icon-btn sm"
+					aria-label={'Unmark ' + era.name}
+					onclick={() => mark(era.id, false)}
+				>
+					<X size={12} strokeWidth={1.75} aria-hidden="true" />
+				</button>
+			{/if}
+		</span>
+	{/each}
+	{#if choices.length}
 		<MenuPopover
-			open={choosing && choices.length > 0}
-			onOpenChange={(next) => (choosing = next)}
 			items={choiceItems}
 			triggerClass="add-era"
 			triggerLabel="+ Era"
-			triggerHidden={!choices.length}
 			menuClass="choices"
 			menuRole="group"
 			menuAriaLabel="Choose era"
 			onselect={(item) => mark(item.id, true)}
-		>
-			{#snippet wrapTrigger(button)}
-				<div class="tags">
-					{#each linked as era (era.id)}
-						<span class="tag" style:--era-fill={eraPalette(era).faint}>
-							<a class="era-truncate" href={eraHref(page.url.pathname, era.id)} title={era.name}>
-								<EraIcon icon={era.icon} size={12} />{era.name}
-							</a>
-							{#if entries[era.id]?.marked}
-								<button
-									type="button"
-									class="era-icon-btn sm"
-									aria-label={'Unmark ' + era.name}
-									onclick={() => mark(era.id, false)}
-									><X size={12} strokeWidth={1.75} aria-hidden="true" /></button
-								>
-							{/if}
-						</span>
-					{/each}
-					{@render button()}
-				</div>
-			{/snippet}
-		</MenuPopover>
-	</div>
-{/if}
+		/>
+	{/if}
+</div>
 
 <style>
 	.day-eras {
@@ -70,8 +64,6 @@
 		--icon-btn-hover: var(--hover-soft);
 		margin-top: 10px;
 		font-size: 12px;
-	}
-	.tags {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -85,12 +77,16 @@
 		background: var(--era-fill);
 	}
 	a {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
 		padding: 3px 5px;
 		color: var(--ink);
 	}
-	a :global(svg) {
-		margin-inline-end: 4px;
-		vertical-align: -2px;
+	a :global(svg),
+	.tag > :global(button) {
+		flex: none;
 	}
 	a:hover {
 		text-decoration: underline;

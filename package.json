@@ -47,8 +47,6 @@
 		"@lucide/svelte": "^1.82.0",
 		"@silkdown/core": "file:vendor/silkdown",
 		"bits-ui": "^2.22.0",
-		"emoji-picker-element": "^1.29.1",
-		"emoji-picker-element-data": "^1.8.0",
 		"fuse.js": "^7.5.0",
 		"hono": "^4.13.23",
 		"lucide-static": "1.87.0",

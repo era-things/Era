@@ -1,5 +1,6 @@
 import type { DateKey } from './calendar';
 import type { DayEmojis } from './day-emojis';
+import type { DayIcons } from './day-icons';
 import type { DayNotes } from './day-notes';
 import type { Era, EraDays } from './eras';
 import type { GitHubActivity } from './github-activity';
@@ -18,6 +19,7 @@ export type CalendarData = {
 	locations: Location[];
 	locationDays: LocationDays;
 	emojis: DayEmojis;
+	dayIcons: DayIcons;
 	measures: MeasuresState;
 	reminders: Reminder[];
 	nutrition: NutritionDays;

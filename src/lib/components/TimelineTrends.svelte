@@ -3,8 +3,6 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
 	import type { DateKey } from '../calendar';
-	import type { Era, EraDays } from '../eras';
-	import type { MeasuresState } from '../measures';
 	import { readStorage, writeStorage } from '../storage';
 	import { periodStart, type TimelinePeriod } from '../timeline-period';
 	import {
@@ -16,14 +14,12 @@
 		WEEKLY_TRENDS_KEY,
 		type TrendDataInput
 	} from '../timeline-trends';
+	import ChartVisibilityButton from './ChartVisibilityButton.svelte';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
 	import TimelineTrendsTooltip, { type TrendTooltipItem } from './TimelineTrendsTooltip.svelte';
 
 	let {
-		eras = [],
-		eraDays,
 		trendData,
-		measures,
 		firstDay,
 		lastDay,
 		period,
@@ -36,10 +32,7 @@
 		cell,
 		pitch
 	}: {
-		eras?: Era[];
-		eraDays: EraDays;
-		trendData: Omit<TrendDataInput, 'eraDays' | 'measures'>;
-		measures: MeasuresState;
+		trendData: TrendDataInput;
 		firstDay: DateKey;
 		lastDay: DateKey;
 		period: TimelinePeriod;
@@ -53,32 +46,25 @@
 		pitch: number;
 	} = $props();
 
-	const sources = $derived(trendSources(eras, measures));
+	const trends = $derived(
+		timelineTrends(trendSources(trendData.measures), trendData, firstDay, lastDay, period)
+	);
+	const sources = $derived(trends.series.map(({ source }) => source));
 	const sourceGroups = $derived.by(() => {
 		const metric = sources.filter((s) => s.group === 'metric');
 		const measure = sources.filter((s) => s.group === 'measure');
-		const era = sources.filter((s) => s.group === 'era');
 		const toOptions = (list: typeof sources) =>
 			list.map(({ id, name, color }) => ({ id, name, color }));
 		return [
 			{ options: toOptions(metric) },
-			...(measure.length ? [{ label: 'Measures', options: toOptions(measure) }] : []),
-			...(era.length ? [{ label: 'Eras', options: toOptions(era) }] : [])
+			...(measure.length ? [{ label: 'Measures', options: toOptions(measure) }] : [])
 		];
 	});
 
 	let selectedIds = $state(new Set<string>());
 
-	const validSelectedIds = $derived(
-		new Set(sources.filter((s) => selectedIds.has(s.id)).map((s) => s.id))
-	);
-	const activeSources = $derived(sources.filter((s) => validSelectedIds.has(s.id)));
-
-	const trends = $derived(
-		activeSources.length
-			? timelineTrends(activeSources, { ...trendData, measures, eraDays }, firstDay, lastDay, period)
-			: undefined
-	);
+	const activeSeries = $derived(trends.series.filter(({ source }) => selectedIds.has(source.id)));
+	const validSelectedIds = $derived(new Set(activeSeries.map(({ source }) => source.id)));
 
 	function setSelectedTrends(ids: Iterable<string>) {
 		selectedIds = new Set(ids);
@@ -103,7 +89,7 @@
 	const columnsPerChunk = 16;
 	const start = $derived(Math.floor(firstColumn / columnsPerChunk) * columnsPerChunk);
 	const end = $derived(
-		Math.min(Math.ceil(lastColumn / columnsPerChunk) * columnsPerChunk, trends?.dates.length ?? 0)
+		Math.min(Math.ceil(lastColumn / columnsPerChunk) * columnsPerChunk, trends.dates.length)
 	);
 
 	const scaleStart = $derived(
@@ -111,35 +97,33 @@
 	);
 	const scaleEnd = $derived(
 		visibleLastColumn > visibleFirstColumn
-			? Math.min(visibleLastColumn, trends?.dates.length ?? visibleLastColumn)
+			? Math.min(visibleLastColumn, trends.dates.length)
 			: end
 	);
 
 	const plots = $derived(
-		trends
-			? trends.series.map((series, index) =>
-					trendSeriesPlot(
-						series,
-						trends.dates,
-						start,
-						end,
-						index === 0 ? firstTop : top,
-						bottom,
-						cell,
-						pitch,
-						currentPeriod,
-						scaleStart,
-						scaleEnd
-					)
-				)
-			: []
+		activeSeries.map((series, index) =>
+			trendSeriesPlot(
+				series,
+				trends.dates,
+				start,
+				end,
+				index === 0 ? firstTop : top,
+				bottom,
+				cell,
+				pitch,
+				currentPeriod,
+				scaleStart,
+				scaleEnd
+			)
+		)
 	);
 	const dotRadius = $derived(Math.max(2, Math.min(3, cell * 0.125)));
 
 	let pointer = $state<{ index: number; trackId: string; x: number; y: number; barY?: number }>();
 
 	const hoveredPeriodIndex = $derived(
-		trends
+		activeSeries.length
 			? (pointer?.index ??
 					(hoveredDay ? trends.dates.indexOf(periodStart(hoveredDay, period)) : -1))
 			: -1
@@ -220,7 +204,7 @@
 		groups={sourceGroups}
 		visibleIds={validSelectedIds}
 		onreset={() => setSelectedTrends(sources.map(({ id }) => id))}
-		onclear={() => setSelectedTrends([])}
+		emptyLabel="No logged trends"
 		ontoggle={toggleTrend}
 		onisolate={(id) => setSelectedTrends([id])}
 	/>
@@ -278,6 +262,9 @@
 				{/if}
 			</div>
 		</div>
+		{#if trackIndex === 0}
+			<ChartVisibilityButton chart="trends" onclick={() => setSelectedTrends([])} />
+		{/if}
 		{#each hoveredPeriodIndex >= 0 ? [hoveredPeriodIndex] : [] as index (index)}
 			<div
 				class="trends-week-hover"

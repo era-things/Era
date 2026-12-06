@@ -33,6 +33,12 @@ test('number and boolean linked values can be edited without losing a previous t
 	await expect(drawer.getByTitle('Total', { exact: true }).locator('dd')).toHaveText('18');
 	await expect(drawer.getByTitle('Average', { exact: true }).locator('dd')).toHaveText('6');
 	await expect(drawer.getByTitle('Minimum–maximum').locator('dd')).toHaveText('2–10');
+	const history = drawer.getByRole('list', { name: 'Linked days' });
+	await expect(history.getByRole('link')).toHaveCount(3);
+	const numericColors = await history.getByRole('link').evaluateAll((tiles) =>
+		tiles.map((tile) => getComputedStyle(tile).backgroundColor)
+	);
+	expect(new Set(numericColors).size).toBe(3);
 	await expect(square(low)).toHaveAccessibleName(/Training \(2\)$/);
 	await expect(square(middle)).toHaveAccessibleName(/Training \(6\)$/);
 	await expect(square(high)).toHaveAccessibleName(/Training \(10\)$/);
@@ -128,16 +134,11 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await winterCard.getByRole('button', { name: 'Mark days', exact: true }).click();
 	const history = winterCard.getByRole('region', { name: 'Era history' });
 	const list = history.getByRole('list', { name: 'Linked days' });
-	await history.getByRole('button', { name: 'Days 3' }).click();
+	await expect(history.getByRole('button', { name: 'Days 3' })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
 	await expect(list.getByRole('link')).toHaveCount(3);
-	const dateColumns = await list
-		.locator('time')
-		.evaluateAll((dates) =>
-			dates.map((date) => [...date.children].map((part) => part.getBoundingClientRect().x))
-		);
-	expect(dateColumns[0]).toHaveLength(4);
-	expect(dateColumns[1]).toEqual(dateColumns[0]);
-	expect(dateColumns[2]).toEqual(dateColumns[0]);
 	await list.locator(`a[href$="&day=${yesterday}"]`).click();
 	await expect(page).toHaveURL(new RegExp(`/eras\\?era=[^&]+&day=${yesterday}$`));
 	const day = page.getByRole('complementary', { name: 'Selected day' });
@@ -182,11 +183,11 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await expect(projectTag).toHaveAttribute('title', 'Pet Project (archived)');
 	await expect(projectTag).toHaveAttribute('aria-selected', 'true');
 	await expect(projectCard.getByRole('button', { name: 'Restore' })).toBeVisible();
-	const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
+	const selector = page.getByRole('navigation', { name: 'Hours chart sources' });
 	const trigger = selector.locator('button[aria-expanded]');
-	const filters = selector.getByRole('group', { name: 'Visible eras' });
+	const filters = page.getByRole('group', { name: 'Visible hour sources' });
 	const archivedEra = filters.getByRole('button', { name: 'Pet Project' });
-	await expect(trigger).toHaveText('Pet Project');
+	await expect(trigger).toHaveText('Hours (1)');
 	const eraPath = new URL(page.url()).search;
 	const id = new URLSearchParams(eraPath).get('era');
 	await expect
@@ -196,25 +197,20 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await expect(projectTag).toHaveAttribute('aria-selected', 'true');
 	await expect(projectHistory.getByTitle('Total time').locator('dd')).toHaveText('0h 35m');
-	await projectHistory.getByRole('button', { name: /^Days / }).click();
+	await trigger.click();
+	await expect(filters.getByText('Archived eras', { exact: true })).toBeVisible();
+	await expect(archivedEra).toHaveAttribute('aria-pressed', 'true');
+	await archivedEra.press('Escape');
 	await projectHistory.getByRole('list', { name: 'Linked days' }).getByRole('link').click();
 	await expect(day.getByRole('link', { name: 'Pet Project' })).toBeVisible();
 	await day.getByRole('button', { name: 'Remove Pet Project timer' }).click();
 	await expect(day.getByRole('link', { name: 'Pet Project' })).toHaveCount(0);
 	await expect(day.getByRole('link', { name: 'Winter Arc' })).toBeVisible();
-	await day.getByRole('button', { name: 'Add widget', exact: true }).click();
+	const addWidget = day.getByRole('button', { name: 'Add widget', exact: true });
+	await addWidget.click();
 	await expect(day.getByRole('button', { name: 'Pet Project timer', exact: true })).toHaveCount(0);
+	await addWidget.press('Escape');
 	await stackTab.click();
-	await trigger.click();
-	await expect(archivedEra).toHaveAttribute('aria-pressed', 'true');
-	await filters.getByRole('button', { name: 'All', exact: true }).click();
-	await expect(trigger).toHaveText('All');
-	if (!(await filters.isVisible())) await trigger.click();
-	await expect(filters.getByText('Archived', { exact: true })).toBeVisible();
-	await expect(archivedEra).toHaveAttribute('aria-pressed', 'true');
-	await archivedEra.dblclick();
-	await expect(trigger).toHaveText('Pet Project');
-	await archivedEra.press('Escape');
 	await projectCard.getByRole('button', { name: 'Restore' }).click();
 	await expect(projectCard.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
 	await expect
@@ -264,14 +260,14 @@ test('deleting an era via edit requires confirmation and deletes all marked days
 	await expect(focusCard).toHaveCount(0);
 	await expect(keepCard).toBeVisible();
 	await expect(page).toHaveURL(/\/eras$/);
-	await expect(page.locator('#day-' + dayB + ' .era-stamps')).toHaveCount(0);
+	await expect(page.locator('#day-' + dayB)).not.toHaveAccessibleName(/Focus/);
 	await expect
 		.poll(async () => (await request.get('/api/eras/focus')).status())
 		.toBe(404);
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await expect(stack.getByRole('article', { name: 'Focus' })).toHaveCount(0);
-	await expect(page.locator('#day-' + dayB + ' .era-stamps')).toHaveCount(0);
+	await expect(page.locator('#day-' + dayB)).not.toHaveAccessibleName(/Focus/);
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).eraDays)
 		.toEqual({ [dayA]: { keep: { marked: true } } });
@@ -317,8 +313,13 @@ test('era icons can be searched, set on creation, and edited independently of th
 	const card = page.getByRole('article', { name: 'Sunset' });
 	await card.getByRole('button', { name: 'Mark date range' }).click();
 	await card.getByRole('button', { name: 'Mark days', exact: true }).click();
-	const stamp = page.locator('#day-' + today + ' .era-stamps svg');
-	await expect(stamp).toHaveClass(/lucide-dumbbell/);
+	await expect(page.locator('#day-' + today)).toHaveAccessibleName(/Sunset$/);
+	await expect(page.locator('#day-' + today + ' svg')).toHaveCount(0);
+	const dayTab = page.getByRole('tab', { name: 'Selected day' });
+	const icon = page.getByRole('group', { name: 'Day eras' }).getByRole('link', { name: 'Sunset' }).locator('svg');
+	await dayTab.click();
+	await expect(icon).toHaveClass(/lucide-dumbbell/);
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
 	await card.getByRole('button', { name: 'Edit', exact: true }).click();
 	await pickerTrigger.click();
 	await expect(search).toHaveValue('');
@@ -334,117 +335,10 @@ test('era icons can be searched, set on creation, and edited independently of th
 		.poll(async () => (await (await request.get('/api/data')).json()).eras[0])
 		.toMatchObject({ icon: 'ZodiacCapricorn', palette: '#e11d48' });
 	await page.reload();
-	await expect(stamp).toHaveClass(/lucide-zodiac-capricorn/);
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	await dayTab.click();
+	await expect(icon).toHaveClass(/lucide-zodiac-capricorn/);
 	await expect
-		.poll(() => stamp.locator('use').evaluate((node) => (node as SVGUseElement).getBBox().width))
+		.poll(() => icon.locator('use').evaluate((node) => (node as SVGUseElement).getBBox().width))
 		.toBeGreaterThan(0);
-});
-
-test('era stamp controls preview and save stable variations across views and reloads', async ({
-	page,
-	context,
-	request
-}) => {
-	const today = await fetchToday(request);
-	const yesterday = addDays(today, -1);
-	await seedData(request, {
-		...emptyCalendar(),
-		eras: [{ id: 'reading', name: 'Reading', description: '', archived: false, linkedValue: 'none' }],
-		eraDays: { [today]: { reading: { marked: true } }, [yesterday]: { reading: { marked: true } } }
-	});
-	const other = await context.newPage();
-	await gotoReady(other, '/');
-	await gotoReady(page, '/eras');
-	const tile = (tab: typeof page, day = today) => tab.locator(`#day-${day} .era-stamp-icon`);
-	const style = (stamp: ReturnType<typeof tile>) => stamp.evaluate((element) => {
-		const icon = getComputedStyle(element.querySelector('svg')!);
-		return { opacity: getComputedStyle(element).opacity, width: icon.width, transform: icon.transform };
-	});
-	const defaultStyle = await style(tile(page));
-	expect(defaultStyle.opacity).toBe('1');
-	await expect(tile(other)).toHaveCSS('opacity', '1');
-
-	await page.getByRole('tab', { name: 'Eras stack' }).click();
-	const card = page.getByRole('article', { name: 'Reading' });
-	await card.getByRole('button', { name: 'Edit', exact: true }).click();
-	await card.getByText('Stamp appearance', { exact: true }).click();
-	await card.getByRole('spinbutton', { name: 'Size', exact: true }).fill('150');
-	await card.getByRole('spinbutton', { name: 'Rotation', exact: true }).fill('45');
-	const previewCell = card.locator('.stamp-preview .preview-cell').last();
-	const cellBounds = (await previewCell.boundingBox())!;
-	const iconBounds = (await previewCell.locator('svg').boundingBox())!;
-	expect(iconBounds.width).toBeLessThan(cellBounds.width);
-	expect(iconBounds.height).toBeLessThan(cellBounds.height);
-
-	for (const [label, value] of [
-		['Opacity', '60'],
-		['Opacity variation', '20'],
-		['Size', '75'],
-		['Size variation', '10'],
-		['Rotation', '20'],
-		['Rotation variation', '10']
-	]) {
-		await card.getByRole('spinbutton', { name: label, exact: true }).fill(value);
-	}
-	const preview = card.locator('.stamp-preview .era-stamp-icon').last();
-	const previewStyle = await style(preview);
-	expect(Number(previewStyle.opacity)).toBeLessThan(1);
-	expect(parseFloat(previewStyle.width)).toBeLessThan(parseFloat(defaultStyle.width));
-	expect(previewStyle.transform).not.toBe(defaultStyle.transform);
-	await card.getByRole('button', { name: 'Save changes' }).click();
-	await expect.poll(() => style(tile(page))).toEqual(previewStyle);
-	await expect.poll(() => style(tile(other))).toEqual(previewStyle);
-	const yesterdayStyle = await style(tile(page, yesterday));
-	expect(yesterdayStyle).not.toEqual(previewStyle);
-	await page.reload();
-	await expect.poll(() => style(tile(page))).toEqual(previewStyle);
-	await expect.poll(() => style(tile(page, yesterday))).toEqual(yesterdayStyle);
-});
-
-test('era stamp frequency hides icons between weekly dates and can return to daily', async ({
-	page,
-	request
-}) => {
-	const today = await fetchToday(request);
-	const first = addDays(today, -14);
-	const skipped = addDays(today, -1);
-	const unmarked = addDays(today, -7);
-	await seedData(request, {
-		...emptyCalendar(),
-		eras: [{ id: 'reading', name: 'Reading', description: '', archived: false, linkedValue: 'none' }],
-		eraDays: Object.fromEntries([today, skipped, first].map((day) => [day, { reading: { marked: true } }]))
-	});
-	await gotoReady(page, '/eras');
-	const square = (day: string) => page.locator('#day-' + day);
-	const stamp = (day: string) => square(day).locator('.era-stamp-icon');
-	const card = page.getByRole('article', { name: 'Reading' });
-	const frequency = card.getByRole('spinbutton', { name: 'Show every' });
-	async function openAppearance() {
-		await page.getByRole('tab', { name: 'Eras stack' }).click();
-		await card.getByRole('button', { name: 'Edit', exact: true }).click();
-		await card.getByText('Stamp appearance', { exact: true }).click();
-	}
-	await expect(stamp(skipped)).toHaveCount(1);
-	await openAppearance();
-	await expect(frequency).toHaveValue('1');
-	await expect(frequency).toHaveAttribute('max', '7');
-	await frequency.fill('7');
-	await expect(card.locator('.stamp-preview .era-stamp-icon')).toHaveCount(1);
-	await card.getByRole('button', { name: 'Save changes' }).click();
-	await expect(stamp(first)).toHaveCount(1);
-	await expect(stamp(today)).toHaveCount(1);
-	await expect(stamp(skipped)).toHaveCount(0);
-	await expect(square(skipped)).toHaveAccessibleName(/Reading$/);
-	await expect(stamp(unmarked)).toHaveCount(0);
-
-	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
-	await expect(page).toHaveURL('/');
-	await page.reload();
-	await expect(stamp(today)).toHaveCount(1);
-	await expect(stamp(skipped)).toHaveCount(0);
-	await openAppearance();
-	await expect(frequency).toHaveValue('7');
-	await frequency.fill('1');
-	await card.getByRole('button', { name: 'Save changes' }).click();
-	await expect(stamp(skipped)).toHaveCount(1);
 });

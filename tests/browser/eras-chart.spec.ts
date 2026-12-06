@@ -1,5 +1,6 @@
 import { addDays, weekdayOffset, yearOf } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
+import { WEEKLY_TRENDS_KEY } from '../../src/lib/timeline-trends';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
 
@@ -28,7 +29,6 @@ test('Gantt bars and labels open the matching era in the sidebar', async ({ page
 	const recentTag = tags.getByRole('tab', { name: 'Recent era', exact: true });
 	const olderTag = tags.getByRole('tab', { name: 'Older era', exact: true });
 	const olderCard = sidebar.getByRole('article', { name: 'Older era', exact: true });
-	const filter = page.getByRole('navigation', { name: 'Eras', exact: true });
 	await expect(sidebar).toBeHidden();
 
 	await recent.locator('.gantt-bar').click();
@@ -48,7 +48,7 @@ test('Gantt bars and labels open the matching era in the sidebar', async ({ page
 	await recent.getByText('Recent era', { exact: true }).click();
 	await expect(recentTag).toHaveAttribute('aria-selected', 'true');
 	await expect(recentTag).toBeInViewport();
-	await expect(filter.getByRole('button', { name: 'All', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Hours', exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/eras$/);
 });
 
@@ -194,7 +194,7 @@ extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the share
 	expect(label.x - (bar.x + bar.width)).toBeCloseTo(5, 0);
 	expect(label.y + label.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
 	await expect(chart.getByRole('listitem', { name: /^Active era · Active/ })).toHaveCount(1);
-	await expect(grid.locator('#day-' + friday + ' .era-stamp-icon')).toHaveCount(0);
+	await expect(grid.locator('#day-' + friday)).not.toHaveAccessibleName(/Recent era|Active era/);
 
 	await expect(grid.locator('.location-layer path')).toHaveCount(1);
 
@@ -233,9 +233,11 @@ extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the share
 		scaleOffset: 0
 	});
 
-	const filter = page.getByRole('navigation', { name: 'Eras', exact: true });
+	const filter = page.getByRole('navigation', { name: 'Hours chart sources' });
 	await filter.locator('button[aria-expanded]').click();
-	await filter.getByRole('button', { name: 'Nothing', exact: true }).click();
+	await page.getByRole('group', { name: 'Visible hour sources' }).getByRole('button', { name: 'Recent era', exact: true }).click();
+	await expect(hours).toHaveCount(0);
+	await expect(trend).toBeVisible();
 	await expect(chart.getByRole('listitem')).toHaveText(['Active era', 'Recent era']);
 });
 
@@ -367,7 +369,7 @@ fullTimelineTest('weekly bars mount only near the visible weeks', async ({ page,
 	const current = chart.locator('[fill="#9abb8b"]');
 	const trigger = page
 		.locator('.hours-chart')
-		.getByRole('button', { name: 'Other hours', exact: true });
+		.getByRole('button', { name: 'Hours (2)', exact: true });
 	await expect(current).toHaveCount(1);
 	await expect(early).toHaveCount(0);
 	await expect(trigger).toBeInViewport({ ratio: 1 });
@@ -441,7 +443,7 @@ extendedTimelineTest(
 		expect(await currentStripes.first().boundingBox()).toEqual(await project.last().boundingBox());
 		expect(await currentStripes.last().boundingBox()).toEqual(await training.last().boundingBox());
 		await expect(chart.locator('[fill="#d69aa8"]')).toHaveCount(0);
-		await expect(page.locator('#day-' + wednesday + ' .era-stamps svg')).toHaveCount(1);
+		await expect(page.locator('#day-' + wednesday)).toHaveAccessibleName(/Project$/);
 		await training.first().scrollIntoViewIfNeeded();
 
 		const day = (await page.locator('#day-' + monday).boundingBox())!;
@@ -513,9 +515,11 @@ extendedTimelineTest(
 		await expect(page.locator('.hours-week-hover')).toHaveCount(0);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(earlyTile).toHaveCSS('transition-duration', '0s');
-		const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
-		await selector.getByRole('button', { name: 'All', exact: true }).click();
-		await selector.getByRole('button', { name: 'Project', exact: true }).click();
+		const selector = page.getByRole('navigation', { name: 'Hours chart sources' });
+		const eraTrigger = selector.locator('button[aria-expanded]');
+		await eraTrigger.click();
+		await page.getByRole('group', { name: 'Visible hour sources' }).getByRole('button', { name: 'Project', exact: true }).click();
+		await eraTrigger.press('Escape');
 		await expect(project).toHaveCount(0);
 		await expect(training).toHaveCount(2);
 		await expect(currentStripes).toHaveCount(1);
@@ -531,10 +535,12 @@ extendedTimelineTest(
 				);
 			})
 			.toBeLessThan(0.5);
-		const hourSources = page.getByRole('navigation', { name: 'Chart time sources' });
-		await hourSources.getByRole('button', { name: 'Other hours', exact: true }).click();
+		await eraTrigger.click();
+		const sources = page.getByRole('group', { name: 'Visible hour sources' });
+		await expect(sources.getByText('Era hours', { exact: true })).toBeVisible();
+		await expect(sources.getByText('Other hours', { exact: true })).toBeVisible();
 		await page
-			.getByRole('group', { name: 'Visible time sources' })
+			.getByRole('group', { name: 'Visible hour sources' })
 			.getByRole('button', { name: 'Gym time', exact: true })
 			.click();
 		const gym = chart.locator('[fill^="color-mix("][fill*="#d69aa8"]');
@@ -578,7 +584,7 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 			[monday]: { start: null, end: null, duration: 470 },
 			[tuesday]: { start: null, end: null, duration: 450 }
 		},
-		time: { [monday]: { gym: 65 }, [wednesday]: { gym: 75 } }
+		time: { [monday]: { gym: 65, reading: 0 }, [wednesday]: { gym: 75 } }
 	});
 	expect(
 		(
@@ -589,9 +595,9 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 	).toBe(true);
 	await gotoReady(page, '/eras');
 	const chartRegion = page.locator('.hours-chart');
-	const filter = chartRegion.getByRole('navigation', { name: 'Chart time sources' });
+	const filter = chartRegion.getByRole('navigation', { name: 'Hours chart sources' });
 	const trigger = filter.locator('button[aria-expanded]');
-	const panel = page.getByRole('group', { name: 'Visible time sources' });
+	const panel = page.getByRole('group', { name: 'Visible hour sources' });
 	const sleepSource = panel.getByRole('button', { name: 'Sleep', exact: true });
 	const gymSource = panel.getByRole('button', { name: 'Gym time', exact: true });
 	const chart = page.getByRole('img', { name: 'Weekly hours', exact: true });
@@ -602,17 +608,27 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 	expect(await timeline.evaluate((panel) => panel.scrollWidth > panel.clientWidth)).toBe(true);
 	await expect(chart).toHaveCount(0);
 	await trigger.click();
-	await expect(panel.getByRole('button', { name: 'None', pressed: true })).toBeVisible();
+	await expect(panel.getByRole('button')).toHaveText(['All', 'Sleep', 'Gym time']);
 	await expect(sleepSource).toBeInViewport({ ratio: 1 });
 	await sleepSource.click();
 	await gymSource.click();
-	await expect(trigger).toHaveText('Other hours (2)');
+	await expect(trigger).toHaveText('Hours (2)');
 	await expect(sleep).toHaveCount(1);
 	await expect(gym).toHaveCount(1);
 	await trigger.press('Escape');
 	const chartBounds = (await chart.boundingBox())!;
 	const regionBounds = (await chartRegion.boundingBox())!;
 	const triggerBounds = (await trigger.boundingBox())!;
+	const hide = chartRegion.getByRole('button', { name: 'Hide hours chart' });
+	const hideRightGap = () => hide.evaluate((button) => {
+		const right = Math.min(
+			button.closest('.hours-chart')!.getBoundingClientRect().right,
+			button.closest('#timeline-panel')!.getBoundingClientRect().right
+		);
+		return right - button.getBoundingClientRect().right;
+	});
+	await expect.poll(hideRightGap).toBeGreaterThanOrEqual(0);
+	await expect.poll(hideRightGap).toBeLessThanOrEqual(8);
 	const weekdayBounds = (await timeline.locator('.weekday-labels').boundingBox())!;
 	const visibleChartStart = Math.max(chartBounds.x, weekdayBounds.x + weekdayBounds.width);
 	expect(regionBounds.height).toBeCloseTo(chartBounds.height);
@@ -632,23 +648,31 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 	await dottedBars.first().hover();
 	await expect(tooltip.locator('.tooltip-series.highlighted')).toHaveText('Sleep · 8h 00m');
 	await expect(page.getByText('Total · 10h 20m', { exact: true })).toBeVisible();
-	await expect(page.locator('#day-' + monday + ' .era-stamps')).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Era Gantt chart' })).toHaveCount(0);
 
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
-	await expect(trigger).toHaveText('Other hours (2)');
+	await expect(trigger).toHaveText('Hours (2)');
 	await expect(gym).toHaveCount(1);
 	await trigger.click();
 	await gymSource.dblclick({ delay: 150 });
-	await expect(trigger).toHaveText('Other hours (1)');
+	await expect(trigger).toHaveText('Hours (1)');
 	await expect(sleep).toHaveCount(0);
 	await expect(gym).toHaveCount(1);
 	await sleepSource.press('Shift+Enter');
 	await expect(sleep).toHaveCount(1);
 	await expect(gym).toHaveCount(0);
-	await panel.getByRole('button', { name: 'None', exact: true }).click();
+	await trigger.press('Escape');
+	await timeline.evaluate((panel) => { panel.scrollLeft = 0; });
+	await expect(hide).toBeInViewport({ ratio: 1 });
+	await expect.poll(hideRightGap).toBeLessThanOrEqual(8);
+	await hide.click();
 	await expect(chart).toHaveCount(0);
-	await expect(trigger).toHaveText('Other hours');
+	await expect(trigger).toHaveText('Hours');
+	await trigger.click();
+	await panel.getByRole('button', { name: 'All', exact: true }).click();
+	await expect(trigger).toHaveText('Hours (2)');
+	await expect(chart).toBeVisible();
 });
 
 extendedTimelineTest(
@@ -687,8 +711,11 @@ extendedTimelineTest(
 				}
 			},
 			measures: {
-				definitions: [{ id: 'water', name: 'Water', type: 'uint', palette: 'teal' }],
-				days: { [prevMonday]: { water: 6 }, [prevTuesday]: { water: 8 } }
+				definitions: [
+					{ id: 'water', name: 'Water', type: 'uint', palette: 'teal' },
+					{ id: 'coffee', name: 'Coffee', type: 'uint', palette: 'rose' }
+				],
+				days: { [prevMonday]: { water: 6, coffee: 0 }, [prevTuesday]: { water: 8, coffee: 0 } }
 			},
 			counters: {
 				[earlierMonday]: { weight: 73.5 },
@@ -724,12 +751,18 @@ extendedTimelineTest(
 		const filter = page.getByRole('navigation', { name: 'Chart trend sources' });
 		const trigger = filter.locator('button[aria-expanded]');
 		await expect(trigger).toHaveText('Trends (3)');
+		const hideHours = page.getByRole('button', { name: 'Hide hours chart' });
+		await hideHours.click();
+		await expect(hoursChart).toHaveCount(0);
+		await expect(weightTrack).toBeVisible();
+		await page.getByRole('button', { name: 'Show hours chart' }).click();
+		await expect(hoursChart).toBeVisible();
 
 		const scales = page.locator('.trends-scale');
 		await expect(scales).toHaveCount(3);
 		await expect(scales.nth(0)).toContainText('74');
 		await expect(scales.nth(1)).toContainText('15k');
-		await expect(scales.nth(2)).toContainText('2k');
+		await expect(scales.nth(2).locator('span')).toHaveText(['2250', '1.5k', '750', '0']);
 
 		const weightDots = weightTrack.locator('circle');
 		await weightDots.nth(1).scrollIntoViewIfNeeded();
@@ -759,17 +792,37 @@ extendedTimelineTest(
 
 		await trigger.click();
 		const panel = page.getByRole('group', { name: 'Visible trend sources' });
+		await expect(panel.getByRole('button', { name: 'Sleep score', exact: true })).toHaveCount(0);
+		await expect(panel.getByRole('button', { name: 'None', exact: true })).toHaveCount(0);
+		await expect(panel.getByText('Eras', { exact: true })).toHaveCount(0);
+		await expect(panel.getByRole('button', { name: 'Pages', exact: true })).toHaveCount(0);
+		await expect(panel.getByRole('button', { name: 'Coffee', exact: true })).toHaveCount(0);
 		await panel.getByRole('button', { name: 'Water', exact: true }).click();
-		await panel.getByRole('button', { name: 'Pages', exact: true }).click();
-		await expect(trigger).toHaveText('Trends (5)');
-		await expect(page.locator('.trends-track')).toHaveCount(5);
+		await expect(trigger).toHaveText('Trends (4)');
+		await expect(page.locator('.trends-track')).toHaveCount(4);
 
+		await page.evaluate((key) => {
+			localStorage.setItem(key, localStorage.getItem(key) + ',era-pages,measure-coffee');
+		}, WEEKLY_TRENDS_KEY);
 		await page.reload();
 		await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
-		await expect(trigger).toHaveText('Trends (5)');
-		await trigger.click();
-		await panel.getByRole('button', { name: 'None', exact: true }).click();
+		await expect(trigger).toHaveText('Trends (4)');
+		await expect(page.locator('.trends-track')).toHaveCount(4);
+		const hideTrends = page.getByRole('button', { name: 'Hide trends chart' });
+		const rightGap = await hideTrends.evaluate((button) => Math.min(
+			button.closest('.trends-track')!.getBoundingClientRect().right,
+			button.closest('#timeline-panel')!.getBoundingClientRect().right
+		) - button.getBoundingClientRect().right);
+		expect(rightGap).toBeGreaterThanOrEqual(0);
+		expect(rightGap).toBeLessThanOrEqual(8);
+		await hideTrends.click();
 		await expect(page.locator('.trends-track')).toHaveCount(0);
 		await expect(trigger).toHaveText('Trends');
+		await page.reload();
+		await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+		await expect(page.locator('.trends-track')).toHaveCount(0);
+		await trigger.click();
+		await panel.getByRole('button', { name: 'All', exact: true }).click();
+		await expect(page.locator('.trends-track')).toHaveCount(4);
 	}
 );

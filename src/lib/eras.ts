@@ -3,6 +3,7 @@ import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
 import { durationSchema, formatDuration } from './duration';
 import { eraIconSchema } from './era-icons';
 import { eraStampStyleSchema } from './era-stamp-style';
+import { ERA_WIDGET_SOURCE_IDS } from './era-widget-values';
 import { eraColorSchema, paletteFor } from './measures';
 import {
 	dateKeySchema,
@@ -11,13 +12,11 @@ import {
 	storedTrimmedString
 } from './validation';
 
-export const ERA_LINKED_VALUES = {
-	none: 'None',
+export const ERA_OWN_VALUES = {
 	boolean: 'Boolean',
 	number: 'Number',
 	hours: 'Hours'
 } as const;
-export type EraLinkedValue = keyof typeof ERA_LINKED_VALUES;
 export type EraValues = Required<v.InferOutput<typeof eraValuesSchema>>;
 export type EraValueKind = keyof EraValues;
 export const ERA_NAME_LIMIT = 80;
@@ -30,7 +29,7 @@ export const eraSchema = v.pipe(
 		name: storedTrimmedString(1, ERA_NAME_LIMIT),
 		description: storedTrimmedString(0, ERA_DESCRIPTION_LIMIT),
 		archived: v.boolean(),
-		linkedValue: v.picklist(['none', 'boolean', 'number', 'hours']),
+		linkedValue: v.picklist(['none', 'boolean', 'number', 'hours', ...ERA_WIDGET_SOURCE_IDS]),
 		palette: v.exactOptional(eraColorSchema),
 		icon: v.exactOptional(eraIconSchema),
 		stampStyle: v.exactOptional(eraStampStyleSchema),
@@ -39,6 +38,7 @@ export const eraSchema = v.pipe(
 	v.check((era) => !era.archived || era.autoMarkedThrough === undefined)
 );
 export type Era = v.InferOutput<typeof eraSchema>;
+export type EraLinkedValue = Era['linkedValue'];
 
 export const eraValuesSchema = v.pipe(
 	v.strictObject({
@@ -82,7 +82,7 @@ export function isEraValue<K extends EraValueKind>(kind: K, value: unknown): val
 }
 
 export function eraValueLabel(kind: EraLinkedValue, entry: EraDay): string {
-	if (kind === 'none') return '';
+	if (!isEraValueKind(kind)) return '';
 	const value = entry.values?.[kind];
 	if (value === undefined) return '';
 	if (typeof value === 'boolean') return value ? 'On' : 'Off';
@@ -90,7 +90,7 @@ export function eraValueLabel(kind: EraLinkedValue, entry: EraDay): string {
 }
 
 export function eraStats(kind: EraLinkedValue, entries: Iterable<EraDay>) {
-	if (kind === 'none') return;
+	if (!isEraValueKind(kind)) return;
 	if (kind === 'boolean') {
 		let on = 0;
 		let count = 0;

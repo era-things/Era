@@ -1,6 +1,6 @@
 # Era
 
-A personal calendar with a SvelteKit UI and a Bun server. Notes, emojis, measures, nutrition and reminders are saved in SQLite. Each browser remembers its own view and scroll position.
+A personal calendar with a SvelteKit UI and a Bun server. Notes, day icons, measures, nutrition and reminders are saved in SQLite. Each browser remembers its own view and scroll position.
 
 UI conventions and widget patterns are documented in [DESIGN.md](DESIGN.md).
 Widget registries and API extension points are described in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -10,7 +10,7 @@ Layout `/layout`, Reminders `/reminders`, and Settings `/settings`. Refresh keep
 the selected view. Back and Forward restore views and their calendar positions.
 
 The [HTTP API](docs/API.md) supports widget discovery and settings, daily values,
-custom measures, emojis, and reminders. The app uses these same resource endpoints.
+custom measures, day icons, and reminders. The app uses these same resource endpoints.
 
 Sleep, phone screen time, gym, reading, movies, and Steam game time appear together
 as 26px rows. Add them per day through + or pin them in Layout. Activity durations
@@ -82,10 +82,8 @@ merge. For a live database backup use SQLite's online backup facility or
 
 - Ten-year overview centered around the current year (five before, four after).
 - Eras is a continuous horizontal timeline with Monday-first week columns.
-  The chips filter which eras color the grid. Default shows every era, and
-  overlapping eras divide a day into equal slices. The sidebar holds the day
-  editor and era cards. Grid wraps consecutive dates to the available width,
-  without weekday alignment or blank calendar cells.
+  The sidebar holds the day editor and era cards. Grid wraps consecutive dates
+  to the available width, without weekday alignment or blank calendar cells.
 - Squares default to 24px, with toolbar zoom controls from 50% to 200% in both
   views. Click the percentage to reset to 100%. Zoom is remembered on return.
 - Alternating year shades from the grid color in Settings, with a distinct marker for today.
@@ -129,11 +127,11 @@ merge. For a live database backup use SQLite's online backup facility or
   Ctrl+B / Ctrl+I toggle bold / italic, and Markdown can be pasted directly.
   Notes are stored and exported as the original Markdown text. The unpublished
   Silkdown core is pinned in `vendor/silkdown`; see its README for provenance.
-- Settings exports and restores day emojis, measure definitions and daily values, nutrition
+- Settings exports and restores day icons, measure definitions and daily values, nutrition
   entries, notes, and reminders with completion history to a dated JSON file, including
   dates outside the visible calendar range.
 - Today shows yesterday, today, and tomorrow side by side, with independent day
-  editors for emojis, measures, and reminders. The columns scroll horizontally
+  editors for icons, measures, and reminders. The columns scroll horizontally
   on narrow screens.
 - Layout previews built-in widgets and their skins before custom measures.
   Pinned widgets appear every day, Available widgets can be added through +,
@@ -151,24 +149,15 @@ merge. For a live database backup use SQLite's online backup facility or
 - The reminder date picker distinguishes past and future dates and marks today.
   Past dates remain selectable. Dates can also be typed as YYYY-MM-DD; arrow keys
   move between days, Page Up/Down changes months, and Escape closes the picker.
-- Reminders can temporarily override their occurrence's day emoji with ❗.
+- Reminders can temporarily mark their occurrence on the grid.
   Set a non-negative number of days before it is due (0 starts on the due date),
   or Always to show every occurrence in advance. Overdue occurrences keep their
-  override until completed. The original day emoji remains saved underneath.
+  marker until completed.
   Done in the day panel completes only that date's occurrence, with Undo to
-  reopen it; future repeats remain active. The original emoji returns when no
-  other active reminder on that date requires an override.
-- An emoji button at the top of the day panel opens the full picker with search,
-  categories, skin tones, its built-in history, and Clear. The button shows the
-  day's assigned emoji, or a picker icon when empty. Assignments start empty,
-  appear in both views, scale with zoom, and are saved on the server.
-- The full picker uses [emoji-picker-element](https://github.com/nolanlawson/emoji-picker-element),
-  initialized in the background when the day panel mounts and kept mounted for
-  fast reopening. The closed dialog stays laid out with `visibility: hidden` so
-  opening it does not trigger the initial emoji grid layout. Its emoji data is
-  bundled and served by this app.
-  Its bottom Favorites row is ordered by usage count, not recency, and refreshed
-  after each selection; history remains in the library's browser database.
+  reopen it; future repeats remain active.
+- The button beside the date opens a searchable day icon picker. Day icons also
+  appear on calendar squares and in an era's Days drawer. Each era has a
+  separate icon, set in the era editor and shown with the era's name.
 - Keyboard movement scrolls only when needed. Range changes preserve the viewport
   and the selected month/day (February 29 becomes February 28 in a non-leap year).
 - Fixed toolbar and date readout; the grid scrolls on both axes on narrow screens.
@@ -189,7 +178,6 @@ Set `ERA_TIME_ZONE` to an IANA timezone on the server to change it. The app and
 - `src/lib/components/TimelineGrid.svelte`: continuous horizontal and vertical layouts.
 - `src/lib/components/DaySquare.svelte`: day appearance, selection, and keyboard input.
 - `src/lib/components/DayPanel.svelte` renders the day editor in Today, Grid, and Eras.
-- `src/lib/components/EmojiSelector.svelte`: reusable emoji button and full picker dialog.
 - `src/lib/widgets.ts`: widget definitions, typed settings, defaults, and day lifecycle.
 - `src/lib/components/DayWidgets.svelte`: day widget rendering and add menu.
 - `src/lib/components/BuiltInWidget.svelte`: shared day/preview renderer.
@@ -207,7 +195,7 @@ Set `ERA_TIME_ZONE` to an IANA timezone on the server to change it. The app and
 - `src/lib/components/DayReminders.svelte`: reminders due on the selected day.
 - `src/lib/reminders.ts`: recurrence rules and saved-reminder validation.
 - `src/lib/view-state.ts`: validation of saved browser view state.
-- `src/lib/day-emojis.ts`: emoji validation and day emoji assignments.
+- `src/lib/day-icons.ts`: validation and storage for icons assigned to days.
 - `src/app.css`: shared visual styles.
 - `tests/calendar.test.ts`: leap-year, date-boundary, and timezone-safe arithmetic checks.
 

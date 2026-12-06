@@ -15,15 +15,11 @@
 		unavailable,
 		selectedId,
 		onselect,
-		onshow,
-		ondelete,
 		onpickrange
 	}: {
 		unavailable: boolean;
 		selectedId: string | null;
 		onselect: (id: string | null) => void;
-		onshow: (id: string) => void;
-		ondelete?: (id: string) => void;
 		onpickrange?: (id: string) => void;
 	} = $props();
 
@@ -67,7 +63,6 @@
 	function remove(id: string) {
 		if (!app.deleteEra(id)) return false;
 		onselect(orderedEras[0]?.id ?? null);
-		ondelete?.(id);
 		if (page.url.searchParams.get('era') === id)
 			void goto(eraHref(page.url.pathname), { reset: false });
 		return true;
@@ -112,7 +107,6 @@
 						markedToday={Boolean(app.data.eraDays[today]?.[selectedEra.id]?.marked)}
 						onsave={app.saveEra}
 						onmark={app.changeEraMarks}
-						{onshow}
 						ondelete={remove}
 						{onpickrange}
 					/>

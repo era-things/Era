@@ -57,10 +57,20 @@ export function widgetValue<K extends WidgetId>(
 }
 
 export function hourWidgetMinutes(data: HourWidgetData, day: DateKey, widget: HourWidget): number {
-	if (widget.kind === 'time') return widgetValue(data, day, widget.id) ?? 0;
-	const sleep = widgetValue(data, day, widget.id);
-	const automated = data.automated[day]?.[widget.id] !== undefined;
-	return sleep && widget.hasData(sleep, { automated }) ? (sleep.duration ?? 0) : 0;
+	return (
+		(widget.kind === 'time' ? widgetValue(data, day, widget.id) : sleepWidgetDuration(data, day)) ?? 0
+	);
+}
+
+export function sleepWidgetDuration(
+	data: Pick<HourWidgetData, 'automated' | 'sleep'>,
+	day: DateKey
+): number | undefined {
+	const sleep = widgetValue(data, day, 'sleep');
+	const automated = data.automated[day]?.sleep !== undefined;
+	return sleep && widgetFor('sleep').hasData(sleep, { automated })
+		? (sleep.duration ?? undefined)
+		: undefined;
 }
 
 export function setAutomatedWidgetValue<K extends WidgetId>(

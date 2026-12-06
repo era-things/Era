@@ -5,10 +5,9 @@
 	import { formatDate, relativeDay, type DateKey } from '../calendar';
 	import { reflow } from '../widget-motion';
 	import DayEras from './DayEras.svelte';
-	import DayLocation from './DayLocation.svelte';
 	import DayReminders from './DayReminders.svelte';
 	import DayWidgets from './DayWidgets.svelte';
-	import EmojiSelector from './EmojiSelector.svelte';
+	import IconPicker from './IconPicker.svelte';
 
 	let {
 		selected,
@@ -36,11 +35,13 @@
 	use:reflow
 >
 	<div class="panel-header">
-		<EmojiSelector
-			day={selected}
-			value={app.data.emojis[selected] ?? ''}
-			onchange={app.setEmoji}
-		/>
+		{#key selected}
+			<IconPicker
+				kind="day"
+				value={app.data.dayIcons[selected]}
+				onchange={(icon) => app.setDayIcon(selected, icon ?? null)}
+			/>
+		{/key}
 		<div class="panel-date" aria-live="polite" aria-atomic="true">
 			<h2><time datetime={selected}>{formatDate(selected)}</time></h2>
 		</div>
@@ -73,7 +74,6 @@
 	{#if app.scope.days.includes(selected)}
 		{#key selected}
 			<DayEras day={selected} />
-			<DayLocation day={selected} />
 			<DayWidgets day={selected} {remoteRevision} />
 			<DayReminders {selected} />
 		{/key}

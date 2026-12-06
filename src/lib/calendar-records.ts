@@ -1,9 +1,10 @@
 import * as v from 'valibot';
 import type { CalendarData } from './data-export';
 import { dayEmojisSchema } from './day-emojis';
+import { DAY_ICON_RECORD_KIND, dayIconsSchema } from './day-icons';
 import { dayNotesSchema } from './day-notes';
 import { eraDaysSchema, erasSchema, type Era, type EraDay } from './eras';
-import { gitHubActivityDaysSchema } from './github-activity';
+import { GITHUB_ACTIVITY_RECORD_KIND, gitHubActivityDaysSchema } from './github-activity';
 import { locationDaysSchema, locationsSchema, type Location } from './locations';
 import { emptyMeasures, measuresStateSchema, type Measure, type MeasureValue } from './measures';
 import { nutritionDaysSchema, type FoodItem } from './nutrition';
@@ -12,7 +13,15 @@ import { screenAppsDaysSchema } from './screen-apps';
 import { sleepDaysSchema } from './sleep';
 import { DEFAULT_TIMELINE_COLOR, timelineColorSchema } from './timeline-color';
 import { widgetMapSchema } from './widget-data';
-import { COUNTERS, TIME_WIDGETS, WIDGETS, emptyLayout, layoutSchema, type WidgetId } from './widgets';
+import {
+	COUNTERS,
+	TIME_WIDGETS,
+	WIDGETS,
+	WIDGET_VALUE_RECORD_KINDS,
+	emptyLayout,
+	layoutSchema,
+	type WidgetId
+} from './widgets';
 
 export type Section = keyof CalendarData;
 type RecordOptions = {
@@ -29,7 +38,7 @@ type SectionCodec<K extends Section = Section> = {
 	kinds: Record<string, RecordCodec>;
 };
 
-type DailyMapSection = 'notes' | 'emojis' | 'sleep' | 'screenApps' | 'githubActivity';
+type DailyMapSection = 'notes' | 'emojis' | 'dayIcons' | 'sleep' | 'screenApps' | 'githubActivity';
 type NestedDailyMapSection = 'time' | 'automated' | 'counters';
 
 function daySection<K extends DailyMapSection>(
@@ -165,6 +174,7 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 		}
 	},
 	emojis: daySection('emojis', 'emoji', dayEmojisSchema),
+	dayIcons: daySection('dayIcons', DAY_ICON_RECORD_KIND, dayIconsSchema),
 	notes: daySection('notes', 'note', dayNotesSchema),
 	measures: {
 		empty: emptyMeasures,
@@ -214,12 +224,12 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 			}
 		}
 	},
-	counters: nestedDaySection('counters', 'counter-value', widgetMapSchema(COUNTERS)),
-	sleep: daySection('sleep', 'sleep', sleepDaysSchema),
-	time: nestedDaySection('time', 'time-value', widgetMapSchema(TIME_WIDGETS)),
+	counters: nestedDaySection('counters', WIDGET_VALUE_RECORD_KINDS.counters, widgetMapSchema(COUNTERS)),
+	sleep: daySection('sleep', WIDGET_VALUE_RECORD_KINDS.sleep, sleepDaysSchema),
+	time: nestedDaySection('time', WIDGET_VALUE_RECORD_KINDS.time, widgetMapSchema(TIME_WIDGETS)),
 	screenApps: daySection('screenApps', 'screen-apps', screenAppsDaysSchema),
-	githubActivity: daySection('githubActivity', 'github-activity', gitHubActivityDaysSchema),
-	automated: nestedDaySection('automated', 'automated-value', widgetMapSchema(WIDGETS)),
+	githubActivity: daySection('githubActivity', GITHUB_ACTIVITY_RECORD_KIND, gitHubActivityDaysSchema),
+	automated: nestedDaySection('automated', WIDGET_VALUE_RECORD_KINDS.automated, widgetMapSchema(WIDGETS)),
 	layout: {
 		empty: emptyLayout,
 		schema: layoutSchema,

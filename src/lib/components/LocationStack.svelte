@@ -40,10 +40,10 @@
 		class="era-btn new-location"
 		type="button"
 		disabled={creating}
-		onclick={() => (creating = true)}>+ New location</button
+		onclick={() => (creating = true)}>+ New backdrop</button
 	>
 	{#if creating}
-		<h2>New location</h2>
+		<h2>New backdrop</h2>
 		<LocationEditor onsave={create} oncancel={() => (creating = false)} />
 	{/if}
 	{#if orderedLocations.length}
@@ -51,7 +51,7 @@
 			{@render card(location)}
 		{/each}
 	{:else if !creating}
-		<p class="empty">No locations yet.</p>
+		<p class="empty">No backdrops yet.</p>
 	{/if}
 	{#if archivedLocations.length}
 		<Disclosure class="archived-locations" lazy bind:open={archivedOpen}>

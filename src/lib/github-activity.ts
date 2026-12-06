@@ -19,6 +19,8 @@ const activityCounts = {
 	deletions: nonNegIntSchema
 };
 
+export const GITHUB_ACTIVITY_RECORD_KIND = 'github-activity';
+
 export const gitHubRepositorySchema = v.strictObject({
 	name: v.pipe(v.string(), v.check((s) => !!s.trim())),
 	...activityCounts,

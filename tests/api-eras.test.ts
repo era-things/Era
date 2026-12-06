@@ -1,7 +1,6 @@
 import { test, expect } from 'bun:test';
 import { currentEraDay } from '../src/lib/server/era-day';
 import { eraPalette } from '../src/lib/eras';
-import { DEFAULT_ERA_STAMP_STYLE } from '../src/lib/era-stamp-style';
 import { addDays } from '../src/lib/calendar';
 import { apiTestClient } from './api-client-helper';
 
@@ -60,7 +59,10 @@ test('era icons persist through create and edit and reject unknown icon names', 
 test('stamp settings persist with the era, validate their bounds, and can be reset', async () => {
 	const { store, call } = apiTestClient();
 	const path = 'eras/reading';
-	const stampStyle = { ...DEFAULT_ERA_STAMP_STYLE, opacity: 55, sizeVariation: 15, rotation: -12, intervalDays: 7 };
+	const stampStyle = {
+		opacity: 55, opacityVariation: 0, size: 100, sizeVariation: 15,
+		rotation: -12, rotationVariation: 0, intervalDays: 7
+	};
 	try {
 		const created = await call(path, 'PUT', {
 			name: 'Reading', description: '', archived: false, linkedValue: 'none', stampStyle
@@ -106,6 +108,58 @@ test('deleting an era removes its definition and all marked days and values', as
 		expect((await call('eras/sprint')).status).toBe(404);
 		expect(store.read().eras.map((era) => era.id)).toEqual(['other']);
 		expect(store.read().eraDays).toEqual({ '2026-11-17': { other: { marked: true } } });
+	} finally {
+		store.db.close();
+	}
+});
+
+test('an era can switch its linked value between its own entries and existing widgets', async () => {
+	const { store, call } = apiTestClient();
+	const path = 'eras/project';
+	const logged = '2026-11-16';
+	const blank = '2026-11-17';
+	const outside = '2026-11-20';
+	const before = '2026-11-15';
+	const history = async () => (await call(`${path}/history`)).json();
+	try {
+		expect((await call(path, 'PUT', {
+			name: 'Project', description: '', archived: false, linkedValue: 'number'
+		})).status).toBe(200);
+		store.update((data) => ({
+			...data,
+			eraDays: {
+				[before]: { project: { marked: true } },
+				[logged]: { project: { values: { number: 12 } } },
+				[blank]: { project: { marked: true } }
+			},
+			counters: { [logged]: { weight: 72.5 }, [blank]: { weight: 73 }, [outside]: { weight: 74 } },
+			time: { [logged]: { reading: 45 } },
+			automated: { [logged]: { reading: 0 }, [blank]: { weight: null } },
+			githubActivity: { [logged]: { commits: 3, additions: 20, deletions: 7 } }
+		}));
+		expect((await call(path, 'PATCH', { linkedValue: 'note' })).status).toBe(400);
+		expect((await call(path, 'PATCH', { linkedValue: 'github-additions' })).status).toBe(400);
+		expect((await call(path, 'PATCH', { linkedValue: 'github-deletions' })).status).toBe(400);
+		expect((await call(path, 'PATCH', { linkedValue: 'weight' })).status).toBe(200);
+		const weights = await history();
+		expect(weights.widgetSource).toBe('weight');
+		expect(weights.rows).toEqual([
+			{ date: blank, entry: { marked: true }, widgetValue: 72.875, widgetValueInterpolated: true },
+			{ date: logged, entry: { values: { number: 12 } }, widgetValue: 72.5 },
+			{ date: before, entry: { marked: true } }
+		]);
+		const { base } = await (await call(`calendar?timeline=${blank},${blank}`)).json();
+		expect(base.data.counters[outside].weight).toBe(74);
+		expect(base.data.counters[logged].weight).toBe(72.5);
+
+		await call(path, 'PATCH', { linkedValue: 'reading' });
+		expect((await history()).rows[1].widgetValue).toBe(0);
+		await call(path, 'PATCH', { linkedValue: 'github-commits' });
+		expect((await history()).rows[1].widgetValue).toBe(3);
+		await call(path, 'PATCH', { linkedValue: 'number' });
+		const own = await history();
+		expect(own.widgetSource).toBeUndefined();
+		expect(own.rows[1]).toEqual({ date: logged, entry: { values: { number: 12 } } });
 	} finally {
 		store.db.close();
 	}

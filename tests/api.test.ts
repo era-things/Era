@@ -1,12 +1,12 @@
 import { test, expect } from 'bun:test';
 import { emptyCalendar } from '../src/lib/calendar-records';
 import {
+	mutateDayIcon,
 	mutateDayMeasure,
 	mutateDeleteEra,
 	mutateDeleteLocation,
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
-	mutateEmoji,
 	mutateEraMarks,
 	mutateEraValue,
 	mutateLocationDays,
@@ -41,11 +41,13 @@ test('calendar views return bounded day details and validate unchanged revisions
 	const { store, call } = apiTestClient();
 	try {
 		const day = '2026-11-17';
+		const neighbor = '2026-11-18';
 		const older = '2026-09-17';
 		store.update((data) => ({
 			...data,
 			notes: { [day]: 'Visible', [older]: 'Archive' },
 			emojis: { [older]: '⭐' },
+			dayIcons: { [older]: 'Dumbbell', [neighbor]: 'Database' },
 			eras: [{ id: 'era', name: 'Era', description: '', archived: false, linkedValue: 'number' }],
 			eraDays: { [older]: { era: { marked: true, values: { number: 9 } } } }
 		}));
@@ -57,7 +59,8 @@ test('calendar views return bounded day details and validate unchanged revisions
 		const { base, days } = await first.json();
 		expect(days.notes).toEqual({ [day]: 'Visible' });
 		expect(base.data.notes).toEqual({});
-		expect(base.data.emojis).toEqual({});
+		expect(days.dayIcons).toEqual({});
+		expect(base.data.dayIcons).toEqual({ [neighbor]: 'Database' });
 		expect(base.data.eraDays).toEqual({});
 		expect(base.eraSummaries.era).toMatchObject({
 			count: 1,
@@ -74,16 +77,21 @@ test('calendar views return bounded day details and validate unchanged revisions
 		const updated = await details.json();
 		expect(updated.base).toBeUndefined();
 		expect(updated.days.notes).toEqual({ [day]: 'Updated' });
-		expect((await call(`days/${day}/emoji`, 'PUT', { emoji: '📖' })).status).toBe(200);
+		expect((await call(`days/${day}/icon`, 'PUT', { icon: 'BookOpen' })).status).toBe(200);
 		const changed = await call(path, 'GET', undefined, {
 			'if-none-match': tag,
 			'x-era-calendar-base': baseTag
 		});
 		expect(changed.status).toBe(200);
 		expect(changed.headers.get('etag')).not.toBe(tag);
-		expect((await changed.json()).base.data.emojis).toEqual({ [day]: '📖' });
+		expect((await changed.json()).base.data.dayIcons).toEqual({
+			[day]: 'BookOpen',
+			[neighbor]: 'Database'
+		});
 		expect(store.read().notes[older]).toBe('Archive');
-		expect((await (await call('eras/era/history')).json()).rows).toMatchObject([{ date: older, emoji: '⭐', preview: 'Archive' }]);
+		expect((await (await call('eras/era/history')).json()).rows).toMatchObject([
+			{ date: older, icon: 'Dumbbell', preview: 'Archive' }
+		]);
 	} finally {
 		store.db.close();
 	}
@@ -171,7 +179,7 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			(d) => mutateWidgetValue(d, day, 'weight', null),
 			(d) => mutateWidgetValue(d, day, 'sleep', { start: 1380, end: 390, duration: 450 }),
 			(d) => mutateWidgetSettings(d, 'steps', { skin: 'pedometer', visibility: 'pinned' }),
-			(d) => mutateEmoji(d, day, '⭐'),
+			(d) => mutateDayIcon(d, day, 'BookOpen'),
 			(d) => mutateSaveMeasure(d, measure),
 			(d) => mutateDayMeasure(d, day, 'read', false),
 			(d) => mutateSaveEra(d, era),
@@ -188,9 +196,11 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 				expect(response.ok, `${edit.url}: ${await response.text()}`).toBe(true);
 			}
 		expect(store.read()).toEqual(forward.data);
+		expect((await call(`days/${day}/icon`, 'PUT', { icon: '⭐' })).status).toBe(400);
+		expect(await (await call(`days/${day}/icon`)).json()).toEqual({ date: day, icon: 'BookOpen' });
 
 		const backward = applyMutations(forward.data, [
-			(d) => mutateEmoji(d, day, ''),
+			(d) => mutateDayIcon(d, day, null),
 			(d) => mutateDeleteEra(d, era.id),
 			(d) => mutateDeleteLocation(d, location.id),
 			(d) => mutateDeleteMeasure(d, measure.id),

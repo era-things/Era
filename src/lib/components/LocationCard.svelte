@@ -142,10 +142,10 @@
 				: undefined}
 		/>
 	{:else if location.description}
-		<MarkdownPreview value={location.description} compact regionLabel="Location description" />
+		<MarkdownPreview value={location.description} compact regionLabel="Backdrop description" />
 	{/if}
 
-	<section class="history" aria-label="Location history">
+	<section class="history" aria-label="Backdrop history">
 		<div class="era-heading">
 			<button
 				type="button"
@@ -192,7 +192,7 @@
 			</form>
 		{/if}
 		{#if staysOpen && stays.length}
-			<ul class="stays-list" aria-label="Location stays">
+			<ul class="stays-list" aria-label="Backdrop date ranges">
 				{#each stays as stay (`${stay.start}:${stay.end}`)}
 					<li>
 						<span>{formatSpan(stay.start, stay.end)}</span>

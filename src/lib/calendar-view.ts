@@ -1,6 +1,8 @@
 import { addDays, isDateKey, yearOf, type DateKey } from './calendar';
 import type { CalendarData } from './data-export';
 import type { EraDay, eraStats } from './eras';
+import type { EraWidgetSourceId } from './era-widget-values';
+import type { EraIcon } from './era-icons';
 
 export type CalendarScope = {
 	days: DateKey[];
@@ -67,8 +69,9 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 		},
 		eraDays: joinDays(base.eraDays, days.eraDays),
 		locationDays: joinDays(base.locationDays, days.locationDays),
-		emojis: joinDays(base.emojis, days.emojis),
+		dayIcons: joinDays(base.dayIcons, days.dayIcons),
 		counters: joinDays(base.counters, days.counters),
+		githubActivity: joinDays(days.githubActivity, base.githubActivity),
 		nutrition: joinDays(base.nutrition, days.nutrition),
 		sleep: joinDays(base.sleep, days.sleep),
 		time: joinDays(base.time, days.time),
@@ -78,8 +81,15 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 	};
 }
 
-export type EraHistoryRow = { date: DateKey; entry: EraDay; emoji?: string; preview?: string };
-export type EraHistoryPage = { rows: EraHistoryRow[]; before?: DateKey };
+export type EraHistoryRow = {
+	date: DateKey;
+	entry: EraDay;
+	icon?: EraIcon;
+	preview?: string;
+	widgetValue?: number;
+	widgetValueInterpolated?: true;
+};
+export type EraHistory = { rows: EraHistoryRow[]; widgetSource?: EraWidgetSourceId };
 
 export function daysAround(day: DateKey, radius: number) {
 	return Array.from({ length: radius * 2 + 1 }, (_, i) => addDays(day, i - radius)).filter(isDateKey);

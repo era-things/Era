@@ -3,7 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
 	import type { DateKey } from '../calendar';
-	import type { Era, EraDays } from '../eras';
+	import { activeSortedEras, type Era, type EraDays } from '../eras';
 	import { readStorage, writeStorage } from '../storage';
 	import {
 		regularHourColor,
@@ -11,15 +11,25 @@
 		timelineHours,
 		hoursColumns,
 		hoursScale,
+		hourWidgetsWithTime,
+		hourErasWithTime,
+		WEEKLY_HOURS_HIDDEN_KEY,
 		WEEKLY_HOURS_WIDGETS_KEY
 	} from '../timeline-hours';
 	import { periodStart, type TimelinePeriod } from '../timeline-period';
 	import { HOUR_WIDGETS, type HourWidgetData } from '../widgets';
+	import ChartVisibilityButton from './ChartVisibilityButton.svelte';
+	import EraIcon from './EraIcon.svelte';
 	import VisibilityDropdown from './VisibilityDropdown.svelte';
 	import TimelineHoursTooltip from './TimelineHoursTooltip.svelte';
 
+	type HourSourceOption = { id: string; name: string } & (
+		{ icon: Era['icon'] } | { color: string }
+	);
+
 	let {
 		eras = [],
+		eraVisibility = $bindable<Set<string> | undefined>(undefined),
 		eraDays,
 		widgetData,
 		firstDay,
@@ -33,6 +43,7 @@
 		pitch
 	}: {
 		eras?: Era[];
+		eraVisibility?: Set<string>;
 		eraDays: EraDays;
 		widgetData: HourWidgetData;
 		firstDay: DateKey;
@@ -46,24 +57,48 @@
 		pitch: number;
 	} = $props();
 
-	const hourWidgetGroups = [
-		{
-			options: HOUR_WIDGETS.map(({ id, name, chartPalette }) => ({
-				id,
-				name,
-				color: regularHourColor(chartPalette)
-			}))
-		}
-	];
-	let visibleHourWidgetIds = $state(new Set<string>());
-	const hourWidgets = $derived(HOUR_WIDGETS.filter(({ id }) => visibleHourWidgetIds.has(id)));
 	const sleep = $derived(widgetData.sleep);
 	const time = $derived(widgetData.time);
 	const automated = $derived(widgetData.automated);
-	const data = $derived(
-		hourWidgets.length || eras.some((era) => era.linkedValue === 'hours')
+	const availableWidgets = $derived(
+		hourWidgetsWithTime({ sleep, time, automated }, firstDay, lastDay)
+	);
+	let visibleHourWidgetIds = $state(new Set<string>());
+	let hidden = $state(false);
+	const availableEras = $derived(hourErasWithTime(eras, eraDays, firstDay, lastDay));
+	const sourceGroups = $derived.by<{ label: string; options: HourSourceOption[] }[]>(() => {
+		const options = (items: Era[]) =>
+			items.map(({ id, name, icon }) => ({ id: 'era-' + id, name, icon }));
+		const active = activeSortedEras(availableEras);
+		const archived = availableEras.filter((era) => era.archived);
+		const widgets = availableWidgets.map(({ id, name, chartPalette }) => ({
+			id: 'widget-' + id,
+			name,
+			color: regularHourColor(chartPalette)
+		}));
+		return [
+			...(active.length ? [{ label: 'Era hours', options: options(active) }] : []),
+			...(archived.length ? [{ label: 'Archived eras', options: options(archived) }] : []),
+			...(widgets.length ? [{ label: 'Other hours', options: widgets }] : [])
+		];
+	});
+	const hourEras = $derived.by(() => {
+		const visibility = eraVisibility;
+		if (!visibility || (visibility.size && !eras.some(({ id }) => visibility.has(id))))
+			return availableEras;
+		return availableEras.filter(({ id }) => visibility.has(id));
+	});
+	const hourWidgets = $derived(availableWidgets.filter(({ id }) => visibleHourWidgetIds.has(id)));
+	const visibleIds = $derived(
+		new Set([
+			...hourEras.map(({ id }) => 'era-' + id),
+			...hourWidgets.map(({ id }) => 'widget-' + id)
+		])
+	);
+	const hours = $derived(
+		hourWidgets.length || hourEras.length
 			? timelineHours(
-					eras,
+					hourEras,
 					eraDays,
 					hourWidgets.length ? { sleep, time, automated } : undefined,
 					hourWidgets,
@@ -73,17 +108,45 @@
 				)
 			: undefined
 	);
+	const hasHours = $derived(hours?.totals.some((minutes) => minutes > 0) ?? false);
+	const data = $derived(!hidden && hasHours ? hours : undefined);
 
-	function setVisibleHourWidgets(ids: Iterable<string>) {
-		visibleHourWidgetIds = new Set(ids);
-		writeStorage(WEEKLY_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
+	function setHidden(hide: boolean) {
+		hidden = hide;
+		writeStorage(WEEKLY_HOURS_HIDDEN_KEY, hide ? '1' : '0');
 		clearHover();
 	}
 
-	function toggleHourWidget(id: string) {
+	function setVisibleHourWidgets(ids: Iterable<string>, hide = false) {
+		visibleHourWidgetIds = new Set(ids);
+		writeStorage(WEEKLY_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
+		setHidden(hide);
+	}
+
+	function showAll() {
+		eraVisibility = undefined;
+		setVisibleHourWidgets(availableWidgets.map(({ id }) => id));
+	}
+
+	function toggleSource(source: string) {
+		if (source.startsWith('era-')) {
+			const id = source.slice('era-'.length);
+			const next = new Set(hourEras.map((era) => era.id));
+			if (!next.delete(id)) next.add(id);
+			eraVisibility = next;
+			setHidden(false);
+			return;
+		}
+		const id = source.slice('widget-'.length);
 		const next = new Set(visibleHourWidgetIds);
 		if (!next.delete(id)) next.add(id);
 		setVisibleHourWidgets(next);
+	}
+
+	function isolateSource(source: string) {
+		const era = source.startsWith('era-');
+		eraVisibility = new Set(era ? [source.slice('era-'.length)] : []);
+		setVisibleHourWidgets(era ? [] : [source.slice('widget-'.length)]);
 	}
 
 	const id = $props.id();
@@ -136,6 +199,7 @@
 	});
 
 	onMount(() => {
+		hidden = readStorage(WEEKLY_HOURS_HIDDEN_KEY) === '1';
 		const storedHours = readStorage(WEEKLY_HOURS_WIDGETS_KEY)?.split(',') ?? [];
 		visibleHourWidgetIds = new Set(
 			HOUR_WIDGETS.filter(({ id }) => storedHours.includes(id)).map(({ id }) => id)
@@ -170,18 +234,31 @@
 <div class="hours-chart" bind:this={chart} style:--inset={inset + 'px'}>
 	<div class="hours-filter">
 		<VisibilityDropdown
-			label={hourWidgets.length ? `Other hours (${hourWidgets.length})` : 'Other hours'}
-			accessibleLabel="Chart time sources"
-			panelLabel="Visible time sources"
+			label={visibleIds.size ? `Hours (${visibleIds.size})` : 'Hours'}
+			accessibleLabel="Hours chart sources"
+			panelLabel="Visible hour sources"
 			portal
-			groups={hourWidgetGroups}
-			visibleIds={visibleHourWidgetIds}
-			onreset={() => setVisibleHourWidgets(HOUR_WIDGETS.map(({ id }) => id))}
-			onclear={() => setVisibleHourWidgets([])}
-			ontoggle={toggleHourWidget}
-			onisolate={(id) => setVisibleHourWidgets([id])}
-		/>
+			groups={sourceGroups}
+			{visibleIds}
+			emptyLabel="No logged hours"
+			onreset={showAll}
+			ontoggle={toggleSource}
+			onisolate={isolateSource}
+		>
+			{#snippet optionMark(option)}
+				{#if 'icon' in option}
+					<EraIcon icon={option.icon} size={14} />
+				{:else}
+					<span class="era-swatch" style:background={option.color} aria-hidden="true"></span>
+				{/if}
+			{/snippet}
+		</VisibilityDropdown>
 	</div>
+	{#if data}
+		<ChartVisibilityButton chart="hours" onclick={() => setVisibleHourWidgets([], true)} />
+	{:else if hidden && hasHours}
+		<ChartVisibilityButton chart="hours" hidden onclick={() => setHidden(false)} />
+	{/if}
 	{#each hoveredPeriodIndex >= 0 ? [hoveredPeriodIndex] : [] as index (index)}
 		<div
 			class="hours-week-hover"

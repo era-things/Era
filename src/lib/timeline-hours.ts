@@ -2,13 +2,42 @@ import type { DateKey } from './calendar';
 import { eraPalette, type Era, type EraDays } from './eras';
 import { paletteFor, type PaletteId } from './measures';
 import { timelinePeriods, type TimelinePeriod } from './timeline-period';
-import { type HourWidget, type HourWidgetData } from './widgets';
+import { HOUR_WIDGETS, type HourWidget, type HourWidgetData } from './widgets';
 import { hourWidgetMinutes } from './widget-data';
 
 export const WEEKLY_HOURS_WIDGETS_KEY = 'era.weekly-hours-widgets';
+export const WEEKLY_HOURS_HIDDEN_KEY = 'era.weekly-hours-hidden';
 
 export function regularHourColor(palette: PaletteId) {
 	return `color-mix(in srgb, ${paletteFor(palette).medium} 90%, var(--ink))`;
+}
+
+function loggedHourDays(widgets: HourWidgetData, first: DateKey, last: DateKey) {
+	return [
+		...new Set([
+			...Object.keys(widgets.sleep),
+			...Object.keys(widgets.time),
+			...Object.keys(widgets.automated)
+		])
+	].filter((date) => date >= first && date <= last);
+}
+
+export function hourWidgetsWithTime(widgets: HourWidgetData, first: DateKey, last: DateKey) {
+	const days = loggedHourDays(widgets, first, last);
+	return HOUR_WIDGETS.filter((widget) =>
+		days.some((date) => hourWidgetMinutes(widgets, date, widget) > 0)
+	);
+}
+
+export function hourErasWithTime(eras: Era[], eraDays: EraDays, first: DateKey, last: DateKey) {
+	const ids = new Set<string>();
+	for (const [date, entries] of Object.entries(eraDays)) {
+		if (date < first || date > last) continue;
+		for (const [id, entry] of Object.entries(entries)) {
+			if ((entry.values?.hours ?? 0) > 0) ids.add(id);
+		}
+	}
+	return eras.filter(({ id, linkedValue }) => linkedValue === 'hours' && ids.has(id));
 }
 
 export function timelineHours(
@@ -50,13 +79,7 @@ export function timelineHours(
 		}
 	}
 	if (widgets && widgetSeries.length) {
-		const loggedDates = new Set([
-			...Object.keys(widgets.sleep),
-			...Object.keys(widgets.time),
-			...Object.keys(widgets.automated)
-		]);
-		for (const date of loggedDates) {
-			if (date < first || date > last) continue;
+		for (const date of loggedHourDays(widgets, first, last)) {
 			const column = indexOf(date);
 			for (const { widget, minutes } of widgetSeries) {
 				const duration = hourWidgetMinutes(widgets, date, widget);

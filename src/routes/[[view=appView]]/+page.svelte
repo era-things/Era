@@ -9,18 +9,14 @@
 	import { reminderMarksTimeline } from '../../lib/reminders';
 	import { createTimelineController, gridDayTarget } from '../../lib/timeline-controller.svelte';
 	import { TIMELINE_GAP } from '../../lib/timeline-grid';
-	import type { Era } from '../../lib/eras';
 	import AppToolbar from '../../lib/components/AppToolbar.svelte';
 	import DayPanel from '../../lib/components/DayPanel.svelte';
-	import EmojiPickerDialog, { setEmojiPicker } from '../../lib/components/EmojiPickerDialog.svelte';
 	import EraWorkspace from '../../lib/components/EraWorkspace.svelte';
 	import TimelineGrid from '../../lib/components/TimelineGrid.svelte';
+	import TimelineScrollbar from '../../lib/components/TimelineScrollbar.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
-	const emojiDialogId = $props.id();
-	let emojiDialog: EmojiPickerDialog;
-	setEmojiPicker({ id: emojiDialogId, open: (value, change) => emojiDialog.open(value, change) });
 
 	const app = createAppState(
 		untrack(() => data.initial),
@@ -71,10 +67,7 @@
 		reset: tl.activateRoute
 	});
 
-	beforeNavigate((navigation) => {
-		emojiDialog?.close();
-		tl.handleBeforeNavigate(navigation);
-	});
+	beforeNavigate(tl.handleBeforeNavigate);
 
 	onMount(() => {
 		const stopTodayWatch = watchEraToday(data.timeZone, app.setToday);
@@ -94,7 +87,6 @@
 </svelte:head>
 
 {#snippet timeline(
-	eras: Era[],
 	markRange: readonly [DateKey, DateKey] | undefined,
 	onSelect: (day: DateKey, extend?: boolean) => void,
 	onSelectEra: (id: string) => void
@@ -122,9 +114,9 @@
 			period={tl.period}
 			cellSize={tl.cellSize}
 			{hasReminderMarker}
-			{eras}
+			eras={app.data.eras}
+			bind:eraVisibility={tl.eraVisibility}
 			eraDays={app.data.eraDays}
-			eraSummaries={app.eraSummaries}
 			locations={app.data.locations}
 			locationDays={app.data.locationDays}
 			widgetData={app.data}
@@ -190,7 +182,6 @@
 				period={tl.period}
 				onperiodchange={tl.setPeriod}
 				bind:this={tl.eraWorkspace}
-				bind:eraVisibility={tl.eraVisibility}
 				bind:sidebarTab={tl.sidebarTab}
 				reminderMarked={hasReminderMarker(tl.previewDay)}
 				hoveredDay={tl.hoveredDay}
@@ -200,6 +191,9 @@
 				onSelectDay={tl.selectDay}
 				{timeline}
 			>
+				{#snippet timelineScrollbar()}
+					<TimelineScrollbar viewport={tl.viewport} visible={tl.timelineVisible} />
+				{/snippet}
 				{#snippet dayEditor()}
 					{@render dayPanel(tl.selected, 'Selected day', true)}
 				{/snippet}
@@ -227,7 +221,6 @@
 		</div>
 	{/if}
 </main>
-<EmojiPickerDialog bind:this={emojiDialog} id={emojiDialogId} />
 
 <style>
 	.app-error {

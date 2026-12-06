@@ -1,23 +1,30 @@
 import { addDays } from '../../src/lib/calendar';
-import { fetchToday, gotoReady } from './api-helpers';
+import { emptyCalendar } from '../../src/lib/calendar-records';
+import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { expect, test } from './fixtures';
 
-test('locations can be created, activated for today, assigned in ranges, rendered under grid gaps, and deleted', async ({
+test('backdrops can be created, activated for today, assigned in ranges, rendered under grid gaps, and deleted', async ({
 	page,
 	request
 }) => {
 	const today = await fetchToday(request);
 	const [dayA, dayB] = [-2, -1].map((offset) => addDays(today, offset));
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [{ id: 'reading', name: 'Reading', description: '', archived: false, linkedValue: 'none' }],
+		eraDays: { [today]: { reading: { marked: true } } },
+		locations: [{ id: 'home', name: 'Home', description: '', archived: false }]
+	});
 	await gotoReady(page, '/eras');
 
-	const locTab = page.getByRole('tab', { name: 'Locations stack' });
+	const locTab = page.getByRole('tab', { name: 'Backdrops' });
 	await locTab.click();
-	const panel = page.getByRole('tabpanel', { name: 'Locations stack' });
+	const panel = page.getByRole('tabpanel', { name: 'Backdrops' });
 
-	await panel.getByRole('button', { name: 'New location' }).click();
+	await panel.getByRole('button', { name: 'New backdrop' }).click();
 	await panel.getByLabel('Name', { exact: true }).fill('Berlin');
 	await panel.getByLabel('Custom hex color', { exact: true }).fill('#2563eb');
-	await panel.getByRole('button', { name: 'Create location' }).click();
+	await panel.getByRole('button', { name: 'Create backdrop' }).click();
 
 	const berlin = panel.getByRole('article', { name: 'Berlin' });
 	await expect(berlin).toBeVisible();
@@ -35,9 +42,30 @@ test('locations can be created, activated for today, assigned in ranges, rendere
 
 	await page.getByRole('button', { name: 'Open day' }).click();
 	const day = page.getByRole('complementary', { name: 'Selected day' });
-	await expect(day.getByRole('group', { name: 'Day location' })).toContainText('Berlin');
-	await day.getByRole('button', { name: 'Clear Berlin' }).click();
-	await expect(day.getByRole('group', { name: 'Day location' })).not.toContainText('Berlin');
+	const backdrop = day.getByRole('group', { name: 'Day backdrop' });
+	const options = backdrop.getByRole('group', { name: 'Choose backdrop' });
+	const berlinPicker = backdrop.getByRole('button', { name: 'Change backdrop (Berlin)' });
+	const homePicker = backdrop.getByRole('button', { name: 'Change backdrop (Home)' });
+	const emptyPicker = backdrop.getByRole('button', { name: 'Backdrop', exact: true });
+	const era = day.getByRole('link', { name: 'Reading' });
+	await expect(berlinPicker).toBeVisible();
+	const locationBox = (await berlinPicker.boundingBox())!;
+	const eraBox = (await era.boundingBox())!;
+	expect(locationBox.x + locationBox.width).toBeLessThan(eraBox.x);
+	expect(locationBox.y + locationBox.height / 2).toBeCloseTo(eraBox.y + eraBox.height / 2, 0);
+
+	await berlinPicker.click();
+	await options.getByRole('button', { name: 'Home' }).click();
+	await expect(homePicker).toBeFocused();
+	await homePicker.press('Enter');
+	await options.getByRole('button', { name: 'Empty' }).click();
+	await expect(emptyPicker).toBeFocused();
+	await emptyPicker.press('Enter');
+	await options.getByRole('button', { name: 'Berlin' }).click();
+	await expect(berlinPicker).toBeVisible();
+	await berlinPicker.click();
+	await options.getByRole('button', { name: 'Empty' }).click();
+	await expect(emptyPicker).toBeVisible();
 
 	await locTab.click();
 	await expect(berlin.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
@@ -46,7 +74,7 @@ test('locations can be created, activated for today, assigned in ranges, rendere
 	await expect(
 		berlin.getByText('Are you sure you want to delete Berlin and clear all its days?')
 	).toBeVisible();
-	await berlin.getByRole('button', { name: 'Delete location', exact: true }).click();
+	await berlin.getByRole('button', { name: 'Delete backdrop', exact: true }).click();
 	await expect(berlin).toHaveCount(0);
 	await expect(page.locator('svg.location-layer')).toHaveCount(0);
 });

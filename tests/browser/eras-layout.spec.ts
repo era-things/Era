@@ -5,6 +5,68 @@ import { test, expect } from './fixtures';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 
+extendedTimelineTest('the Eras scrollbar stays in sync with the timeline', async ({ page }) => {
+	await gotoReady(page, '/eras');
+	const viewport = page.locator('#timeline-panel');
+	const scrollbar = page.getByRole('slider', { name: 'Scroll timeline horizontally' });
+	const periodControl = page.getByRole('group', { name: 'Timeline view', exact: true });
+	const maximum = () => viewport.evaluate((panel) => panel.scrollWidth - panel.clientWidth);
+	const position = () => viewport.evaluate((panel) => panel.scrollLeft);
+	const expectSynced = () =>
+		expect
+			.poll(() =>
+				scrollbar.evaluate((input: HTMLInputElement) => {
+					const panel = document.getElementById(input.getAttribute('aria-controls')!)!;
+					return [
+						Number(input.max) - (panel.scrollWidth - panel.clientWidth),
+						input.valueAsNumber - panel.scrollLeft
+					];
+				})
+			)
+			.toEqual([0, 0]);
+
+	await expect(scrollbar).toBeVisible();
+	const track = (await scrollbar.boundingBox())!;
+	const panel = (await viewport.boundingBox())!;
+	expect(track.x).toBe(panel.x);
+	expect(track.width).toBe(panel.width);
+	expect(track.y + track.height).toBeLessThanOrEqual((await periodControl.boundingBox())!.y);
+	await expectSynced();
+
+	await scrollbar.press('End');
+	const weekMaximum = await maximum();
+	expect(await position()).toBe(weekMaximum);
+	const thumbWidth = Math.max(24, (track.width * panel.width) / (panel.width + weekMaximum));
+	const y = track.y + track.height / 2;
+	const x = track.x + track.width - thumbWidth / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - (2 * (track.width - thumbWidth)) / 3, y, { steps: 4 });
+	await page.mouse.up();
+	expect(await position()).toBeLessThan(weekMaximum / 2);
+	expect(await position()).toBeGreaterThan(0);
+	await expectSynced();
+
+	await viewport.evaluate((panel) => {
+		panel.scrollLeft = 0;
+	});
+	await expect(scrollbar).toHaveValue('0');
+	await scrollbar.press('ArrowRight');
+	expect(await position()).toBeGreaterThan(0);
+
+	await page.getByRole('button', { name: 'Day', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Day', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(await maximum()).toBeGreaterThan(weekMaximum);
+	await expectSynced();
+	await page.setViewportSize({ width: 390, height: 800 });
+	await expectSynced();
+	const mobileTrack = (await scrollbar.boundingBox())!;
+	expect(mobileTrack.y + mobileTrack.height).toBeLessThanOrEqual((await periodControl.boundingBox())!.y);
+});
+
 extendedTimelineTest(
 	'eras sidebar tabs, statistics popovers, and desktop/mobile timeline layout',
 	async ({ page, request }) => {
@@ -61,7 +123,7 @@ extendedTimelineTest(
 		const stackTab = sidebar.getByRole('tab', { name: 'Eras stack' });
 		const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
 		const day = page.getByRole('complementary', { name: 'Selected day' });
-		const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
+		const selector = page.getByRole('navigation', { name: 'Hours chart sources' });
 		await expect(dayTab).toHaveAttribute('aria-selected', 'true');
 		await expect(day).toBeVisible();
 		await expect(drawer).toBeHidden();
@@ -90,6 +152,15 @@ extendedTimelineTest(
 		await studyTag.click();
 		await expect(cards).toHaveCount(1);
 		await expect(studyCard.getByTitle('Days on / days logged').locator('dd')).toHaveText('1 / 2');
+		const studyDays = studyCard.getByRole('list', { name: 'Linked days' });
+		await expect(studyDays.getByRole('link', { name: /· On$/ })).toHaveCSS(
+			'background-color',
+			'rgb(154, 187, 139)'
+		);
+		await expect(studyDays.getByRole('link', { name: /· Off$/ })).toHaveCSS(
+			'background-color',
+			'rgb(231, 239, 228)'
+		);
 		await expect(studyCard.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
 		await projectTag.click();
 		const timeStats = projectCard.locator('.era-stats');
@@ -122,7 +193,6 @@ extendedTimelineTest(
 		const markRange = page.getByRole('button', { name: 'Mark range', exact: true });
 		const period = page.getByRole('group', { name: 'Timeline view', exact: true });
 		const viewport = (await timeline.boundingBox())!;
-		const selectorBounds = (await selector.boundingBox())!;
 		const yearBounds = (await year.boundingBox())!;
 		const monthBounds = (await month.boundingBox())!;
 		const daysBounds = (await grid.boundingBox())!;
@@ -134,18 +204,14 @@ extendedTimelineTest(
 		expect(viewport.x + viewport.width).toBeLessThan(sidebarBounds.x);
 		expect(markBounds.x).toBeCloseTo(viewport.x);
 		expect(markBounds.x + markBounds.width).toBeLessThan(periodBounds.x);
-		expect(periodBounds.x + periodBounds.width).toBeLessThan(selectorBounds.x);
-		expect(selectorBounds.x + selectorBounds.width).toBeLessThan(previewBounds.x);
+		expect(periodBounds.x + periodBounds.width).toBeLessThan(previewBounds.x);
 		await expect(markRange.locator('svg')).toBeVisible();
 		await expect(markRange).toHaveText('');
 		expect(previewBounds.x + previewBounds.width).toBeCloseTo(viewport.x + viewport.width);
 		expect(markBounds.y + markBounds.height / 2).toBeCloseTo(
-			selectorBounds.y + selectorBounds.height / 2
+			periodBounds.y + periodBounds.height / 2
 		);
-		expect(selectorBounds.x + selectorBounds.width).toBeLessThanOrEqual(
-			viewport.x + viewport.width + 1
-		);
-		expect(yearBounds.y).toBeGreaterThanOrEqual(selectorBounds.y + selectorBounds.height);
+		expect(yearBounds.y).toBeGreaterThanOrEqual(periodBounds.y + periodBounds.height);
 		expect(Math.abs(monthBounds.y - yearBounds.y)).toBeLessThan(2);
 		expect(yearBounds.y + yearBounds.height).toBeLessThanOrEqual(daysBounds.y);
 		await expect(year).toHaveCSS('font-size', '9px');
@@ -189,18 +255,16 @@ extendedTimelineTest(
 			mobileGrid.y + mobileGrid.height
 		);
 		await expect(selector.getByRole('button')).toHaveCount(1);
-		const mobileSelector = (await selector.boundingBox())!;
 		const mobileMark = (await markRange.boundingBox())!;
 		const mobilePeriod = (await period.boundingBox())!;
 		const mobilePreview = (await dayPreview.boundingBox())!;
 		expect(mobileMark.x + mobileMark.width).toBeLessThan(mobilePeriod.x);
-		expect(mobilePeriod.x + mobilePeriod.width).toBeLessThan(mobileSelector.x);
-		expect(mobileSelector.x + mobileSelector.width).toBeLessThan(mobilePreview.x);
+		expect(mobilePeriod.x + mobilePeriod.width).toBeLessThan(mobilePreview.x);
 		expect(mobileMark.y + mobileMark.height / 2).toBeCloseTo(
-			mobileSelector.y + mobileSelector.height / 2
+			mobilePeriod.y + mobilePeriod.height / 2
 		);
 		await selector.locator('button[aria-expanded]').click();
-		const filterBounds = (await selector.getByRole('group', { name: 'Visible eras' }).boundingBox())!;
+		const filterBounds = (await page.getByRole('group', { name: 'Visible hour sources' }).boundingBox())!;
 		expect(filterBounds.x + filterBounds.width).toBeLessThanOrEqual(390);
 	}
 );

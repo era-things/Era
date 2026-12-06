@@ -11,44 +11,36 @@ import {
 	timelineTrends
 } from '../src/lib/timeline-trends';
 
-test('trendSources assigns line/bar visuals and includes built-ins, uint measures, and number eras', () => {
-	const sources = trendSources(
-		[
-			{ id: 'h', name: 'Hours', description: '', archived: false, linkedValue: 'hours' },
-			{ id: 'n', name: 'Pages', description: '', archived: false, linkedValue: 'number', palette: 'rose' }
+test('trendSources assigns line and bar visuals to built-ins and numeric measures', () => {
+	const sources = trendSources({
+		definitions: [
+			{ id: 'water', name: 'Water', type: 'uint', palette: 'blue' },
+			{ id: 'mood', name: 'Active', type: 'boolean', palette: 'green' }
 		],
-		{
-			definitions: [
-				{ id: 'water', name: 'Water', type: 'uint', palette: 'blue' },
-				{ id: 'mood', name: 'Active', type: 'boolean', palette: 'green' }
-			],
-			days: {}
-		}
-	);
+		days: {}
+	});
 	expect(sources.map((s) => [s.id, s.visual])).toEqual([
 		['weight', 'line'],
 		['steps', 'bar'],
 		['nutrition', 'bar'],
 		['sleep-score', 'line'],
-		['measure-water', 'bar'],
-		['era-n', 'line']
+		['measure-water', 'bar']
 	]);
 });
 
 test('timelineTrends aggregates daily averages, min/max, automated overrides, nutrition Atwater parts, and ignores empty entries', () => {
 	const data = {
 		...emptyCalendar(),
-		eras: [{ id: 'pages', name: 'Pages', description: '', archived: false, linkedValue: 'number' as const }],
 		measures: {
-			definitions: [{ id: 'water', name: 'Water', type: 'uint' as const, palette: 'blue' as const }],
+			definitions: [
+				{ id: 'water', name: 'Water', type: 'uint' as const, palette: 'blue' as const },
+				{ id: 'coffee', name: 'Coffee', type: 'uint' as const, palette: 'rose' as const }
+			],
 			days: {
-				'2026-11-16': { water: 6 },
-				'2026-11-18': { water: 8 }
+				'2026-11-16': { water: 6, coffee: 0 },
+				'2026-11-17': { water: 0 },
+				'2026-11-18': { water: 8, coffee: 0 }
 			}
-		},
-		eraDays: {
-			'2026-11-16': { pages: { values: { number: 20 } } },
-			'2026-11-17': { pages: { values: { number: 30 } } }
 		},
 		counters: {
 			'2026-11-16': { weight: 72.0, steps: 0 },
@@ -71,7 +63,7 @@ test('timelineTrends aggregates daily averages, min/max, automated overrides, nu
 		}
 	};
 
-	const sources = trendSources(data.eras, data.measures);
+	const sources = trendSources(data.measures);
 	const result = timelineTrends(sources, data, '2026-11-16', '2026-11-29');
 	expect(result.dates).toEqual(['2026-11-16', '2026-11-23']);
 
@@ -105,8 +97,8 @@ test('timelineTrends aggregates daily averages, min/max, automated overrides, nu
 	expect(barParts).toHaveLength(4);
 	expect(barParts.at(-1)!.y).toBeCloseTo(nutritionPlot.points[0].y, 6);
 	expect(byId.get('sleep-score')?.bins[0]).toEqual({ count: 1, min: 88, max: 88, avg: 88 });
-	expect(byId.get('measure-water')?.bins[0]).toEqual({ count: 2, min: 6, max: 8, avg: 7 });
-	expect(byId.get('era-pages')?.bins[0]).toEqual({ count: 2, min: 20, max: 30, avg: 25 });
+	expect(byId.get('measure-water')?.bins[0]).toEqual({ count: 3, min: 0, max: 8, avg: 14 / 3 });
+	expect(byId.has('measure-coffee')).toBe(false);
 
 	const daily = timelineTrends(sources, data, '2026-11-17', '2026-11-19', 'day');
 	const dailyById = new Map(daily.series.map((series) => [series.source.id, series]));
@@ -129,7 +121,7 @@ test('trendScale picks 4 compact ticks per track and scales to the visible week 
 			'2026-11-23': { start: null, end: null, duration: 480, metrics: { asleepMinutes: 460, awakeMinutes: 20, score: 94 } }
 		}
 	};
-	const sources = trendSources([], data.measures).filter((s) =>
+	const sources = trendSources(data.measures).filter((s) =>
 		['weight', 'steps', 'sleep-score'].includes(s.id)
 	);
 	const { series } = timelineTrends(sources, data, '2026-11-02', '2026-11-29');
@@ -196,7 +188,7 @@ test('weight interpolates continuously across multi-month gaps while dashed line
 			'2026-08-24': { start: null, end: null, duration: 480, metrics: { asleepMinutes: 460, awakeMinutes: 20, score: 90 } }
 		}
 	};
-	const allSources = trendSources([], data.measures);
+	const allSources = trendSources(data.measures);
 	const weightSource = allSources.find((s) => s.id === 'weight')!;
 	const sleepSource = allSources.find((s) => s.id === 'sleep-score')!;
 

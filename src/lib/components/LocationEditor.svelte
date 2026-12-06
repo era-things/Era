@@ -54,7 +54,7 @@
 		<MarkdownNote
 			value={description}
 			options={{ label: 'Description', placeholder: '' }}
-			regionLabel="Location description"
+			regionLabel="Backdrop description"
 			compact
 			onchange={(value) => (description = value)}
 		/>
@@ -64,7 +64,7 @@
 	</div>
 	<PalettePicker legend="Color" name="location-color" allowCustom bind:value={palette} />
 	<FormActions
-		submitLabel={location ? 'Save changes' : 'Create location'}
+		submitLabel={location ? 'Save changes' : 'Create backdrop'}
 		submitDisabled={!name.trim() || descriptionTooLong}
 		ondelete={location && ondelete ? () => (deleting = true) : undefined}
 		{oncancel}
@@ -72,7 +72,7 @@
 	{#if location && ondelete && deleting}
 		<DeleteConfirm
 			message={`Are you sure you want to delete ${location.name} and clear all its days?`}
-			confirmLabel="Delete location"
+			confirmLabel="Delete backdrop"
 			onconfirm={() => {
 				if (ondelete()) deleting = false;
 			}}

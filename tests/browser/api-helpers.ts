@@ -43,6 +43,8 @@ export async function writeData(
 		await send(request, `/api/reminders/${reminder.id}`, 'DELETE');
 	for (const day of Object.keys(before.emojis))
 		await send(request, `/api/days/${day}/emoji`, 'PUT', { emoji: null });
+	for (const day of Object.keys(before.dayIcons))
+		await send(request, `/api/days/${day}/icon`, 'PUT', { icon: null });
 
 	const widgetDays = new Set<string>([
 		...Object.keys(before.automated),

@@ -124,7 +124,7 @@ export const eraRoutes = apiRouter()
 		const id = resourceId(c.req.param('id'));
 		const era = findEra(store.readGlobals(), id);
 		const days = Object.fromEntries(
-			store.readEraHistory(id, null, -1).map(({ date, entry }) => [date, entry])
+			store.readEraHistory(id).map(({ date, entry }) => [date, entry])
 		);
 		return reply(c, { ...era, days });
 	})

@@ -2,7 +2,8 @@ import * as v from 'valibot';
 import { isDateKey, type DateKey } from './calendar';
 import type { CalendarData } from './data-export';
 import { widgetBody } from './api-values';
-import { normalizeEmoji, setDayEmoji } from './day-emojis';
+import { setDayIcon } from './day-icons';
+import type { EraIcon } from './era-icons';
 import {
 	ERA_FIELDS,
 	setEraMarks,
@@ -264,14 +265,12 @@ export function mutateAttachWidget(data: CalendarData, day: DateKey, id: WidgetI
 	};
 }
 
-export function mutateEmoji(data: CalendarData, day: DateKey, raw: string): MutationResult {
-	const emoji = normalizeEmoji(raw);
-	if (emoji === null) return { data, requests: [] };
-	const emojis = setDayEmoji(data.emojis, day, emoji);
-	if (emojis === data.emojis) return { data, requests: [] };
+export function mutateDayIcon(data: CalendarData, day: DateKey, icon: EraIcon | null): MutationResult {
+	const dayIcons = setDayIcon(data.dayIcons, day, icon);
+	if (dayIcons === data.dayIcons) return { data, requests: [] };
 	return {
-		data: { ...data, emojis },
-		requests: [{ url: `/api/days/${day}/emoji`, method: 'PUT', body: { emoji: emoji || null } }]
+		data: { ...data, dayIcons },
+		requests: [{ url: `/api/days/${day}/icon`, method: 'PUT', body: { icon } }]
 	};
 }
 

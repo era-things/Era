@@ -238,8 +238,7 @@ export function createTimelineController({
 		const requestedDay = getRequestedDay();
 		const latestEraDay = getLatestEraDay();
 
-		eraVisibility =
-			activeView.section === 'calendar' && eraId === null ? readEraVisibility() : undefined;
+		eraVisibility = readEraVisibility();
 		eraWorkspace?.cancelMarkRange();
 		if (activeView.section !== 'calendar') {
 			restored = true;

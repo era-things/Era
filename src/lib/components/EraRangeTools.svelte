@@ -6,11 +6,11 @@
 	import { datesToMark, type Era } from '../eras';
 
 	let {
-		visibleEras,
+		preferredEra,
 		hoveredDay,
 		toolbar
 	}: {
-		visibleEras: Era[];
+		preferredEra?: Era;
 		hoveredDay?: DateKey;
 		toolbar: Snippet<[markButton?: Snippet]>;
 	} = $props();
@@ -74,7 +74,7 @@
 	}
 
 	function defaultTarget() {
-		const era = visibleEras.find((item) => !item.archived) ?? markableEras[0];
+		const era = preferredEra && !preferredEra.archived ? preferredEra : markableEras[0];
 		if (era) return `era:${era.id}`;
 		const loc = markableLocations[0];
 		return loc ? `location:${loc.id}` : '';
@@ -190,7 +190,7 @@
 						{/if}
 					{/if}
 					{#if markableLocations.length}
-						<optgroup label="Locations">
+						<optgroup label="Backdrops">
 							{#each markableLocations as location (location.id)}
 								<option value={'location:' + location.id}>{location.name}</option>
 							{/each}

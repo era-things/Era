@@ -18,7 +18,6 @@ export default defineConfig({
 			'@lezer/markdown',
 			'@silkdown/core',
 			'bits-ui',
-			'emoji-picker-element/picker',
 			'fuse.js',
 			'markdown-it',
 			'valibot'

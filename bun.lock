@@ -18,8 +18,6 @@
         "@lucide/svelte": "^1.82.0",
         "@silkdown/core": "file:vendor/silkdown",
         "bits-ui": "^2.22.0",
-        "emoji-picker-element": "^1.29.1",
-        "emoji-picker-element-data": "^1.8.0",
         "fuse.js": "^7.5.0",
         "hono": "^4.13.23",
         "lucide-static": "1.87.0",
@@ -250,10 +248,6 @@
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
     "devalue": ["devalue@5.9.4", "", {}, "sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg=="],
-
-    "emoji-picker-element": ["emoji-picker-element@1.30.0", "", {}, "sha512-np3TpZdaUds3k+mb+uPssnqifDjOSo9ZMzFl/xqLif4qPEZXCgtzuz2AmgP1KBmptOAmxUURJnzK/l14qHuF4A=="],
-
-    "emoji-picker-element-data": ["emoji-picker-element-data@1.9.0", "", {}, "sha512-Ak1z+4cCnaQWzsO/LyYcT5Xvylu/gpS2qoIZM1sTrdpFHKlLABJyEEkBXUNnWgB/YO8XZigQUJYWCjb61Kdxgg=="],
 
     "entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
 

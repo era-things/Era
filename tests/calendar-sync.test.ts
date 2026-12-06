@@ -205,7 +205,7 @@ test('day windows replace details and reuse the current decade', async () => {
 		...snapshot({ ...emptyCalendar(), notes: { '2026-11-10': 'Old window' } }),
 		scope: { days: ['2026-11-10'], timeline: ['2021-01-01', '2030-12-31'] as const }
 	};
-	initial.base.data.emojis['2026-11-15'] = '⭐';
+	initial.base.data.dayIcons['2026-11-15'] = 'Star';
 	const previous = deferred<Response>();
 	const next = deferred<Response>();
 	const calls: { url: string; tag: string | null; base: string | null }[] = [];
@@ -233,7 +233,7 @@ test('day windows replace details and reuse the current decade', async () => {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(sync.state.scope.days).toEqual([day]);
 	expect(sync.state.data.notes).toEqual(days.notes);
-	expect(sync.state.data.emojis).toBe(initialData.emojis);
+	expect(sync.state.data.dayIcons).toBe(initialData.dayIcons);
 	expect(calls).toEqual([
 		{
 			url: '/api/calendar?days=2026-11-10&timeline=2021-01-01%2C2030-12-31',
@@ -253,7 +253,7 @@ test('returning from Today validates and reuses the previous timeline base', asy
 		...snapshot(),
 		scope: { days: [day], timeline: ['2021-01-01', '2030-12-31'] as const }
 	};
-	initial.base.data.emojis[day] = '⭐';
+	initial.base.data.dayIcons[day] = 'Star';
 	const otherScope = { days: [day] };
 	const sync = createCalendarSync(
 		initial,
@@ -273,9 +273,9 @@ test('returning from Today validates and reuses the previous timeline base', asy
 	sync.setScope(otherScope);
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(sync.state.scope).toEqual(otherScope);
-	expect(sync.state.data.emojis).toEqual({});
+	expect(sync.state.data.dayIcons).toEqual({});
 	sync.setScope(initial.scope);
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(sync.state.scope).toEqual(initial.scope);
-	expect(sync.state.data.emojis).toBe(initial.base.data.emojis);
+	expect(sync.state.data.dayIcons).toBe(initial.base.data.dayIcons);
 });

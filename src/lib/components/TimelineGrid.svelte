@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { asDate, shortMonthFormat, yearOf, type DateKey } from '../calendar';
-	import type { EraSummary } from '../calendar-view';
 	import type { Era, EraDays } from '../eras';
 	import { locationPalette, type Location, type LocationDays } from '../locations';
-	import { timelineEraStamps } from '../timeline-eras';
+	import { timelineEraLabels } from '../timeline-eras';
 	import { timelineLocationBands } from '../timeline-locations';
 	import {
 		TIMELINE_GAP,
@@ -39,8 +38,8 @@
 		cellSize,
 		hasReminderMarker,
 		eras,
+		eraVisibility = $bindable<Set<string> | undefined>(undefined),
 		eraDays,
-		eraSummaries,
 		locations = [],
 		locationDays = {},
 		widgetData,
@@ -61,8 +60,8 @@
 		cellSize: number;
 		hasReminderMarker: (day: DateKey) => boolean;
 		eras: Era[];
+		eraVisibility?: Set<string>;
 		eraDays: EraDays;
-		eraSummaries: Record<string, EraSummary>;
 		locations?: Location[];
 		locationDays?: LocationDays;
 		widgetData: CalendarData;
@@ -114,7 +113,7 @@
 	});
 	const years = $derived(timelineYears(range));
 	const months = $derived(horizontal && !daily ? timelineMonths(range, layout) : []);
-	const timelineEras = $derived(eras.length ? timelineEraStamps(eras, eraDays, eraSummaries) : undefined);
+	const eraLabels = $derived(eras.length ? timelineEraLabels(eras, eraDays, widgetData) : undefined);
 	const locationStyles = $derived(
 		new Map(
 			locations.map((item) => [item.id, { name: item.name, color: locationPalette(item).medium }])
@@ -270,10 +269,10 @@
 				y={position.row * layout.pitch}
 				{today}
 				{selected}
+				icon={widgetData.dayIcons[day]}
 				reminderMarked={hasReminderMarker(day)}
 				location={locId ? locationStyles.get(locId) : undefined}
-				eraDay={timelineEras?.[day]}
-				compactStamps={cellSize < 24}
+				eraLabels={eraLabels?.[day]}
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
 				{onNavigate}
@@ -286,6 +285,7 @@
 		<EraGantt {layout} {today} {visibleLeft} {visibleRight} {animateRows} onselect={onSelectEra} />
 		<TimelineHours
 			{eras}
+			bind:eraVisibility
 			{eraDays}
 			{widgetData}
 			firstDay={range.first}
@@ -299,10 +299,7 @@
 			pitch={layout.pitch}
 		/>
 		<TimelineTrends
-			{eras}
-			{eraDays}
 			trendData={widgetData}
-			measures={widgetData.measures}
 			firstDay={range.first}
 			lastDay={range.last}
 			{period}

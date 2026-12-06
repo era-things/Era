@@ -3,11 +3,12 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { DateKey } from '../calendar';
 	import type { EraSummary } from '../calendar-view';
+	import { eraWidgetSourceFor } from '../era-widget-values';
 	import { datesToMark, eraPalette, type Era } from '../eras';
 	import DatePicker from './DatePicker.svelte';
 	import EraEditor from './EraEditor.svelte';
 	import EraIcon from './EraIcon.svelte';
-	import EraHistoryList from './EraHistoryList.svelte';
+	import EraHistoryGrid from './EraHistoryGrid.svelte';
 	import EraStats from './EraStats.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
 
@@ -18,7 +19,6 @@
 		markedToday = false,
 		onsave,
 		onmark,
-		onshow,
 		ondelete,
 		onpickrange
 	}: {
@@ -28,7 +28,6 @@
 		markedToday?: boolean;
 		onsave: (era: Era) => boolean;
 		onmark: (id: string, mark: DateKey[], unmark: DateKey[]) => boolean;
-		onshow: (id: string) => void;
 		ondelete?: (id: string) => boolean;
 		onpickrange?: (id: string) => void;
 	} = $props();
@@ -39,9 +38,10 @@
 	let from = $state('');
 	let through = $state('');
 	let rangeError = $state('');
-	let historyOpen = $state(false);
+	let historyOpen = $state(true);
 	const dayCount = $derived(summary?.count ?? 0);
 	const palette = $derived(eraPalette(era));
+	const source = $derived(eraWidgetSourceFor(era.linkedValue));
 	const active = $derived(!era.archived && era.autoMarkedThrough !== undefined);
 
 	function toggleArchive() {
@@ -81,7 +81,6 @@
 			<EraIcon icon={era.icon} size={16} />{era.name}
 		</h2>
 		<div class="era-actions">
-			<button type="button" class="era-btn" onclick={() => onshow(era.id)}>Show on grid</button>
 			{#if !era.archived}
 				<label class={['era-toggle', active && 'checked']}>
 					<input
@@ -137,11 +136,13 @@
 					class="era-btn history-toggle"
 					disabled={!dayCount}
 					aria-expanded={historyOpen && dayCount > 0}
+					aria-controls={historyOpen && dayCount ? titleId + '-days' : undefined}
 					onclick={() => (historyOpen = !historyOpen)}
 				>
-					{#if historyOpen}<ChevronDown size={14} aria-hidden="true" />{:else}<ChevronRight size={14} aria-hidden="true" />{/if}
+					{#if historyOpen && dayCount}<ChevronDown size={14} aria-hidden="true" />{:else}<ChevronRight size={14} aria-hidden="true" />{/if}
 					Days <span>{dayCount}</span>
 				</button>
+				{#if source}<span class="history-source">{source.name}</span>{/if}
 			</div>
 			{#if !era.archived}
 				<button type="button" class="era-btn" aria-expanded={rangeOpen} onclick={toggleRange}
@@ -175,11 +176,7 @@
 			</form>
 		{/if}
 		{#if historyOpen && dayCount}
-			<EraHistoryList
-				{era}
-				idPrefix={titleId}
-				onunmark={(date) => onmark(era.id, [], [date])}
-			/>
+			<EraHistoryGrid {era} {palette} id={titleId + '-days'} />
 		{/if}
 	</section>
 </article>
@@ -243,6 +240,10 @@
 	.history-toggle span {
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
+	}
+	.history-source {
+		color: var(--muted);
+		font-size: 12px;
 	}
 	.range-form {
 		display: flex;

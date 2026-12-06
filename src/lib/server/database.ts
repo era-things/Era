@@ -6,6 +6,9 @@ import * as v from 'valibot';
 import type { CalendarData } from '../data-export';
 import { addDays, type DateKey } from '../calendar';
 import type { CalendarScope } from '../calendar-view';
+import { DAY_ICON_RECORD_KIND } from '../day-icons';
+import { eraWidgetSourceFor } from '../era-widget-values';
+import { GITHUB_ACTIVITY_RECORD_KIND } from '../github-activity';
 import {
 	calendarDataSchema,
 	dailyRecordKinds,
@@ -14,7 +17,7 @@ import {
 	isDailyRecordKind,
 	records
 } from '../calendar-records';
-import { COUNTERS, HOUR_WIDGETS } from '../widgets';
+import { COUNTERS, HOUR_WIDGETS, WIDGET_VALUE_RECORD_KINDS, type CounterId } from '../widgets';
 import type { Era, EraDay } from '../eras';
 import type { Location } from '../locations';
 import { currentEraDay } from './era-day';
@@ -82,6 +85,12 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		...rowsFor('era-mark', first, last), ...rowsFor('era-value', first, last)
 	];
 	const locationDayRows = (first?: DateKey, last?: DateKey) => rowsFor('location-day', first, last);
+	function counterHistoryRows(ids: readonly CounterId[]) {
+		const encoded = JSON.stringify(ids);
+		return [WIDGET_VALUE_RECORD_KINDS.counters, WIDGET_VALUE_RECORD_KINDS.automated].flatMap(
+			(kind) => rowsFor(kind, undefined, undefined, encoded)
+		);
+	}
 	const timelineAutomatedIds = new Set<string>([
 		...HOUR_WIDGETS.map(({ id }) => id),
 		...COUNTERS.map(({ id }) => id),
@@ -92,10 +101,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		'era-mark',
 		'era-value',
 		'location-day',
-		'emoji',
+		DAY_ICON_RECORD_KIND,
 		'sleep',
 		'time-value',
 		'counter-value',
+		GITHUB_ACTIVITY_RECORD_KIND,
 		'nutrition-day',
 		'food',
 		'value'
@@ -103,11 +113,21 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	function readCalendarBase(timeline: CalendarScope['timeline']) {
 		const rows = globalRows();
 		if (timeline) {
+			const interpolatedCounters = new Set<CounterId>();
+			for (const era of decode(rows).eras) {
+				const counter = eraWidgetSourceFor(era.linkedValue)?.interpolatedCounter;
+				if (counter) interpolatedCounters.add(counter);
+			}
 			const [first, last] = timeline;
 			for (const kind of timelineRecordKinds) rows.push(...rowsFor(kind, first, last));
 			rows.push(...rowsFor('automated-value', first, last, timelineAutomatedIdsJson));
+			// An estimate at the edge of the timeline may need a measurement outside it.
+			if (interpolatedCounters.size) rows.push(...counterHistoryRows([...interpolatedCounters]));
 		}
-		return decode(rows);
+		const data = decode(rows);
+		// Timeline sources need the GitHub totals. The day window loads repository details.
+		for (const activity of Object.values(data.githubActivity)) delete activity.repositories;
+		return data;
 	}
 	const readCalendarDays = (days: readonly DateKey[]) => decode(days.flatMap(dayRows));
 	const listeners = new Set<() => void>();
@@ -136,12 +156,12 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		)
 			changedTimeline++;
 	}
-	const dayText = db.query<{ key: string; value: string }, [string]>(
+	const byKeys = db.query<{ key: string; value: string }, [string]>(
 		'SELECT key,value FROM records WHERE key IN (SELECT value FROM json_each(?))'
 	);
 	const history = db.query<
 		{ date: DateKey; marked: number | null; encoded: string | null },
-		[string, string, string, string, string, string, number]
+		[string, string, string, string, string, string]
 	>(
 		`SELECT date, max(marked) AS marked, max(encoded) AS encoded FROM (
 			SELECT json_extract(key, '$[1]') AS date, 1 AS marked, NULL AS encoded FROM records
@@ -149,19 +169,17 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			UNION ALL
 			SELECT json_extract(key, '$[1]') AS date, NULL AS marked, value AS encoded FROM records
 			WHERE key >= ? AND key < ? AND json_extract(key, '$[2]') = ?
-		) GROUP BY date ORDER BY date DESC LIMIT ?`
+		) GROUP BY date ORDER BY date DESC`
 	);
-	function readEraHistory(id: string, before: DateKey | null, limit: number) {
-		const end = (kind: string) => (before ? keyPrefix(kind, before) : keyPrefix(kind) + '\uffff');
+	function readEraHistory(id: string) {
 		return history
 			.all(
 				keyPrefix('era-mark'),
-				end('era-mark'),
+				keyPrefix('era-mark') + '\uffff',
 				id,
 				keyPrefix('era-value'),
-				end('era-value'),
-				id,
-				limit
+				keyPrefix('era-value') + '\uffff',
+				id
 			)
 			.map(({ date, marked, encoded }) => {
 				const entry: EraDay = {};
@@ -269,17 +287,9 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		readEraDays: () => decode(eraDayRows()).eraDays,
 		readLocationDays: () => decode(locationDayRows()).locationDays,
 		readEraHistory,
-		readDayText: (dates: DateKey[]) =>
-			decode(
-				dayText.all(
-					JSON.stringify(
-						dates.flatMap((date) => [
-							JSON.stringify(['note', date]),
-							JSON.stringify(['emoji', date])
-						])
-					)
-				)
-			),
+		readCounterHistory: (id: CounterId) => decode(counterHistoryRows([id])),
+		readByKeys: (keys: readonly string[][]) =>
+			decode(byKeys.all(JSON.stringify(keys.map((key) => JSON.stringify(key))))),
 		readNutrition: () =>
 			decode([
 				...rowsFor('food'),

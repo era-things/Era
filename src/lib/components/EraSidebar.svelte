@@ -2,7 +2,7 @@
 	export const SIDEBAR_TABS = [
 		{ id: 'day', label: 'Day', accessibleLabel: 'Selected day' },
 		{ id: 'eras', label: 'Eras', accessibleLabel: 'Eras stack' },
-		{ id: 'locations', label: 'Locations', accessibleLabel: 'Locations stack' }
+		{ id: 'locations', label: 'Backdrops', accessibleLabel: 'Backdrops' }
 	] as const;
 
 	export type SidebarTab = (typeof SIDEBAR_TABS)[number]['id'];
@@ -25,8 +25,6 @@
 		resizable,
 		eraId,
 		unavailable,
-		onShowEra,
-		onDeleteEra,
 		onPickEraRange,
 		onPickLocationRange,
 		dayEditor
@@ -37,8 +35,6 @@
 		resizable: boolean;
 		eraId: string | null;
 		unavailable: boolean;
-		onShowEra: (id: string) => void;
-		onDeleteEra?: (id: string) => void;
 		onPickEraRange?: (id: string) => void;
 		onPickLocationRange?: (id: string) => void;
 		dayEditor: Snippet;
@@ -182,8 +178,6 @@
 				{unavailable}
 				selectedId={selectedEraId}
 				onselect={selectEra}
-				onshow={onShowEra}
-				ondelete={onDeleteEra}
 				onpickrange={onPickEraRange}
 			/>
 		</Tabs.Content>

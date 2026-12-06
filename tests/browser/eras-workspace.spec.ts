@@ -54,16 +54,16 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 	await expect(page.locator('.range-day')).toHaveCount(3);
 	const range = page.getByRole('group', { name: 'Mark grid date range' });
 	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(square(first).locator('.era-stamps svg')).toHaveCount(1);
-	await expect(square(last).locator('.era-stamps svg')).toHaveCount(1);
+	await expect(square(first)).toHaveAccessibleName(/Project$/);
+	await expect(square(last)).toHaveAccessibleName(/Project$/);
 	await expect
 		.poll(async () =>
 			Object.keys((await (await request.get('/api/eras/project')).json()).days).sort()
 		)
 		.toEqual([first, middle, last]);
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(square(first).locator('.era-stamps')).toHaveCount(0);
-	await expect(square(middle).locator('.era-stamps svg')).toHaveCount(1);
+	await expect(square(first)).not.toHaveAccessibleName(/Project/);
+	await expect(square(middle)).toHaveAccessibleName(/Project$/);
 	await expect
 		.poll(async () => Object.keys((await (await request.get('/api/eras/project')).json()).days))
 		.toEqual([middle]);
@@ -72,9 +72,9 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 	await square(first).click();
 	await expect(page.locator('.range-day')).toHaveCount(3);
 	await range.getByRole('button', { name: 'Unmark days' }).click();
-	await expect(square(middle).locator('.era-stamps')).toHaveCount(0);
+	await expect(square(middle)).not.toHaveAccessibleName(/Project/);
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(square(middle).locator('.era-stamps svg')).toHaveCount(1);
+	await expect(square(middle)).toHaveAccessibleName(/Project$/);
 
 	const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
 	const resize = page.getByRole('separator', { name: 'Resize timeline sidebar' });
@@ -145,6 +145,7 @@ extendedTimelineTest(
 	'on desktop the grid sits left of the sidebar and linked days scroll in the Eras tab',
 	async ({ page, request }) => {
 		const today = await fetchToday(request);
+		const dayCount = 120;
 		await seedData(request, {
 			...emptyCalendar(),
 			eras: [
@@ -157,7 +158,7 @@ extendedTimelineTest(
 				}
 			],
 			eraDays: Object.fromEntries(
-				Array.from({ length: 30 }, (_, offset) => [
+				Array.from({ length: dayCount }, (_, offset) => [
 					addDays(today, -offset),
 					{ project: { marked: true } }
 				])
@@ -184,7 +185,7 @@ extendedTimelineTest(
 		}));
 		expect(dimensions.verticalOverflow).toBe(0);
 		expect(dimensions.horizontalOverflow).toBeGreaterThan(0);
-		const selector = page.getByRole('navigation', { name: 'Eras', exact: true });
+		const selector = timeline.getByRole('navigation', { name: 'Hours chart sources' });
 		const selectorHeight = await selector.evaluate((element) => ({
 			visible: element.clientHeight,
 			content: element.scrollHeight
@@ -203,28 +204,48 @@ extendedTimelineTest(
 		await expect(drawer).toHaveCSS('overflow-y', 'auto');
 		await expect(editor).toBeHidden();
 		const list = drawer.getByRole('list', { name: 'Linked days' });
-		const days = drawer.getByRole('button', { name: 'Days 30', exact: true });
-		await expect(days).toHaveAttribute('aria-expanded', 'false');
-		await expect(list).toHaveCount(0);
-		await days.click();
+		const days = drawer.getByRole('button', { name: `Days ${dayCount}`, exact: true });
+		const oldestDate = addDays(today, 1 - dayCount);
+		const bottomGap = () =>
+			list.evaluate((element) =>
+				Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop)
+			);
 		await expect(days).toHaveAttribute('aria-expanded', 'true');
+		await expect(list.getByRole('link')).toHaveCount(dayCount);
 		await expect(list).toHaveCSS('overflow-y', 'auto');
+		await expect(list.locator('time').first()).toHaveAttribute('datetime', oldestDate);
+		await expect(list.locator('time').last()).toHaveAttribute('datetime', today);
+		await expect.poll(bottomGap).toBeLessThan(1);
+		const { columns, leftGap, rightGap } = await list.getByRole('list').nth(1).evaluate((grid) => {
+			const boxes = [...grid.querySelectorAll('a')].map((tile) => tile.getBoundingClientRect());
+			const firstRow = boxes.filter((box) => box.top === boxes[0].top);
+			const { left } = grid.getBoundingClientRect();
+			return {
+				columns: firstRow.length,
+				leftGap: firstRow[0].left - left,
+				rightGap: left + grid.clientWidth - firstRow.at(-1)!.right
+			};
+		});
+		expect(columns).toBeGreaterThan(7);
+		expect(leftGap).toBeLessThanOrEqual(3);
+		expect(rightGap).toBeLessThanOrEqual(3);
 		const timelineTop = (await timeline.boundingBox())!.y;
-		expect(
-			await list.evaluate((element) => {
-				element.scrollTop = element.scrollHeight;
-				return element.scrollTop;
-			})
-		).toBeGreaterThan(0);
+		await list.evaluate((element) => {
+			element.scrollTop = 0;
+		});
+		expect(await bottomGap()).toBeGreaterThan(0);
 		expect((await timeline.boundingBox())!.y).toBe(timelineTop);
-		const oldest = list.getByRole('link').last();
+		const oldest = list.locator(`a[href$="&day=${oldestDate}"]`);
 		await oldest.click();
-		await expect(editor.locator('time')).toHaveAttribute('datetime', addDays(today, -29));
+		await expect(editor.locator('time')).toHaveAttribute('datetime', oldestDate);
 		await expect(editor.locator('time')).toBeInViewport();
 		await expect(stackTab).toHaveAttribute('aria-selected', 'false');
 		await stackTab.click();
 		await days.click();
 		await expect(list).toHaveCount(0);
+		await days.click();
+		await expect(list.getByRole('link')).toHaveCount(dayCount);
+		await expect.poll(bottomGap).toBeLessThan(1);
 	}
 );
 
@@ -248,7 +269,7 @@ test('range picking previews hovered spans, works in vertical grid view, and lau
 	await expect(range).toContainText('3 days');
 	await square(last).click();
 	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(square(middle).locator('.era-stamps svg')).toHaveCount(1);
+	await expect(square(middle)).toHaveAccessibleName(/Sprint$/);
 
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
 	await page.getByRole('tab', { name: 'Eras stack' }).click();

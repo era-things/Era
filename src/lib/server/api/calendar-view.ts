@@ -1,5 +1,7 @@
 import { daysBetween, isDateKey } from '../../calendar';
-import { calendarScopeTag, type CalendarUpdate } from '../../calendar-view';
+import { calendarScopeTag, type CalendarUpdate, type EraHistory } from '../../calendar-view';
+import { DAY_ICON_RECORD_KIND } from '../../day-icons';
+import { eraWidgetSourceFor, eraWidgetValues } from '../../era-widget-values';
 import { notePreview } from '../../note-preview';
 import { previousNutritionItems } from '../../nutrition';
 import { readCalendarBase } from '../calendar-view';
@@ -47,21 +49,32 @@ export const calendarViewRoutes = apiRouter()
 	.get('/eras/:id/history', (c) => {
 		const store = c.get('store');
 		const id = resourceId(c.req.param('id'));
-		const before = c.req.query('before') ?? null;
-		if (before !== null && !isDateKey(before)) invalid('Choose a calendar day.', 'before');
 		return store.db.transaction(() => {
-			findOr404(store.readGlobals().eras, id, 'era_not_found', 'Unknown era.');
-			const pageSize = 40;
-			const dates = store.readEraHistory(id, before, pageSize + 1);
-			const page = dates.slice(0, pageSize);
-			const { notes, emojis } = store.readDayText(page.map(({ date }) => date));
-			const rows = page.map(({ date, entry }) => ({
-				date,
-				entry,
-				emoji: emojis[date],
-				preview: notes[date] && notePreview(notes[date])
-			}));
-			return reply(c, { rows, before: dates.length > pageSize ? rows.at(-1)?.date : undefined });
+			const era = findOr404(store.readGlobals().eras, id, 'era_not_found', 'Unknown era.');
+			const source = eraWidgetSourceFor(era.linkedValue);
+			const counter = source?.interpolatedCounter;
+			const dates = store.readEraHistory(id);
+			const data = store.readByKeys(
+				dates.flatMap(({ date }) => [
+					['note', date],
+					[DAY_ICON_RECORD_KIND, date],
+					...(counter ? [] : (source?.recordKeys(date) ?? []))
+				])
+			);
+			const readValue =
+				source && eraWidgetValues(source, counter ? store.readCounterHistory(counter) : data);
+			const rows = dates.map(({ date, entry }) => {
+				const reading = readValue?.(date);
+				return {
+					date,
+					entry,
+					icon: data.dayIcons[date],
+					preview: data.notes[date] && notePreview(data.notes[date]),
+					widgetValue: reading?.value,
+					widgetValueInterpolated: reading?.interpolated
+				};
+			});
+			return reply(c, { rows, widgetSource: source?.id } satisfies EraHistory);
 		})();
 	})
 	.get('/nutrition-history', (c) => {

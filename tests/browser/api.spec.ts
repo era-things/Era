@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
-import { eraToday } from '../../src/lib/calendar';
+import { addDays, eraToday } from '../../src/lib/calendar';
+import { fetchToday, gotoReady } from './api-helpers';
 
 test('the HTTP adapter uses resource methods and validates JSON on matched writes', async ({
 	request
@@ -99,6 +100,76 @@ test('external writes remain hidden until the widget is restored', async ({ page
 		.toBe('available');
 	await page.getByRole('tab', { name: 'Today', exact: true }).click();
 	await expect(hours).toHaveValue('1');
+});
+
+test('an era uses one linked value and follows existing widget updates', async ({ page, request }) => {
+	const date = await fetchToday(request);
+	const yesterday = addDays(date, -1);
+	const earlier = addDays(date, -2);
+	const unbounded = addDays(date, -3);
+	const era = '/api/eras/training';
+	const widget = `/api/days/${date}/widgets/weight`;
+	const activity = `/api/days/${yesterday}/github-activity`;
+	const created = await request.put(era, {
+		data: { name: 'Training', description: '', archived: false, linkedValue: 'number' }
+	});
+	expect(created.status()).toBe(200);
+	expect((await request.patch(era + '/days', {
+		data: { mark: [date, yesterday, unbounded] }
+	})).status()).toBe(204);
+	const ownValue = await request.put(`/api/days/${date}/eras/training/values/number`, {
+		data: { value: 12 }
+	});
+	expect(ownValue.status()).toBe(204);
+	expect((await request.put(widget, { data: { value: 72.5 } })).status()).toBe(200);
+	const earlierWeight = await request.put(`/api/days/${earlier}/widgets/weight`, {
+		data: { value: 70.5 }
+	});
+	expect(earlierWeight.status()).toBe(200);
+
+	await gotoReady(page, '/eras?era=training');
+	const card = page.getByRole('article', { name: 'Training' });
+	const tiles = card.getByRole('list', { name: 'Linked days' });
+	const todayTile = tiles.locator(`a[href$="&day=${date}"]`);
+	const earlierTile = tiles.locator(`a[href$="&day=${yesterday}"]`);
+	const unboundedTile = tiles.locator(`a[href$="&day=${unbounded}"]`);
+	await expect(todayTile).toHaveAccessibleName(/· 12$/);
+	const choose = async (value: string) => {
+		await card.getByRole('button', { name: 'Edit', exact: true }).click();
+		await card.getByRole('combobox', { name: 'Linked value', exact: true }).selectOption(value);
+		await card.getByRole('button', { name: 'Save changes', exact: true }).click();
+	};
+	await choose('weight');
+	await expect(todayTile).toHaveAccessibleName(/Weight 72\.5 kg$/);
+	await expect(earlierTile).toHaveAccessibleName(/Weight 71\.5 kg, estimated$/);
+	await expect(page.locator(`#day-${date}`)).toHaveAccessibleName(/Training \(Weight 72\.5 kg\)$/);
+	await expect(page.locator(`#day-${yesterday}`)).toHaveAccessibleName(
+		/Training \(Weight 71\.5 kg, estimated\)$/
+	);
+	await expect(unboundedTile).not.toHaveAccessibleName(/Weight/);
+	const blankColor = await unboundedTile.evaluate((tile) => getComputedStyle(tile).backgroundColor);
+	await expect(earlierTile).not.toHaveCSS('background-color', blankColor);
+	expect((await request.put(widget + '/automated', { data: { value: 73.25 } })).status()).toBe(204);
+	await expect(todayTile).toHaveAccessibleName(/Weight 73\.25 kg$/);
+	await expect(earlierTile).toHaveAccessibleName(/Weight 71\.9 kg, estimated$/);
+	await expect(page.locator(`#day-${yesterday}`)).toHaveAccessibleName(
+		/Training \(Weight 71\.9 kg, estimated\)$/
+	);
+
+	await choose('github-commits');
+	expect((await request.put(activity, { data: { commits: 0, additions: 4, deletions: 2 } })).status()).toBe(204);
+	await expect(earlierTile).toHaveAccessibleName(/GitHub commits 0$/);
+	await expect(page.locator(`#day-${yesterday}`)).toHaveAccessibleName(/Training \(GitHub commits 0\)$/);
+	const trends = page.getByRole('navigation', { name: 'Chart trend sources' });
+	await trends.locator('button[aria-expanded]').click();
+	const sources = page.getByRole('group', { name: 'Visible trend sources' });
+	await expect(sources.getByRole('button', { name: 'Training', exact: true })).toHaveCount(0);
+	await expect(sources.getByRole('button', { name: 'Weight', exact: true })).toBeVisible();
+	await gotoReady(page, '/eras?era=training');
+	await expect(earlierTile).toHaveAccessibleName(/GitHub commits 0$/);
+
+	await choose('number');
+	await expect(todayTile).toHaveAccessibleName(/· 12$/);
 });
 
 test('the dashboard shows the latest sync while Era preserves manual entries', async ({

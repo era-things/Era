@@ -1,18 +1,18 @@
 <script lang="ts">
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { formatDate, relativeDay, type DateKey } from '../calendar';
-	import type { TimelineEraDay } from '../timeline-eras';
-	import EraStampIcon from './EraStampIcon.svelte';
+	import { eraIconLabel, eraIconName, type EraIcon as IconId } from '../era-icons';
+	import EraIcon from './EraIcon.svelte';
 	let {
 		day,
 		x,
 		y,
 		today,
 		selected,
+		icon,
 		reminderMarked,
 		location,
-		eraDay,
-		compactStamps,
+		eraLabels,
 		inRange = false,
 		horizontalStep,
 		verticalStep,
@@ -24,10 +24,10 @@
 		y: number;
 		today: DateKey;
 		selected: DateKey;
+		icon?: IconId;
 		reminderMarked: boolean;
 		location?: { name: string; color: string };
-		eraDay?: TimelineEraDay;
-		compactStamps: boolean;
+		eraLabels?: string[];
 		horizontalStep: number;
 		verticalStep: number;
 		inRange?: boolean;
@@ -35,15 +35,14 @@
 		onNavigate: (key: DateKey, offset: number) => void;
 	} = $props();
 	const future = $derived(day > today);
-	const stampLimit = $derived(compactStamps ? 1 : 2);
-	const visibleStamps = $derived(eraDay?.stamps.slice(0, stampLimit) ?? []);
 	const label = $derived(
 		formatDate(day) +
 			' · ' +
 			relativeDay(day, today) +
+			(icon ? ' · ' + eraIconLabel(eraIconName(icon)) : '') +
 			(reminderMarked ? ' · Reminder' : '') +
 			(location ? ' · ' + location.name : '') +
-			(eraDay ? ' · ' + eraDay.labels.join(' · ') : '')
+			(eraLabels ? ' · ' + eraLabels.join(' · ') : '')
 	);
 
 	function navigate(event: KeyboardEvent) {
@@ -68,6 +67,7 @@
 	type="button"
 	id={'day-' + day}
 	class={[
+		'day-tile',
 		'day',
 		{
 			future,
@@ -86,15 +86,8 @@
 	onclick={(event) => onSelect(day, event.shiftKey)}
 	onkeydown={navigate}
 >
-	{#if visibleStamps.length}
-		<span class="day-stamps era-stamp-ink" aria-hidden="true">
-			<span class="era-stamps" class:pair={visibleStamps.length === 2}>
-				{#each visibleStamps as { id, icon, appearance } (id)}
-					<EraStampIcon {icon} {appearance} />
-				{/each}
-			</span>
-			{#if eraDay && eraDay.stamps.length > stampLimit}<span class="era-stamp-overflow"></span>{/if}
-		</span>
+	{#if icon}
+		<span class="day-icon" aria-hidden="true"><EraIcon {icon} /></span>
 	{/if}
 	{#if reminderMarked}
 		<span class="day-reminder" aria-hidden="true"><CircleAlert strokeWidth={3} /></span>
@@ -104,23 +97,7 @@
 <style>
 	.day {
 		--day-shade: var(--location-fill, var(--grid-day-color));
-		--day-border-strength: 22%;
-		--tile-shadow:
-			0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent),
-			0 0 0 0.5px color-mix(in srgb, var(--ink) 5%, transparent);
-		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		place-items: center;
-		overflow: hidden;
-		width: var(--cell);
-		height: var(--cell);
-		padding: 0;
-		border: 1px solid color-mix(in srgb, var(--ink) var(--day-border-strength), var(--day-shade));
-		border-radius: 3px;
-		background: var(--day-shade);
-		box-shadow:
-			var(--tile-shadow),
-			inset 1px 1px 2px rgb(255 255 255 / 18%);
 		position: absolute;
 		z-index: 1;
 		contain: size layout style;
@@ -153,30 +130,17 @@
 	.day.range-day {
 		box-shadow: inset 0 0 0 2px var(--accent);
 	}
-	.day-stamps {
+	.day-icon {
+		display: flex;
+		color: color-mix(in oklab, var(--day-shade) 83%, black);
 		pointer-events: none;
 	}
-	.era-stamps {
-		--stamp-gap: calc(var(--cell) * 0.04);
-		display: flex;
-		align-items: center;
-		gap: var(--stamp-gap);
+	.day-icon :global(svg) {
+		width: calc(var(--cell) * 0.67);
+		height: calc(var(--cell) * 0.67);
 	}
-	.era-stamps.pair {
-		--stamp-size: calc(var(--cell) * 0.41);
-		--stamp-limit: calc((var(--cell) - 2px - var(--stamp-gap)) / 2);
-	}
-	.future .day-stamps {
+	.future .day-icon {
 		opacity: 0.65;
-	}
-	.era-stamp-overflow {
-		position: absolute;
-		inset-inline-end: 1px;
-		bottom: 1px;
-		width: clamp(2px, calc(var(--cell) / 9), 4px);
-		aspect-ratio: 1;
-		border-radius: 50%;
-		background: currentColor;
 	}
 	.day-reminder {
 		position: absolute;

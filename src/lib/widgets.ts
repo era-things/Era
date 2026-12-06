@@ -56,6 +56,7 @@ type WidgetContract = {
 		? { fields: readonly WidgetField[] }
 		: { fields: readonly [WidgetField]; inputMessage: string }) &
 		(K extends 'sleep' | 'time' ? { chartPalette: PaletteId } : object) &
+		(K extends 'counter' ? { interpolate?: true } : object) &
 		(K extends 'time' ? { theme: TimeTheme; automatedExtra?: AutomatedExtra } : object);
 }[WidgetKind];
 
@@ -140,6 +141,7 @@ export const WIDGETS = [
 		id: 'weight',
 		name: 'Weight',
 		kind: 'counter',
+		interpolate: true,
 		placement: 'main',
 		...counterBehavior(false),
 		hasData: (value) => value !== null,
@@ -266,6 +268,12 @@ export const WIDGETS = [
 
 export type Widget = (typeof WIDGETS)[number];
 export type WidgetId = Widget['id'];
+export const WIDGET_VALUE_RECORD_KINDS = {
+	counters: 'counter-value',
+	sleep: 'sleep',
+	time: 'time-value',
+	automated: 'automated-value'
+} as const;
 type WidgetOfKind<K extends WidgetKind> = Extract<Widget, { kind: K }>;
 export type TimeWidget = Extract<Widget, { kind: 'time' }>;
 export type TimeId = TimeWidget['id'];

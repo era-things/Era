@@ -53,7 +53,7 @@ test('pushed updates preserve a draft for a different reminder', async ({ page, 
 	await expect(draft).toHaveValue('Draft in progress');
 });
 
-test('crossing the day window reuses the timeline and shows remote reminder markers', async ({
+test('crossing the day window reuses the timeline and shows remote day icons and reminders', async ({
 	page,
 	context,
 	request
@@ -81,13 +81,12 @@ test('crossing the day window reuses the timeline and shows remote reminder mark
 	expect(update).not.toHaveProperty('base');
 	await expect(page.getByRole('textbox', { name: 'Notes' })).toHaveText('Next window');
 
-	const emoji = await other.request.put(`/api/days/${target}/emoji`, { data: { emoji: '⭐' } });
-	expect(emoji.ok()).toBe(true);
+	const icon = await other.request.put(`/api/days/${target}/icon`, { data: { icon: 'BookOpen' } });
+	expect(icon.ok()).toBe(true);
 	const dayEditor = page.getByRole('complementary', { name: 'Selected day' });
-	await expect(dayEditor.getByRole('button', { name: 'Choose emoji' })).toHaveText('⭐');
+	await expect(dayEditor.getByRole('button', { name: 'Choose day icon' }).locator('svg')).toHaveClass(/lucide-book-open/);
 	const cell = page.locator('#day-' + target);
-	await expect(cell).not.toContainText('⭐');
-	await expect(cell).not.toHaveAccessibleName(/⭐/);
+	await expect(cell.locator('.day-icon svg')).toHaveClass(/lucide-book-open/);
 	const reminder = {
 		...createReminder('One day', target),
 		overrideEmoji: true,
@@ -98,6 +97,9 @@ test('crossing the day window reuses the timeline and shows remote reminder mark
 	);
 	await expect(cell.locator('.day-reminder svg')).toBeVisible();
 	await expect(cell).toHaveAccessibleName(/Reminder/);
+	expect((await other.request.put(`/api/days/${target}/icon`, { data: { icon: null } })).ok()).toBe(true);
+	await expect(cell.locator('.day-icon')).toHaveCount(0);
+	await expect(cell.locator('.day-reminder svg')).toBeVisible();
 	const preview = page.getByRole('group', { name: 'Day preview' });
 	await expect(preview.locator('svg[aria-label="Reminder"]')).toBeVisible();
 	await expect(preview).not.toContainText(/⭐|❗/);

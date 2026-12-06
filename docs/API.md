@@ -45,7 +45,7 @@ preserves the widget's skin and daily values.
 
 | Method | Path                                | Result                                                                                                            |
 | ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| GET    | `/days/:date`                       | `{date, emoji, widgets, measures}` with the widgets visible on that day |
+| GET    | `/days/:date`                       | `{date, icon, emoji, widgets, measures}` with the widgets visible on that day |
 | GET    | `/days/:date/widgets/:id`           | Read the effective value and both stored values                                                                   |
 | PUT    | `/days/:date/widgets/:id`           | Set the manual value and return the daily widget                                                                  |
 | PUT    | `/days/:date/widgets/:id/automated` | Set the automated value and return 204                                                                            |
@@ -224,8 +224,10 @@ curl -X PUT http://127.0.0.1:5173/api/days/2026-11-17/measures/water \
   -d '{"value":4}'
 ```
 
-## Emojis, reminders, and full export
+## Day icons, reminders, and full export
 
+- GET or PUT `/days/:date/icon` returns `{date, icon}`. PUT accepts
+  `{"icon":"BookOpen"}` with a Lucide icon ID, or `{"icon":null}` to clear it.
 - GET or PUT `/days/:date/emoji`. PUT body: `{"emoji":"⭐"}`. Null or an empty
   string clears it.
 - GET `/reminders` returns `{reminders:[...]}`. GET `/reminders/:id` reads one.

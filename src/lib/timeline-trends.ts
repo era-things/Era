@@ -1,33 +1,25 @@
 import type { DateKey } from './calendar';
-import { eraPalette, type Era, type EraDays } from './eras';
 import { paletteFor, type MeasuresState } from './measures';
 import {
 	ATWATER_KCAL_PER_GRAM,
 	NUTRIENTS,
 	nutritionCalorieBreakdown,
 	type FoodItem,
-	type NutritionCalorieBreakdown,
-	type NutritionDays
+	type NutritionCalorieBreakdown
 } from './nutrition';
-import type { SleepDays } from './sleep';
 import { timelinePeriods, type TimelinePeriod } from './timeline-period';
 import { widgetValue } from './widget-data';
-import { widgetFor, type CounterDays, type WidgetValues } from './widgets';
+import { widgetFor, type WidgetData } from './widgets';
 
 export const WEEKLY_TRENDS_KEY = 'era.weekly-trends-metrics';
 export const DEFAULT_TREND_IDS = ['weight', 'steps', 'nutrition'] as const;
 
-export type TrendSourceGroup = 'metric' | 'measure' | 'era';
+export type TrendSourceGroup = 'metric' | 'measure';
 export type TrendVisual = 'line' | 'bar';
 export type TrendGapMode = 'none' | 'dashed' | 'interpolate';
 
-export type TrendDataInput = {
-	counters: CounterDays;
-	nutrition: NutritionDays;
-	sleep: SleepDays;
-	automated: Record<DateKey, Partial<WidgetValues>>;
+export type TrendDataInput = Pick<WidgetData, 'counters' | 'nutrition' | 'sleep' | 'automated'> & {
 	measures: MeasuresState;
-	eraDays: EraDays;
 };
 
 export type TrendPartDefinition = {
@@ -51,11 +43,10 @@ export type TrendSource = {
 	minSpan?: number;
 	fixedMax?: number;
 	parts?: readonly TrendPartDefinition[];
-	valueForDay: (
+	readValues: (
 		data: TrendDataInput,
-		day: DateKey,
 		nutritionCache?: Map<DateKey, NutritionCalorieBreakdown>
-	) => number | undefined;
+	) => (day: DateKey) => number | undefined;
 	partsForDay?: (
 		data: TrendDataInput,
 		day: DateKey,
@@ -203,7 +194,7 @@ const BUILT_IN_TRENDS: TrendSource[] = [
 		decimals: 1,
 		zeroBaseline: false,
 		minSpan: 5,
-		valueForDay: (data, day) => {
+		readValues: (data) => (day) => {
 			const value = widgetValue(data, day, 'weight');
 			return value !== null && value !== undefined ? value : undefined;
 		}
@@ -218,7 +209,7 @@ const BUILT_IN_TRENDS: TrendSource[] = [
 		unit: '',
 		decimals: 0,
 		zeroBaseline: true,
-		valueForDay: (data, day) => {
+		readValues: (data) => (day) => {
 			const value = widgetValue(data, day, 'steps');
 			return value !== null && value !== undefined && value > 0 ? value : undefined;
 		}
@@ -234,7 +225,7 @@ const BUILT_IN_TRENDS: TrendSource[] = [
 		decimals: 0,
 		zeroBaseline: true,
 		parts: NUTRITION_STACK_PARTS,
-		valueForDay: (data, day, cache) => dayNutritionBreakdown(data, day, cache)?.kcal,
+		readValues: (data, cache) => (day) => dayNutritionBreakdown(data, day, cache)?.kcal,
 		partsForDay: (data, day, cache) => dayNutritionBreakdown(data, day, cache)
 	},
 	{
@@ -248,11 +239,11 @@ const BUILT_IN_TRENDS: TrendSource[] = [
 		decimals: 0,
 		zeroBaseline: 'auto',
 		fixedMax: 100,
-		valueForDay: (data, day) => widgetValue(data, day, 'sleep')?.metrics?.score
+		readValues: (data) => (day) => widgetValue(data, day, 'sleep')?.metrics?.score
 	}
 ];
 
-export function trendSources(eras: readonly Era[], measures: MeasuresState): TrendSource[] {
+export function trendSources(measures: MeasuresState): TrendSource[] {
 	const customMeasures: TrendSource[] = measures.definitions
 		.filter((measure) => measure.type === 'uint')
 		.map((measure) => ({
@@ -265,28 +256,13 @@ export function trendSources(eras: readonly Era[], measures: MeasuresState): Tre
 			unit: '',
 			decimals: 1,
 			zeroBaseline: true,
-			valueForDay: (data, day) => {
+			readValues: (data) => (day) => {
 				const value = data.measures.days[day]?.[measure.id];
 				return typeof value === 'number' ? value : undefined;
 			}
 		}));
 
-	const numericEras: TrendSource[] = eras
-		.filter((era) => era.linkedValue === 'number')
-		.map((era) => ({
-			id: 'era-' + era.id,
-			name: era.name,
-			group: 'era',
-			visual: 'line',
-			gapMode: 'dashed',
-			color: eraPalette(era).bright,
-			unit: '',
-			decimals: 1,
-			zeroBaseline: 'auto',
-			valueForDay: (data, day) => data.eraDays[day]?.[era.id]?.values?.number
-		}));
-
-	return [...BUILT_IN_TRENDS, ...customMeasures, ...numericEras];
+	return [...BUILT_IN_TRENDS, ...customMeasures];
 }
 
 export function timelineTrends(
@@ -303,8 +279,7 @@ export function timelineTrends(
 		data.nutrition,
 		data.sleep,
 		data.automated,
-		data.measures.days,
-		data.eraDays
+		data.measures.days
 	]) {
 		for (const date of Object.keys(map)) {
 			if (date >= first && date <= last) loggedDates.add(date);
@@ -314,8 +289,15 @@ export function timelineTrends(
 	const nutritionCache = new Map<DateKey, NutritionCalorieBreakdown>();
 	const accumulators = sources.map((source) => ({
 		source,
+		readValue: source.readValues(data, nutritionCache),
 		bins: new Array<
-			| { sum: number; count: number; min: number; max: number; partSums?: Record<string, number> }
+			| {
+					sum: number;
+					count: number;
+					min: number;
+					max: number;
+					partSums?: Record<string, number>;
+			  }
 			| undefined
 		>(dates.length),
 		min: Infinity,
@@ -325,7 +307,7 @@ export function timelineTrends(
 	for (const date of loggedDates) {
 		const column = indexOf(date);
 		for (const item of accumulators) {
-			const value = item.source.valueForDay(data, date, nutritionCache);
+			const value = item.readValue(date);
 			if (value === undefined || !Number.isFinite(value)) continue;
 			const dayParts = item.source.partsForDay?.(data, date, nutritionCache);
 			item.min = Math.min(item.min, value);
@@ -356,7 +338,7 @@ export function timelineTrends(
 
 	const series: TrendSeriesData[] = [];
 	for (const item of accumulators) {
-		if (!Number.isFinite(item.min)) continue;
+		if (!Number.isFinite(item.min) || (item.min === 0 && item.max === 0)) continue;
 		const bins: (TrendStat | undefined)[] = new Array(dates.length);
 		const loggedColumns: number[] = [];
 		for (let i = 0; i < dates.length; i++) {
