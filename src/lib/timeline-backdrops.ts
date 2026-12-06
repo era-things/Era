@@ -158,8 +158,8 @@ export function timelineBackdropBands(
 	backdrops: readonly Backdrop[],
 	backdropDays: BackdropDays,
 	today: DateKey,
-	startIndex: number,
-	endIndex: number
+	startIndex = 0,
+	endIndex = layout.count
 ): BackdropLayer[] {
 	if (!backdrops.length) return [];
 	const byId = new Map(backdrops.map((item) => [item.id, item]));
@@ -171,19 +171,33 @@ export function timelineBackdropBands(
 		string,
 		{ backdrop: Backdrop; future: boolean; coords: { column: number; row: number }[] }
 	>();
-
-	for (let index = clampedStart; index < clampedEnd; index++) {
-		const day = layout.dayAt(index);
-		const id = backdropDays[day];
+	const addDay = (index: number, day: DateKey, id: string | undefined) => {
 		const backdrop = id ? byId.get(id) : undefined;
-		if (!backdrop) continue;
+		if (!backdrop) return;
 		const future = day > today;
 		const key = `${backdrop.id}:${future ? 'f' : 'p'}`;
 		let group = groups.get(key);
 		if (!group) groups.set(key, (group = { backdrop, future, coords: [] }));
 		group.coords.push(layout.cellAt(index));
+	};
+
+	const entries = Object.entries(backdropDays);
+	if (!entries.length) return [];
+	if (entries.length < clampedEnd - clampedStart) {
+		const startDay = layout.dayAt(clampedStart);
+		const endDay = layout.dayAt(clampedEnd - 1);
+		for (const [day, id] of entries) {
+			if (day < startDay || day > endDay) continue;
+			addDay(layout.indexOf(day), day, id);
+		}
+	} else {
+		for (let index = clampedStart; index < clampedEnd; index++) {
+			const day = layout.dayAt(index);
+			addDay(index, day, backdropDays[day]);
+		}
 	}
 
+	if (!groups.size) return [];
 	const layers: BackdropLayer[] = [];
 	for (const [key, { backdrop, future, coords }] of groups) {
 		const path = buildTerritoryPath(coords, layout);

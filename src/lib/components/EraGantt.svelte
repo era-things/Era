@@ -26,7 +26,16 @@
 		onselect: (id: string) => void;
 	} = $props();
 	const app = getAppState();
-	const rows = $derived(eraGantt(app.data.eras, app.eraSummaries, today, layout));
+	function dates(first: DateKey, last: DateKey) {
+		const start = shortDateFormat.format(asDate(first));
+		return first === last ? start : `${start} – ${shortDateFormat.format(asDate(last))}`;
+	}
+	const rows = $derived(
+		eraGantt(app.data.eras, app.eraSummaries, today, layout).map((item) => ({
+			...item,
+			description: `${item.era.name} · ${item.active ? 'Active · ' : ''}${dates(item.first, item.last)}`
+		}))
+	);
 	const visibleRows = $derived(
 		visibleLeft < visibleRight
 			? rows.filter(({ bar }) => bar.left < visibleRight && bar.left + bar.width > visibleLeft)
@@ -34,11 +43,6 @@
 	);
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const duration = $derived(animateRows && motion.current ? 180 : 0);
-
-	function dates(first: DateKey, last: DateKey) {
-		const start = shortDateFormat.format(asDate(first));
-		return first === last ? start : `${start} – ${shortDateFormat.format(asDate(last))}`;
-	}
 </script>
 
 {#if visibleRows.length}
@@ -46,8 +50,7 @@
 		{#snippet axis()}{/snippet}
 		<section class="era-gantt" aria-label="Era Gantt chart" transition:slide={{ duration }}>
 			<div role="list" aria-label="Era timelines">
-				{#each visibleRows as { era, active, first, last, bar } (era.id)}
-					{@const description = `${era.name} · ${active ? 'Active · ' : ''}${dates(first, last)}`}
+				{#each visibleRows as { era, active, description, bar } (era.id)}
 					{@const palette = eraPalette(era)}
 					<div
 						class="gantt-row"

@@ -108,11 +108,12 @@
 			dayLimit={data.timelineDayLimit}
 			today={app.today}
 			selected={tl.selected}
-			focusedDay={tl.focusedDay}
 			hoveredDay={tl.hoveredDay}
 			mode={tl.mode}
 			period={tl.period}
 			cellSize={tl.cellSize}
+			initialWidth={tl.lastGridWidth}
+			scrolling={tl.scrolling}
 			{timelineReminders}
 			eras={app.data.eras}
 			eraDays={app.data.eraDays}
@@ -191,7 +192,11 @@
 				{timeline}
 			>
 				{#snippet timelineScrollbar()}
-					<TimelineScrollbar viewport={tl.viewport} visible={tl.timelineVisible} />
+					<TimelineScrollbar
+						viewport={tl.viewport}
+						visible={tl.timelineVisible}
+						onjump={tl.jumpScroll}
+					/>
 				{/snippet}
 				{#snippet dayEditor()}
 					{@render dayPanel(tl.selected, 'Selected day', true)}

@@ -3,6 +3,7 @@ import { emptyCalendar } from '../../src/lib/calendar-records';
 import { TIMELINE_TRENDS_KEY } from '../../src/lib/timeline-trends';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
+import { clickDay, dayBox, expectDayInViewport, sampleViewportPixel } from './grid-helpers';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 
@@ -85,11 +86,11 @@ test('Eras switches between weekly totals and aligned daily values', async ({ pa
 	const grid = page.getByRole('group', { name: 'Days in date order', exact: true });
 	const first = grid.locator(`#day-${monday}`);
 	const second = grid.locator(`#day-${tuesday}`);
-	await expect(first).toBeInViewport();
-	await expect(second).toBeInViewport();
+	await expectDayInViewport(page, monday);
+	await expectDayInViewport(page, tuesday);
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
-	const firstBox = (await first.boundingBox())!;
-	const secondBox = (await second.boundingBox())!;
+	const firstBox = await dayBox(page, monday);
+	const secondBox = await dayBox(page, tuesday);
 	expect(secondBox.y).toBeCloseTo(firstBox.y);
 	expect(secondBox.x - firstBox.x).toBeCloseTo(firstBox.width + 5);
 	expect((await grid.boundingBox())!.height).toBeCloseTo(firstBox.height);
@@ -137,8 +138,9 @@ test('Eras switches between weekly totals and aligned daily values', async ({ pa
 	await expect(ruler.locator('h2')).toHaveCount(0);
 	const labelBounds = (await january.boundingBox())!;
 	expect(labelBounds.y).toBeCloseTo((await januarySecond.boundingBox())!.y);
-	const shading = (await grid.locator('.backdrop-layer path').first().boundingBox())!;
-	expect(shading.y - (labelBounds.y + labelBounds.height)).toBeGreaterThanOrEqual(2);
+	const newYearBox = await dayBox(page, newYear);
+	await expect.poll(() => sampleViewportPixel(page, newYearBox.x - 2, newYearBox.y + 4)).not.toBeNull();
+	expect(newYearBox.y - 4 - (labelBounds.y + labelBounds.height)).toBeGreaterThanOrEqual(2);
 });
 
 extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the shared chart cutoff', async ({
@@ -186,7 +188,7 @@ extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the share
 	expect(hoursBounds.x).toBeCloseTo(gridBounds.x, 0);
 	expect((await trend.boundingBox())!.x).toBeCloseTo(gridBounds.x, 0);
 	expect(hoursBounds.y).toBeGreaterThan(chartBounds.y + chartBounds.height);
-	const mondayTile = (await grid.locator('#day-' + monday).boundingBox())!;
+	const mondayTile = await dayBox(page, monday);
 	const row = chart.getByRole('listitem', { name: /^Recent era/ });
 	const bar = (await row.locator('.gantt-bar').boundingBox())!;
 	const label = (await row.getByText('Recent era', { exact: true }).boundingBox())!;
@@ -194,9 +196,12 @@ extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the share
 	expect(label.x - (bar.x + bar.width)).toBeCloseTo(5, 0);
 	expect(label.y + label.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
 	await expect(chart.getByRole('listitem', { name: /^Active era · Active/ })).toHaveCount(1);
+	await clickDay(page, friday);
 	await expect(grid.locator('#day-' + friday)).not.toHaveAccessibleName(/Recent era|Active era/);
 
-	await expect(grid.locator('.backdrop-layer path')).toHaveCount(1);
+	await expect
+		.poll(() => sampleViewportPixel(page, mondayTile.x + mondayTile.width / 2, mondayTile.y + mondayTile.height + 2))
+		.not.toBeNull();
 
 	await page.setViewportSize({ width: 390, height: 800 });
 	const gutter = await row.locator('.gantt-bar').evaluate((bar) => {
@@ -443,10 +448,11 @@ extendedTimelineTest(
 		expect(await currentStripes.first().boundingBox()).toEqual(await project.last().boundingBox());
 		expect(await currentStripes.last().boundingBox()).toEqual(await training.last().boundingBox());
 		await expect(chart.locator('[fill="#d69aa8"]')).toHaveCount(0);
+		await clickDay(page, wednesday);
 		await expect(page.locator('#day-' + wednesday)).toHaveAccessibleName(/Project$/);
 		await training.first().scrollIntoViewIfNeeded();
 
-		const day = (await page.locator('#day-' + monday).boundingBox())!;
+		const day = await dayBox(page, monday);
 		const projectBar = (await project.nth(1).boundingBox())!;
 		const trainingBar = (await training.first().boundingBox())!;
 		expect(trainingBar.x + trainingBar.width / 2).toBeCloseTo(day.x + day.width / 2, 0);
@@ -461,10 +467,8 @@ extendedTimelineTest(
 		});
 		const earlyTile = page.locator('#day-' + wednesday);
 		const lateTile = page.locator('#day-' + addDays(wednesday, 7));
-		await expect(earlyTile).toHaveCSS('transition-property', 'box-shadow, outline-color, outline-width');
-		await expect(earlyTile).toHaveCSS('transition-duration', '0.16s, 0.14s, 0.14s');
-		const early = (await earlyTile.boundingBox())!;
-		const late = (await lateTile.boundingBox())!;
+		const early = await dayBox(page, wednesday);
+		const late = await dayBox(page, addDays(wednesday, 7));
 		const gap = late.x - (early.x + early.width);
 		expect(gap).toBeGreaterThan(0);
 		const gapY = early.y + early.height / 2;
@@ -506,7 +510,7 @@ extendedTimelineTest(
 		const progress = page.getByText('Week in progress', { exact: true });
 		await expect(progress).toBeHidden();
 		await currentStripes.last().hover();
-		const currentDay = (await page.locator('#day-' + currentMonday).boundingBox())!;
+		const currentDay = await dayBox(page, currentMonday);
 		expect((await barHighlight.boundingBox())!.x).toBeCloseTo(currentDay.x, 0);
 		await expect(progress).toBeVisible();
 		await page.getByRole('button', { name: 'Zoom in', exact: true }).hover();
@@ -514,7 +518,6 @@ extendedTimelineTest(
 		await expect(barHighlight).toBeHidden();
 		await expect(page.locator('.hours-week-hover')).toHaveCount(0);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await expect(earlyTile).toHaveCSS('transition-duration', '0s');
 		const selector = page.getByRole('navigation', { name: 'Hours chart sources' });
 		const eraTrigger = selector.locator('button[aria-expanded]');
 		await eraTrigger.click();
@@ -527,7 +530,7 @@ extendedTimelineTest(
 		await training.first().scrollIntoViewIfNeeded();
 		await expect
 			.poll(async () => {
-				const week = (await page.locator('#day-' + monday).boundingBox())!;
+				const week = await dayBox(page, monday);
 				const bar = (await training.first().boundingBox())!;
 				return Math.max(
 					Math.abs(bar.x + bar.width / 2 - week.x - week.width / 2),
@@ -788,7 +791,7 @@ extendedTimelineTest(
 		);
 		await expect(tooltip.locator('.tooltip-series.highlighted')).toContainText('Weight');
 
-		const midDayBox = (await page.locator('#day-' + midMonday).boundingBox())!;
+		const midDayBox = await dayBox(page, midMonday);
 		await page.mouse.move(midDayBox.x + midDayBox.width / 2, weightBox.y + weightBox.height / 2);
 		await expect(tooltip.locator('.tooltip-series').nth(0)).toHaveText(
 			/Weight.*~73 kg.*interpolated/

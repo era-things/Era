@@ -175,8 +175,9 @@ Set `ERA_TIME_ZONE` to an IANA timezone on the server to change it. The app and
 - `src/lib/app-views.ts`: view labels, URLs, and calendar modes.
 - `src/params.ts`: route matcher for supported views.
 - `src/lib/calendar.ts`: date-only calendar operations.
-- `src/lib/components/TimelineGrid.svelte`: continuous horizontal and vertical layouts.
-- `src/lib/components/DaySquare.svelte`: day appearance, selection, and keyboard input.
+- `src/lib/components/TimelineGrid.svelte`: continuous horizontal and vertical layouts, selection, and keyboard input.
+- `src/lib/components/TimelineCanvasChunk.svelte`: HiDPI chunked canvas rendering for grid tiles and backdrops.
+- `src/lib/timeline-canvas.ts`: canvas theme color resolution, Lucide `Path2D` sprite loading, and chunk drawing.
 - `src/lib/components/DayPanel.svelte` renders the day editor in Today, Grid, and Eras.
 - `src/lib/widgets.ts`: widget definitions, typed settings, defaults, and day lifecycle.
 - `src/lib/components/DayWidgets.svelte`: day widget rendering and add menu.

@@ -2,6 +2,7 @@ import { test, expect } from './fixtures';
 import { addDays } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
+import { tileHasNonFillPixels } from './grid-helpers';
 
 const views = [
 	['Grid', '/'],
@@ -30,8 +31,8 @@ test('each view opens directly and Today survives reload at its own URL', async 
 				'true'
 			);
 		}
-		if (label === 'Grid') await expect(page.locator('.vertical-days .day')).toHaveCount(100);
-		else if (label === 'Eras') await expect(page.locator('.horizontal-days .day')).toHaveCount(100);
+		if (label === 'Grid') await expect(page.locator('.vertical-days')).toHaveAttribute('data-count', '100');
+		else if (label === 'Eras') await expect(page.locator('.horizontal-days')).toHaveAttribute('data-count', '100');
 		else await expect(page.locator('#timeline-panel')).toHaveCount(0);
 	}
 	expect((await page.request.get('/weekdays')).status()).toBe(404);
@@ -92,14 +93,16 @@ test('Today can choose and clear a day icon independently of its era', async ({ 
 	const dayTile = page.getByRole('list', { name: 'Linked days' }).getByRole('link');
 	await expect(dayTile.locator('svg')).toHaveClass(/lucide-dumbbell/);
 	const cell = page.locator(`#day-${today}`);
-	await expect(cell.locator('svg')).toHaveClass(/lucide-dumbbell/);
 	await expect(cell).toHaveAccessibleName(/Dumbbell/);
+	await expect.poll(() => tileHasNonFillPixels(page, today, 'center')).toBe(true);
 	await gotoReady(page, `/?day=${today}`);
-	await expect(cell.locator('svg')).toHaveClass(/lucide-dumbbell/);
+	await expect(cell).toHaveAccessibleName(/Dumbbell/);
+	await expect.poll(() => tileHasNonFillPixels(page, today, 'center')).toBe(true);
 	const gridPicker = page.getByRole('complementary', { name: 'Selected day' }).getByRole('button', { name: 'Choose day icon' });
 	await gridPicker.click();
 	await dialog.getByRole('button', { name: 'Clear icon', exact: true }).click();
-	await expect(cell.locator('svg')).toHaveCount(0);
+	await expect(cell).not.toHaveAccessibleName(/Dumbbell/);
+	await expect.poll(() => tileHasNonFillPixels(page, today, 'center')).toBe(false);
 	await gotoReady(page, '/today');
 	await expect(todayIcon.locator('svg')).toHaveClass(/lucide-image-plus/);
 	await expect.poll(async () => (await (await request.get(`/api/days/${today}/icon`)).json()).icon)

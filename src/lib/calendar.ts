@@ -117,19 +117,35 @@ export function formatDate(key: DateKey): string {
 	return label;
 }
 
+let relativeDayToday: DateKey | undefined;
+const relativeDayCache = new Map<DateKey, string>();
+
 export function relativeDay(key: DateKey, today: DateKey): string {
+	if (relativeDayToday !== today) {
+		relativeDayToday = today;
+		relativeDayCache.clear();
+	}
+	const cached = relativeDayCache.get(key);
+	if (cached !== undefined) return cached;
+	if (relativeDayCache.size >= 10_000) relativeDayCache.clear();
+
 	const distance = daysBetween(today, key);
-	if (distance === 0) return 'Today';
-	if (distance === -1) return 'Yesterday';
-	if (distance === 1) return 'Tomorrow';
-	const abs = Math.abs(distance);
-	const count =
-		abs < 1000
-			? String(abs)
-			: abs < 1_000_000
-				? `${Math.floor(abs / 1000)},${String(abs % 1000).padStart(3, '0')}`
-				: abs.toLocaleString('en-US');
-	return distance < 0 ? `${count} days ago` : `In ${count} days`;
+	let label: string;
+	if (distance === 0) label = 'Today';
+	else if (distance === -1) label = 'Yesterday';
+	else if (distance === 1) label = 'Tomorrow';
+	else {
+		const abs = Math.abs(distance);
+		const count =
+			abs < 1000
+				? String(abs)
+				: abs < 1_000_000
+					? `${Math.floor(abs / 1000)},${String(abs % 1000).padStart(3, '0')}`
+					: abs.toLocaleString('en-US');
+		label = distance < 0 ? `${count} days ago` : `In ${count} days`;
+	}
+	relativeDayCache.set(key, label);
+	return label;
 }
 
 export function shiftDecadeDate(selected: DateKey, direction: number): DateKey {

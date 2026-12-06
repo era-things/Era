@@ -116,8 +116,7 @@ extendedTimelineTest(
 		});
 		await gotoReady(page, '/eras');
 		const grid = page.getByRole('group', { name: 'Days aligned by weekday' });
-		await expect(grid.getByRole('button')).toHaveCount(300);
-		const square = (date: string) => grid.locator('#day-' + date);
+		await expect(grid).toHaveAttribute('data-count', '300');
 		const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
 		const dayTab = sidebar.getByRole('tab', { name: 'Selected day' });
 		const stackTab = sidebar.getByRole('tab', { name: 'Eras stack' });

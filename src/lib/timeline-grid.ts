@@ -15,7 +15,14 @@ export type TimelineWindow = {
 	end: number;
 };
 
+const timelineRangeCache = new Map<
+	number,
+	{ first: DateKey; last: DateKey; count: number; days: DateKey[] }
+>();
+
 export function timelineRange(firstYear: number) {
+	const cached = timelineRangeCache.get(firstYear);
+	if (cached) return cached;
 	const [first, last] = decadeRange(firstYear);
 	const count = daysBetween(first, last) + 1;
 	const days: DateKey[] = new Array(count);
@@ -24,7 +31,10 @@ export function timelineRange(firstYear: number) {
 		days[i] = cursor.toISOString().slice(0, 10);
 		cursor.setUTCDate(cursor.getUTCDate() + 1);
 	}
-	return { first, last, count, days };
+	const range = { first, last, count, days };
+	if (timelineRangeCache.size >= 32) timelineRangeCache.clear();
+	timelineRangeCache.set(firstYear, range);
+	return range;
 }
 
 export type TimelineRange = ReturnType<typeof timelineRange>;
@@ -78,18 +88,24 @@ export function timelineLayout(
 		return horizontal ? { column: group, row: offset } : { column: offset, row: group };
 	}
 
-	function window(offset: number, size: number, current?: TimelineWindow): TimelineWindow {
+	function window(
+		offset: number,
+		size: number,
+		current?: TimelineWindow,
+		extraBefore = 0,
+		extraAfter = 0
+	): TimelineWindow {
 		const visFirst = Math.max(0, Math.floor(offset / pitch));
 		const visLast = Math.min(groups, Math.ceil((offset + size) / pitch));
 		if (
 			current &&
-			current.firstGroup <= Math.max(0, visFirst - margin) &&
-			current.lastGroup >= Math.min(groups, visLast + margin)
+			current.firstGroup <= Math.max(0, visFirst - margin - extraBefore) &&
+			current.lastGroup >= Math.min(groups, visLast + margin + extraAfter)
 		) {
 			return current;
 		}
-		const firstGroup = Math.max(0, visFirst - overscan);
-		const lastGroup = Math.min(groups, visLast + overscan);
+		const firstGroup = Math.max(0, visFirst - overscan - extraBefore);
+		const lastGroup = Math.min(groups, visLast + overscan + extraAfter);
 		return {
 			firstGroup,
 			lastGroup,

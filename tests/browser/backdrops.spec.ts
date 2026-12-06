@@ -2,6 +2,7 @@ import { addDays } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { expect, test } from './fixtures';
+import { dayBox, sampleViewportPixel } from './grid-helpers';
 
 test('backdrops can be created, activated for today, assigned in ranges, rendered under grid gaps, and deleted', async ({
 	page,
@@ -30,9 +31,10 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 	await expect(berlin).toBeVisible();
 	await berlin.getByRole('checkbox', { name: 'Active' }).check();
 	await expect(berlin.getByText('Auto-marks today & new days automatically')).toBeVisible();
-	const backdropFill = page.locator('svg.backdrop-layer path');
-	await expect(backdropFill).toHaveCount(1);
-	await expect(backdropFill).toHaveCSS('stroke', 'none');
+	const todayBox = await dayBox(page, today);
+	const gapX = todayBox.x + todayBox.width / 2;
+	const gapY = todayBox.y - 2;
+	await expect.poll(() => sampleViewportPixel(page, gapX, gapY)).not.toBeNull();
 
 	await berlin.getByRole('button', { name: 'Mark date range' }).click();
 	await berlin.getByLabel('From', { exact: true }).fill(dayA);
@@ -76,5 +78,5 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 	).toBeVisible();
 	await berlin.getByRole('button', { name: 'Delete backdrop', exact: true }).click();
 	await expect(berlin).toHaveCount(0);
-	await expect(page.locator('svg.backdrop-layer')).toHaveCount(0);
+	await expect.poll(() => sampleViewportPixel(page, gapX, gapY)).toBeNull();
 });

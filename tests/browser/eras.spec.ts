@@ -3,6 +3,7 @@ import { emptyCalendar } from '../../src/lib/calendar-records';
 import { eraIconCount } from '../../src/lib/era-icons';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
+import { clickDay, tileHasNonFillPixels } from './grid-helpers';
 
 test('number and boolean linked values can be edited without losing a previous type', async ({
 	page,
@@ -39,10 +40,11 @@ test('number and boolean linked values can be edited without losing a previous t
 		tiles.map((tile) => getComputedStyle(tile).backgroundColor)
 	);
 	expect(new Set(numericColors).size).toBe(3);
-	await expect(square(low)).toHaveAccessibleName(/Training \(2\)$/);
-	await expect(square(middle)).toHaveAccessibleName(/Training \(6\)$/);
 	await expect(square(high)).toHaveAccessibleName(/Training \(10\)$/);
-	await square(middle).click();
+	await clickDay(page, low);
+	await expect(square(low)).toHaveAccessibleName(/Training \(2\)$/);
+	await clickDay(page, middle);
+	await expect(square(middle)).toHaveAccessibleName(/Training \(6\)$/);
 	await page.getByRole('button', { name: 'Open day' }).click();
 	await expect(tags.getByRole('link', { name: 'Training' })).toBeVisible();
 	await expect(tags.locator('input')).toHaveCount(0);
@@ -260,6 +262,7 @@ test('deleting an era via edit requires confirmation and deletes all marked days
 	await expect(focusCard).toHaveCount(0);
 	await expect(keepCard).toBeVisible();
 	await expect(page).toHaveURL(/\/eras$/);
+	await clickDay(page, dayB);
 	await expect(page.locator('#day-' + dayB)).not.toHaveAccessibleName(/Focus/);
 	await expect
 		.poll(async () => (await request.get('/api/eras/focus')).status())
@@ -267,6 +270,7 @@ test('deleting an era via edit requires confirmation and deletes all marked days
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await expect(stack.getByRole('article', { name: 'Focus' })).toHaveCount(0);
+	await clickDay(page, dayB);
 	await expect(page.locator('#day-' + dayB)).not.toHaveAccessibleName(/Focus/);
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).eraDays)
@@ -314,7 +318,7 @@ test('era icons can be searched, set on creation, and edited independently of th
 	await card.getByRole('button', { name: 'Mark date range' }).click();
 	await card.getByRole('button', { name: 'Mark days', exact: true }).click();
 	await expect(page.locator('#day-' + today)).toHaveAccessibleName(/Sunset$/);
-	await expect(page.locator('#day-' + today + ' svg')).toHaveCount(0);
+	await expect.poll(() => tileHasNonFillPixels(page, today, 'center')).toBe(false);
 	const dayTab = page.getByRole('tab', { name: 'Selected day' });
 	const icon = page.getByRole('group', { name: 'Day eras' }).getByRole('link', { name: 'Sunset' }).locator('svg');
 	await dayTab.click();

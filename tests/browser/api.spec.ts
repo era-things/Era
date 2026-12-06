@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures';
 import { addDays, eraToday } from '../../src/lib/calendar';
 import { fetchToday, gotoReady } from './api-helpers';
+import { clickDay } from './grid-helpers';
 
 test('the HTTP adapter uses resource methods and validates JSON on matched writes', async ({
 	request
@@ -143,6 +144,7 @@ test('an era uses one linked value and follows existing widget updates', async (
 	await expect(todayTile).toHaveAccessibleName(/Weight 72\.5 kg$/);
 	await expect(earlierTile).toHaveAccessibleName(/Weight 71\.5 kg, estimated$/);
 	await expect(page.locator(`#day-${date}`)).toHaveAccessibleName(/Training \(Weight 72\.5 kg\)$/);
+	await clickDay(page, yesterday);
 	await expect(page.locator(`#day-${yesterday}`)).toHaveAccessibleName(
 		/Training \(Weight 71\.5 kg, estimated\)$/
 	);

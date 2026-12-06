@@ -265,6 +265,44 @@ export function trendSources(measures: MeasuresState): TrendSource[] {
 	return [...BUILT_IN_TRENDS, ...customMeasures];
 }
 
+export function timelineTrendAvailability(
+	sources: readonly TrendSource[],
+	data: TrendDataInput,
+	first: DateKey,
+	last: DateKey
+): TrendSource[] {
+	const loggedDates: DateKey[] = [];
+	const seen = new Set<DateKey>();
+	for (const map of [
+		data.counters,
+		data.nutrition,
+		data.sleep,
+		data.automated,
+		data.measures.days
+	]) {
+		for (const date of Object.keys(map)) {
+			if (date >= first && date <= last && !seen.has(date)) {
+				seen.add(date);
+				loggedDates.push(date);
+			}
+		}
+	}
+	if (!loggedDates.length) return [];
+	const nutritionCache = new Map<DateKey, NutritionCalorieBreakdown>();
+	const available: TrendSource[] = [];
+	for (const source of sources) {
+		const readValue = source.readValues(data, nutritionCache);
+		for (let i = 0; i < loggedDates.length; i++) {
+			const value = readValue(loggedDates[i]);
+			if (value !== undefined && Number.isFinite(value) && value !== 0) {
+				available.push(source);
+				break;
+			}
+		}
+	}
+	return available;
+}
+
 export function timelineTrends(
 	sources: readonly TrendSource[],
 	data: TrendDataInput,

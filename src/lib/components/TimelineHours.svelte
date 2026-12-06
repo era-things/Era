@@ -60,6 +60,7 @@
 		period,
 		today,
 		hoveredDay,
+		scrolling = false,
 		firstColumn,
 		lastColumn,
 		cell,
@@ -75,6 +76,7 @@
 		period: TimelinePeriod;
 		today: DateKey;
 		hoveredDay?: DateKey;
+		scrolling?: boolean;
 		firstColumn: number;
 		lastColumn: number;
 		cell: number;
@@ -285,7 +287,7 @@
 			aria-label={period === 'day' ? 'Daily hours' : 'Weekly hours'}
 			style:height={height + 'px'}
 			onpointermove={(event) => {
-				pointer = chartPointerAt(event, cell, pitch);
+				if (!scrolling) pointer = chartPointerAt(event, cell, pitch);
 			}}
 			onpointerleave={clearHover}
 		>

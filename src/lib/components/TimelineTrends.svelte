@@ -15,6 +15,7 @@
 		DEFAULT_TREND_IDS,
 		formatTrendTick,
 		TIMELINE_TRENDS_KEY,
+		timelineTrendAvailability,
 		trendScale,
 		trendSeriesPlot,
 		trendSources,
@@ -37,6 +38,7 @@
 		period,
 		today,
 		hoveredDay,
+		scrolling = false,
 		firstColumn,
 		lastColumn,
 		visibleFirstColumn = firstColumn,
@@ -52,6 +54,7 @@
 		period: TimelinePeriod;
 		today: DateKey;
 		hoveredDay?: DateKey;
+		scrolling?: boolean;
 		firstColumn: number;
 		lastColumn: number;
 		visibleFirstColumn?: number;
@@ -60,10 +63,9 @@
 		pitch: number;
 	} = $props();
 
-	const trends = $derived(
-		timelineTrends(trendSources(trendData.measures), trendData, firstDay, lastDay, period, periods)
+	const sources = $derived(
+		timelineTrendAvailability(trendSources(trendData.measures), trendData, firstDay, lastDay)
 	);
-	const sources = $derived(trends.series.map(({ source }) => source));
 	const sourceGroups = $derived.by(() => {
 		const metric = sources.filter((s) => s.group === 'metric');
 		const measure = sources.filter((s) => s.group === 'measure');
@@ -76,8 +78,34 @@
 	});
 
 	let selectedIds = $state(new Set<string>());
-
-	const activeSeries = $derived(trends.series.filter(({ source }) => selectedIds.has(source.id)));
+	const selectedSources = $derived(sources.filter(({ id }) => selectedIds.has(id)));
+	const binnedCache = $derived.by(() => {
+		trendData;
+		firstDay;
+		lastDay;
+		period;
+		periods;
+		return new Map<string, TrendSeriesData>();
+	});
+	const activeSeries = $derived.by(() => {
+		if (!selectedSources.length) return [] as TrendSeriesData[];
+		const missing = selectedSources.filter((source) => !binnedCache.has(source.id));
+		if (missing.length) {
+			for (const item of timelineTrends(missing, trendData, firstDay, lastDay, period, periods)
+				.series) {
+				binnedCache.set(item.source.id, item);
+			}
+		}
+		const result: TrendSeriesData[] = [];
+		for (const source of selectedSources) {
+			const item = binnedCache.get(source.id);
+			if (item) result.push(item);
+		}
+		return result;
+	});
+	const trendDates = $derived(
+		periods?.dates ?? timelinePeriods(firstDay, lastDay, period).dates
+	);
 	const validSelectedIds = $derived(new Set(activeSeries.map(({ source }) => source.id)));
 
 	function setSelectedTrends(ids: Iterable<string>) {
@@ -100,17 +128,25 @@
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const hoverDuration = $derived(motion.current ? 120 : 0);
 	const currentPeriod = $derived(periodStart(today, period));
-	const chunk = $derived(chartChunkRange(firstColumn, lastColumn, trends.dates.length));
+	const chunk = $derived(chartChunkRange(firstColumn, lastColumn, trendDates.length));
 	const start = $derived(chunk.start);
 	const end = $derived(chunk.end);
 
-	const scaleStart = $derived(
-		visibleLastColumn > visibleFirstColumn ? visibleFirstColumn : start
+	let settledFirstCol = $state(0);
+	let settledLastCol = $state(0);
+	$effect.pre(() => {
+		if (!scrolling) {
+			settledFirstCol = visibleFirstColumn;
+			settledLastCol = visibleLastColumn;
+		}
+	});
+
+	const validSettled = $derived(
+		settledLastCol > settledFirstCol && settledFirstCol < trendDates.length
 	);
+	const scaleStart = $derived(validSettled ? settledFirstCol : start);
 	const scaleEnd = $derived(
-		visibleLastColumn > visibleFirstColumn
-			? Math.min(visibleLastColumn, trends.dates.length)
-			: end
+		validSettled ? Math.min(settledLastCol, trendDates.length) : end
 	);
 
 	const plotCache = new Map<string, { series: TrendSeriesData; key: string; plot: TrendSeriesPlot }>();
@@ -124,7 +160,7 @@
 			if (cached && cached.series === series && cached.key === key) return cached.plot;
 			const plot = trendSeriesPlot(
 				series,
-				trends.dates,
+				trendDates,
 				start,
 				end,
 				trackTop,
@@ -147,7 +183,7 @@
 	const hoveredPeriodIndex = $derived(
 		activeSeries.length
 			? (pointer?.index ??
-					(hoveredDay ? trends.dates.indexOf(periodStart(hoveredDay, period)) : -1))
+					(hoveredDay ? trendDates.indexOf(periodStart(hoveredDay, period)) : -1))
 			: -1
 	);
 
@@ -194,6 +230,7 @@
 	});
 
 	function hoverTrack(event: PointerEvent & { currentTarget: HTMLDivElement }, trackId: string) {
+		if (scrolling) return;
 		const next = chartPointerAt(event, cell, pitch);
 		if (next) pointer = { ...next, trackId };
 	}
@@ -439,12 +476,12 @@
 	</TimelineTrack>
 {/each}
 
-{#if pointer && trends && tooltipItems.length}
+{#if pointer && tooltipItems.length}
 	<TimelineTrendsTooltip
 		{pointer}
-		date={trends.dates[pointer.index]}
+		date={trendDates[pointer.index]}
 		{period}
-		current={trends.dates[pointer.index] === currentPeriod}
+		current={trendDates[pointer.index] === currentPeriod}
 		items={tooltipItems}
 		highlightedId={pointer.trackId}
 		highlightedPartKey={hoveredPartKey}

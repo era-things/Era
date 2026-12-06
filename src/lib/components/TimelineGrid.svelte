@@ -1,11 +1,18 @@
 <script lang="ts">
-	import { backdropCellColor } from '../backdrop-color';
-	import { asDate, shortMonthFormat, yearOf, type DateKey } from '../calendar';
+	import { tick } from 'svelte';
+	import { asDate, formatDate, relativeDay, shortMonthFormat, yearOf, type DateKey } from '../calendar';
 	import type { Era, EraDays } from '../eras';
+	import { eraIconLabel, eraIconName } from '../era-icons';
 	import { backdropPalette, type Backdrop, type BackdropDays } from '../backdrops';
 	import { reminderMarksTimeline, type Reminder } from '../reminders';
-	import { timelineEraLabelsForDays, timelineEraValueReaders } from '../timeline-eras';
+	import { timelineEraLabelsForDay, timelineEraValueReaders } from '../timeline-eras';
 	import { timelineBackdropBands } from '../timeline-backdrops';
+	import {
+		ensureIconSpriteLoaded,
+		resolveTheme,
+		substituteThemeVars,
+		timelineChunksForWindow
+	} from '../timeline-canvas';
 	import {
 		TIMELINE_GAP,
 		TIMELINE_GUTTER,
@@ -21,8 +28,8 @@
 	import { timelinePeriods, type TimelinePeriod } from '../timeline-period';
 	import type { ViewMode } from '../view-state';
 	import type { CalendarData } from '../data-export';
-	import DaySquare from './DaySquare.svelte';
 	import EraGantt from './EraGantt.svelte';
+	import TimelineCanvasChunk from './TimelineCanvasChunk.svelte';
 	import TimelineHours from './TimelineHours.svelte';
 	import TimelineTrends from './TimelineTrends.svelte';
 
@@ -33,11 +40,12 @@
 		dayLimit,
 		today,
 		selected,
-		focusedDay,
 		hoveredDay,
 		mode,
 		period,
 		cellSize,
+		initialWidth = 0,
+		scrolling = false,
 		timelineReminders = [],
 		eras,
 		eraDays,
@@ -54,11 +62,12 @@
 		dayLimit?: number;
 		today: DateKey;
 		selected: DateKey;
-		focusedDay?: DateKey;
 		hoveredDay?: DateKey;
 		mode: ViewMode;
 		period: TimelinePeriod;
 		cellSize: number;
+		initialWidth?: number;
+		scrolling?: boolean;
 		timelineReminders?: readonly Reminder[];
 		eras: Era[];
 		eraDays: EraDays;
@@ -73,7 +82,31 @@
 	} = $props();
 
 	let grid = $state<HTMLDivElement>();
-	let gridWidth = $state(0);
+	let gridWidth = $state(initialWidth);
+	let dpr = $state(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+	let spriteRevision = $state(0);
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const updateDpr = () => {
+			const next = window.devicePixelRatio || 1;
+			if (next !== dpr) dpr = next;
+		};
+		const mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
+		mq.addEventListener('change', updateDpr);
+		window.addEventListener('resize', updateDpr);
+		return () => {
+			mq.removeEventListener('change', updateDpr);
+			window.removeEventListener('resize', updateDpr);
+		};
+	});
+
+	function requestIconSprite() {
+		ensureIconSpriteLoaded(() => {
+			spriteRevision++;
+		});
+	}
+
 	const horizontal = $derived(mode === 'horizontal');
 	const daily = $derived(horizontal && period === 'day');
 	const verticalColumns = $derived(
@@ -81,20 +114,26 @@
 			? Math.max(1, Math.floor((gridWidth + TIMELINE_GAP) / (cellSize + TIMELINE_GAP)))
 			: 28
 	);
+	const horizontalStep = $derived(horizontal ? (daily ? 1 : 7) : 1);
+	const verticalStep = $derived(horizontal ? (daily ? 0 : 1) : verticalColumns);
 	const backdropColorSettings = $derived(widgetData.backdropColor);
 	const decade = $derived(timelineRange(firstYear));
 	const range = $derived(
 		dayLimit === undefined ? decade : limitTimelineRange(decade, dayLimit, selected, today)
 	);
-	const reminderDays = $derived.by(() => {
-		const set = new Set<DateKey>();
-		if (!timelineReminders.length) return set;
-		for (const day of range.days) {
-			if (timelineReminders.some((reminder) => reminderMarksTimeline(reminder, day, today)))
-				set.add(day);
-		}
-		return set;
+	const reminderCache = $derived.by(() => {
+		timelineReminders;
+		today;
+		return new Map<DateKey, boolean>();
 	});
+	function isReminderMarked(day: DateKey) {
+		if (!timelineReminders.length) return false;
+		const cached = reminderCache.get(day);
+		if (cached !== undefined) return cached;
+		const marked = timelineReminders.some((reminder) => reminderMarksTimeline(reminder, day, today));
+		reminderCache.set(day, marked);
+		return marked;
+	}
 	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns, period));
 	const periods = $derived(
 		horizontal ? timelinePeriods(range.first, range.last, period, range.days) : undefined
@@ -127,37 +166,13 @@
 	const visibleLastColumn = $derived(Math.min(layout.cols, Math.ceil(visibleRight / layout.pitch)));
 	let windowLayout: TimelineLayout | undefined;
 	let currentWindow: TimelineWindow | undefined;
-	function pinnedIndex(day: DateKey | undefined) {
-		if (!day || day < range.first || day > range.last) return;
-		const index = layout.indexOf(day);
-		if (index < start || index >= end) return index;
-	}
-	const selectedIndex = $derived(pinnedIndex(selected));
-	const todayIndex = $derived(pinnedIndex(today));
-	const focusedIndex = $derived(pinnedIndex(focusedDay));
-	const dayIndices = $derived.by(() => {
-		const indices: number[] = [];
-		const clampedStart = Math.min(start, layout.count);
-		const clampedEnd = Math.min(end, layout.count);
-		const pinned: number[] = [];
-		for (const index of [selectedIndex, todayIndex, focusedIndex]) {
-			if (index !== undefined && !pinned.includes(index)) pinned.push(index);
-		}
-		pinned.sort((a, b) => a - b);
-		let p = 0;
-		while (p < pinned.length && pinned[p] < clampedStart) indices.push(pinned[p++]);
-		for (let i = clampedStart; i < clampedEnd; i++) indices.push(i);
-		while (p < pinned.length) indices.push(pinned[p++]);
-		return indices;
-	});
-	const mountedDates = $derived(dayIndices.map((index) => layout.dayAt(index)));
+	let lastScrollOffset: number | undefined;
+
+	const theme = $derived(resolveTheme(grid, widgetData.timelineColor));
 	const years = $derived(timelineYears(range));
 	const months = $derived(horizontal && !daily ? timelineMonths(range, layout) : []);
 	const eraReaders = $derived(
 		eras.length ? timelineEraValueReaders(eras, eraWidgetData) : undefined
-	);
-	const eraLabels = $derived(
-		eraReaders ? timelineEraLabelsForDays(eraReaders, eraDays, mountedDates) : undefined
 	);
 	const backdropStyles = $derived(
 		new Map(
@@ -165,37 +180,167 @@
 		)
 	);
 	const backdropBands = $derived(
-		timelineBackdropBands(
-			layout,
-			backdrops,
-			backdropDays,
-			today,
-			Math.min(start, layout.count),
-			Math.min(end, layout.count)
-		)
+		timelineBackdropBands(layout, backdrops, backdropDays, today, 0, layout.count)
 	);
+	const backdropPaths = $derived.by(() => {
+		if (!backdropBands.length || typeof Path2D === 'undefined') return [];
+		return backdropBands.map((band) => ({
+			path: new Path2D(band.path),
+			fill: substituteThemeVars(band.fill, theme)
+		}));
+	});
+
+	const chunks = $derived(
+		timelineChunksForWindow(layout, Math.min(start, layout.count), Math.min(end, layout.count))
+	);
+	const dailyIndices = $derived.by(() => {
+		if (!daily) return [];
+		const clampedStart = Math.min(start, layout.count);
+		const clampedEnd = Math.min(end, layout.count);
+		const indices: number[] = [];
+		for (let i = clampedStart; i < clampedEnd; i++) indices.push(i);
+		return indices;
+	});
+	const markIndices = $derived.by(() => {
+		if (!markRange) return undefined;
+		const [from, to] = markRange;
+		if (to < range.first || from > range.last) return undefined;
+		return [
+			Math.max(0, layout.indexOf(from)),
+			Math.min(layout.count - 1, layout.indexOf(to))
+		] as const;
+	});
+	const activeDay = $derived(
+		selected >= range.first && selected <= range.last ? selected : range.first
+	);
+	const activeTile = $derived.by(() => {
+		if (!layout.count) return undefined;
+		const index = layout.indexOf(activeDay);
+		const pos = layout.cellAt(index);
+		const icon = widgetData.dayIcons[activeDay];
+		const iconName = icon ? eraIconName(icon) : undefined;
+		const backdropId = backdropDays[activeDay];
+		const backdrop = backdropId ? backdropStyles.get(backdropId) : undefined;
+		const reminderMarked = isReminderMarked(activeDay);
+		const labels = eraReaders
+			? timelineEraLabelsForDay(eraReaders, eraDays[activeDay], activeDay)
+			: undefined;
+		return {
+			day: activeDay,
+			x: pos.column * layout.pitch,
+			y: pos.row * layout.pitch,
+			future: activeDay > today,
+			isToday: activeDay === today,
+			inRange:
+				markRange !== undefined && activeDay >= markRange[0] && activeDay <= markRange[1],
+			label: dayAccessibleLabel(activeDay, iconName, reminderMarked, backdrop?.name, labels)
+		};
+	});
+	const hoverTile = $derived.by(() => {
+		if (scrolling || !hoveredDay || hoveredDay < range.first || hoveredDay > range.last)
+			return undefined;
+		const pos = layout.cellAt(layout.indexOf(hoveredDay));
+		return {
+			x: pos.column * layout.pitch,
+			y: pos.row * layout.pitch,
+			inRange:
+				markRange !== undefined && hoveredDay >= markRange[0] && hoveredDay <= markRange[1]
+		};
+	});
+
+	function dayAccessibleLabel(
+		day: DateKey,
+		iconName: string | undefined,
+		reminderMarked: boolean,
+		backdropName: string | undefined,
+		eraLabels: string[] | undefined
+	) {
+		let text = `${formatDate(day)} · ${relativeDay(day, today)}`;
+		if (iconName) text += ' · ' + eraIconLabel(iconName);
+		if (reminderMarked) text += ' · Reminder';
+		if (backdropName) text += ' · ' + backdropName;
+		if (eraLabels) text += ' · ' + eraLabels.join(' · ');
+		return text;
+	}
 
 	function dayButton(target: EventTarget | null) {
 		return target instanceof Element ? target.closest<HTMLButtonElement>('.day') : null;
 	}
 
-	function gapDay(event: MouseEvent) {
-		return layout.nearest(event.offsetX, event.offsetY);
+	function dayAtOffset(x: number, y: number) {
+		const { pitch, cell, cols, rows, padding, count } = layout;
+		const col = Math.floor(x / pitch);
+		const row = Math.floor(y / pitch);
+		if (
+			col >= 0 &&
+			col < cols &&
+			row >= 0 &&
+			row < rows &&
+			x - col * pitch < cell &&
+			y - row * pitch < cell
+		) {
+			const stride = horizontal ? rows : cols;
+			const index = (horizontal ? col * stride + row : row * stride + col) - padding;
+			if (index >= 0 && index < count) return layout.dayAt(index);
+		}
+		return layout.nearest(x, y);
 	}
 
-	function selectGap(event: MouseEvent) {
-		if (dayButton(event.target)) return;
-		const day = gapDay(event);
+	function handleGridClick(event: MouseEvent) {
+		const button = dayButton(event.target);
+		if (button) {
+			onSelect(button.id.slice(4), event.shiftKey);
+			return;
+		}
+		const day = dayAtOffset(event.offsetX, event.offsetY);
 		if (!day) return;
-		(event.currentTarget as HTMLDivElement)
-			.querySelector<HTMLButtonElement>('#day-' + day)
-			?.focus({ preventScroll: true });
 		onSelect(day, event.shiftKey);
+		const targetGrid = event.currentTarget as HTMLDivElement;
+		void tick().then(() => {
+			targetGrid
+				.querySelector<HTMLButtonElement>('#day-' + day)
+				?.focus({ preventScroll: true });
+		});
+	}
+
+	function handleGridKeyDown(event: KeyboardEvent) {
+		const button = dayButton(event.target);
+		if (!button) return;
+		const day = button.id.slice(4);
+		let offset: number | undefined;
+		switch (event.key) {
+			case 'ArrowUp':
+				offset = -verticalStep;
+				break;
+			case 'ArrowDown':
+				offset = verticalStep;
+				break;
+			case 'ArrowLeft':
+				offset = -horizontalStep;
+				break;
+			case 'ArrowRight':
+				offset = horizontalStep;
+				break;
+			case 'Home':
+				event.preventDefault();
+				onNavigate(day.slice(0, 4) + '-01-01', 0);
+				return;
+			case 'End':
+				event.preventDefault();
+				onNavigate(day.slice(0, 4) + '-12-31', 0);
+				return;
+			default:
+				return;
+		}
+		if (offset !== 0) {
+			event.preventDefault();
+			onNavigate(day, offset);
+		}
 	}
 
 	function hoverGrid(event: PointerEvent) {
-		if (event.pointerType !== 'mouse') return;
-		onhoverday(dayButton(event.target)?.id.slice(4) ?? gapDay(event));
+		if (scrolling || event.pointerType !== 'mouse') return;
+		onhoverday(dayButton(event.target)?.id.slice(4) ?? dayAtOffset(event.offsetX, event.offsetY));
 	}
 
 	export function measure() {
@@ -204,6 +349,10 @@
 		if (next === gridWidth) return false;
 		gridWidth = next;
 		return true;
+	}
+
+	export function measuredWidth() {
+		return gridWidth;
 	}
 
 	export function geometry() {
@@ -221,10 +370,23 @@
 			visibleLeft = TIMELINE_GUTTER - offset.x;
 			visibleRight = viewport.clientWidth - offset.x;
 		}
+		const axisOffset = horizontal ? -offset.x : -offset.y;
+		const axisSize = horizontal ? viewport.clientWidth : viewport.clientHeight;
+		const delta =
+			windowLayout === layout && lastScrollOffset !== undefined ? axisOffset - lastScrollOffset : 0;
+		lastScrollOffset = axisOffset;
+		const lookahead =
+			Math.abs(delta) > layout.pitch * 1.5
+				? Math.min(horizontal ? 32 : 16, Math.ceil(Math.abs(delta) / layout.pitch) * 2)
+				: 0;
+		const extraBefore = delta < 0 ? lookahead : 0;
+		const extraAfter = delta > 0 ? lookahead : 0;
 		const next = layout.window(
-			horizontal ? -offset.x : -offset.y,
-			horizontal ? viewport.clientWidth : viewport.clientHeight,
-			windowLayout === layout ? currentWindow : undefined
+			axisOffset,
+			axisSize,
+			windowLayout === layout ? currentWindow : undefined,
+			extraBefore,
+			extraAfter
 		);
 		if (windowLayout === layout && next === currentWindow) return;
 		windowLayout = layout;
@@ -246,13 +408,13 @@
 			style:grid-template-columns={daily ? undefined : 'repeat(' + layout.cols + ', var(--cell))'}
 		>
 			{#if daily}
-				{#each dayIndices as index (layout.dayAt(index))}
+				{#each dailyIndices as index (layout.dayAt(index))}
 					{@const date = layout.dayAt(index)}
 					{@const day = Number(date.slice(-2))}
 					<time
 						class="horizontal-day-marker"
 						class:current-day={date === today}
-						style:left={index * layout.pitch + 'px'}
+						style:transform={`translate3d(${index * layout.pitch}px, 0, 0)`}
 						datetime={date}
 						aria-hidden="true"
 					>
@@ -289,48 +451,81 @@
 			{/each}
 		</div>
 	{/if}
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Day buttons already handle keyboard selection.) -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Active day button and delegated grid clicks handle selection and arrow navigation.) -->
 	<div
 		class={horizontal ? 'horizontal-days' : 'vertical-days'}
 		bind:this={grid}
 		role="group"
 		aria-label={horizontal && !daily ? 'Days aligned by weekday' : 'Days in date order'}
+		data-first={range.first}
+		data-last={range.last}
+		data-count={layout.count}
+		data-cols={layout.cols}
+		data-rows={layout.rows}
+		data-cell={layout.cell}
+		data-pitch={layout.pitch}
+		data-padding={layout.padding}
+		data-horizontal={horizontal ? 'true' : 'false'}
 		style:width={horizontal ? layout.cols * layout.pitch - TIMELINE_GAP + 'px' : undefined}
 		style:height={layout.rows * layout.pitch - TIMELINE_GAP + 'px'}
-		onclick={selectGap}
+		onclick={handleGridClick}
+		onkeydown={handleGridKeyDown}
 		onpointermove={hoverGrid}
 		onpointerleave={() => onhoverday()}
 	>
-		{#if backdropBands.length}
-			<svg class="backdrop-layer" aria-hidden="true">
-				{#each backdropBands as band (band.key)}
-					<path d={band.path} fill={band.fill} fill-rule="evenodd" />
-				{/each}
-			</svg>
-		{/if}
-		{#each dayIndices as index (layout.dayAt(index))}
-			{@const day = layout.dayAt(index)}
-			{@const position = layout.cellAt(index)}
-			{@const backdropId = backdropDays[day]}
-			{@const backdrop = backdropId ? backdropStyles.get(backdropId) : undefined}
-			<DaySquare
-				{day}
-				x={position.column * layout.pitch}
-				y={position.row * layout.pitch}
+		{#each chunks as chunk (chunk.key)}
+			{@const overlapsMark =
+				markIndices !== undefined &&
+				markIndices[1] >= chunk.start &&
+				markIndices[0] < chunk.end}
+			<TimelineCanvasChunk
+				{chunk}
+				{layout}
 				{today}
-				{selected}
-				icon={widgetData.dayIcons[day]}
-				reminderMarked={reminderDays.has(day)}
-				backdropName={backdrop?.name}
-				backdropColor={backdrop && backdropCellColor(backdrop.color, day, backdropColorSettings)}
-				eraLabels={eraLabels?.[day]}
-				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
-				{onSelect}
-				{onNavigate}
-				horizontalStep={horizontal ? layout.rows : 1}
-				verticalStep={horizontal ? (daily ? 0 : 1) : verticalColumns}
+				{theme}
+				{dpr}
+				{spriteRevision}
+				{backdropPaths}
+				{backdropStyles}
+				{backdropColorSettings}
+				{backdropDays}
+				dayIcons={widgetData.dayIcons}
+				{timelineReminders}
+				{isReminderMarked}
+				markStart={overlapsMark ? Math.max(chunk.start, markIndices![0]) : undefined}
+				markEnd={overlapsMark ? Math.min(chunk.end - 1, markIndices![1]) : undefined}
+				onMissingSprite={requestIconSprite}
 			/>
 		{/each}
+		{#if hoverTile}
+			<div
+				class={['day-hover-tile', { 'range-day': hoverTile.inRange }]}
+				aria-hidden="true"
+				style:transform={`translate3d(${hoverTile.x}px, ${hoverTile.y}px, 0)`}
+			></div>
+		{/if}
+		{#if activeTile}
+			<button
+				type="button"
+				id={'day-' + activeTile.day}
+				class={[
+					'day-tile',
+					'day',
+					'active-day',
+					'selected',
+					{
+						future: activeTile.future,
+						today: activeTile.isToday,
+						'range-day': activeTile.inRange
+					}
+				]}
+				style:transform={`translate3d(${activeTile.x}px, ${activeTile.y}px, 0)`}
+				aria-label={activeTile.label}
+				aria-pressed="true"
+				aria-current={activeTile.isToday ? 'date' : undefined}
+				tabindex="0"
+			></button>
+		{/if}
 	</div>
 	{#if horizontal}
 		<EraGantt
@@ -353,6 +548,7 @@
 			{period}
 			{today}
 			{hoveredDay}
+			{scrolling}
 			firstColumn={layout.cellAt(start).column}
 			lastColumn={end > start ? layout.cellAt(end - 1).column + 1 : 0}
 			cell={layout.cell}
@@ -367,6 +563,7 @@
 			{period}
 			{today}
 			{hoveredDay}
+			{scrolling}
 			firstColumn={layout.cellAt(start).column}
 			lastColumn={end > start ? layout.cellAt(end - 1).column + 1 : 0}
 			{visibleFirstColumn}
@@ -405,15 +602,38 @@
 	.horizontal-days {
 		position: relative;
 		contain: layout style;
+		cursor: pointer;
 	}
-	.backdrop-layer {
+	.day {
 		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		overflow: visible;
-		z-index: 0;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		z-index: 3;
+		contain: size layout style;
+		outline: 2px solid var(--ink);
+		outline-offset: 1px;
+	}
+	.active-day {
+		background: transparent;
+		border-color: transparent;
+		box-shadow: none;
+	}
+	.day-hover-tile {
+		--pressed-shadow:
+			0 0.5px 1px color-mix(in srgb, var(--ink) 14%, transparent),
+			inset 0 0 0 var(--cell) color-mix(in srgb, var(--ink) 7%, transparent);
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		z-index: 2;
+		width: var(--cell);
+		height: var(--cell);
+		border-radius: 3px;
+		box-shadow: var(--pressed-shadow);
 		pointer-events: none;
+	}
+	.day-hover-tile.range-day {
+		box-shadow: inset 0 0 0 2px var(--accent), var(--pressed-shadow);
 	}
 	.horizontal-timeline {
 		--month-row-height: 14px;
@@ -493,6 +713,7 @@
 	.horizontal-day-marker {
 		position: absolute;
 		inset-block-start: 0;
+		inset-inline-start: 0;
 		width: var(--cell);
 		text-align: center;
 		white-space: nowrap;

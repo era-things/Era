@@ -3,6 +3,7 @@ import { addDays } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
+import { clickDay, hoverDay, sampleDayColor, tileHasNonFillPixels } from './grid-helpers';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 const fullTimelineTest = test.extend({ timelineDays: 'full' });
@@ -41,10 +42,10 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	const backdropColor = 'rgb(145, 181, 217)';
 
 	await gotoReady(page, '/eras');
-	await expect(square(page, yesterday)).toHaveCSS('background-color', backdropColor);
-	await expect(square(page)).toHaveCSS('background-color', backdropColor);
+	await expect.poll(() => sampleDayColor(page, yesterday)).toBe(backdropColor);
+	await expect.poll(() => sampleDayColor(page, today)).toBe(backdropColor);
 	await expect(square(page)).toHaveAccessibleName(/Berlin · Project \(0h 30m\) · Study \(0h 45m\)$/);
-	await expect(square(page).locator('svg')).toHaveCount(0);
+	await expect.poll(() => tileHasNonFillPixels(page, today, 'center')).toBe(false);
 	await expect(page.getByRole('group', { name: 'Day eras' }).getByRole('link', { name: 'Project' }).locator('svg')).toBeVisible();
 	await trigger(page).click();
 	await filters(page).getByRole('button', { name: 'Study' }).click();
@@ -65,7 +66,7 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	await filters(page).getByRole('button', { name: 'Travel', exact: true }).click();
 	await expect(trigger(page)).toHaveText('Hours');
 	await expect(visibleEras(page)).toHaveCount(0);
-	await expect(square(page)).toHaveCSS('background-color', backdropColor);
+	await expect.poll(() => sampleDayColor(page, today)).toBe(backdropColor);
 	await expect(square(page)).toHaveAccessibleName(/Project \(0h 30m\) · Study \(0h 45m\)$/);
 	await expect(page.getByRole('img', { name: 'Weekly hours' })).toHaveCount(0);
 
@@ -74,14 +75,14 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	await expect(trigger(newTab)).toHaveText('Hours');
 	await trigger(newTab).click();
 	await expect(visibleEras(newTab)).toHaveCount(0);
-	await expect(square(newTab)).toHaveCSS('background-color', backdropColor);
+	await expect.poll(() => sampleDayColor(newTab, today)).toBe(backdropColor);
 
 	await filters(newTab).getByRole('button', { name: 'All', exact: true }).click();
 	await expect(newTab).toHaveURL('/eras?era=study');
 	await expect(trigger(newTab)).toHaveText('Hours (3)');
 	await gotoReady(newTab, '/');
 	await expect(eraFilter(newTab)).toHaveCount(0);
-	await expect(square(newTab)).toHaveCSS('background-color', backdropColor);
+	await expect.poll(() => sampleDayColor(newTab, today)).toBe(backdropColor);
 	await expect(square(newTab)).toHaveAccessibleName(/Berlin · Project \(0h 30m\) · Study \(0h 45m\)$/);
 });
 
@@ -120,14 +121,14 @@ fullTimelineTest('Grid pins the day preview and shares the Eras sidebar', async 
 	const square = timeline.locator('#day-' + today);
 	const preview = page.getByRole('group', { name: 'Day preview' }).locator('time');
 	await expect(preview).toHaveAttribute('datetime', today);
-	await timeline.locator('#day-' + yesterday).hover();
+	await hoverDay(page, yesterday);
 	await expect(preview).toHaveAttribute('datetime', yesterday);
 	await expect(preview).toContainText(yesterday.slice(0, 4));
 	await preview.hover();
 	await expect(preview).toHaveAttribute('datetime', today);
 	await expect(page.getByRole('navigation', { name: 'Hours chart sources' })).toHaveCount(0);
 	await expect(square).toHaveAccessibleName(/Project · Study$/);
-	await expect(square.locator('svg')).toHaveCount(0);
+	await expect.poll(() => tileHasNonFillPixels(page, today, 'center')).toBe(false);
 	const zoomOut = page.getByRole('button', { name: 'Zoom out' });
 	await zoomOut.click();
 	await zoomOut.click();
@@ -233,14 +234,12 @@ extendedTimelineTest(
 		await gotoReady(page, '/eras');
 		const grid = page.getByRole('group', { name: 'Days aligned by weekday' });
 		const square = (date: string) => grid.locator('#day-' + date);
-		const background = (date: string) =>
-			square(date).evaluate((cell) => getComputedStyle(cell).backgroundColor);
-		const shadow = (date: string) =>
-			square(date).evaluate((cell) => getComputedStyle(cell).boxShadow);
+		const background = (date: string) => sampleDayColor(page, date);
+		const border = (date: string) => sampleDayColor(page, date, 0, 12);
 		const unrelatedColor = await background(unrelated);
 		const futureColor = await background(future);
-		const pastShadow = await shadow(unrelated);
-		const futureShadow = await shadow(future);
+		const pastBorder = await border(unrelated);
+		const futureBorder = await border(future);
 		const sidebar = page.getByRole('complementary', { name: 'Timeline sidebar' });
 		const dayTab = sidebar.getByRole('tab', { name: 'Selected day' });
 		const stackTab = sidebar.getByRole('tab', { name: 'Eras stack' });
@@ -261,14 +260,18 @@ extendedTimelineTest(
 		const projectCard = drawer.getByRole('article', { name: 'Pet Project' });
 		const winterCard = drawer.getByRole('article', { name: 'Winter Arc' });
 
+		await clickDay(page, newest);
 		await expect(square(newest)).toHaveAccessibleName(/Pet Project \(0h 00m\)$/);
+		await clickDay(page, gap);
 		await expect(square(gap)).toHaveAccessibleName(/Winter Arc$/);
-		await expect(square(gap)).toHaveCSS('background-color', unrelatedColor);
-		await expect(square(futureMarked)).toHaveCSS('background-color', futureColor);
-		await expect(square(gap)).toHaveCSS('box-shadow', pastShadow);
-		await expect(square(futureMarked)).toHaveCSS('box-shadow', futureShadow);
-		await expect(square(marked).locator('svg')).toHaveCount(0);
+		await expect.poll(() => background(gap)).toBe(unrelatedColor);
+		await expect.poll(() => background(futureMarked)).toBe(futureColor);
+		await expect.poll(() => border(gap)).toBe(pastBorder);
+		await expect.poll(() => border(futureMarked)).toBe(futureBorder);
+		await expect.poll(() => tileHasNonFillPixels(page, marked, 'center')).toBe(false);
+		await clickDay(page, marked);
 		await expect(square(marked)).toHaveAccessibleName(/Pet Project · Winter Arc$/);
+		await clickDay(page, older);
 		await expect(square(older)).toHaveAccessibleName(
 			/Pet Project \(1h 35m\) · Winter Arc · Study \(On\)$/
 		);
@@ -301,19 +304,21 @@ extendedTimelineTest(
 		await project.click();
 		await expect(trigger).toHaveText('Hours');
 		await expect(page.getByRole('img', { name: 'Weekly hours' })).toHaveCount(0);
+		await clickDay(page, marked);
 		await expect(square(marked)).toHaveAccessibleName(/Pet Project · Winter Arc$/);
+		await clickDay(page, older);
 		await expect(square(older)).toHaveAccessibleName(/Pet Project \(1h 35m\) · Winter Arc · Study \(On\)$/);
 		await expect(tags.getByRole('tab')).toHaveCount(4);
 		await expect(cards).toHaveCount(1);
 		await reset.click();
 		await trigger.press('Escape');
 		await expect(filters).toBeHidden();
-		await square(marked).hover();
+		await hoverDay(page, marked);
 		await expect(dayPreview.locator('time')).toHaveAttribute('datetime', marked);
 		await expect(dayPreview).toContainText(marked.slice(0, 4));
 		await expect(dayPreview).not.toContainText(/Pet Project|Winter Arc/);
+		await clickDay(page, marked);
 		await expect(square(marked)).not.toHaveAttribute('title', /./);
-		await square(marked).click();
 		await expect(stackTab).toHaveAttribute('aria-selected', 'true');
 		await expect(selectedDay).toHaveAttribute('datetime', marked);
 		await sidebar.getByRole('button', { name: 'Open day' }).click();

@@ -155,6 +155,9 @@ export const DEFAULT_BACKDROP_COLOR: BackdropColorSettings = {
 	effect: 'saturation'
 };
 
+const backdropColorCache = new Map<string, string>();
+let backdropColorCacheSettingsKey = '';
+
 export function backdropCellColor(
 	color: string,
 	day: DateKey,
@@ -162,8 +165,20 @@ export function backdropCellColor(
 ): string {
 	if (!variation) return color;
 
+	const settingsKey = `${variation}|${mode}|${period}|${effect}`;
+	if (settingsKey !== backdropColorCacheSettingsKey) {
+		backdropColorCacheSettingsKey = settingsKey;
+		backdropColorCache.clear();
+	}
+	const key = `${color}|${day}`;
+	const cached = backdropColorCache.get(key);
+	if (cached !== undefined) return cached;
+	if (backdropColorCache.size >= 20_000) backdropColorCache.clear();
+
 	const sample = BACKDROP_COLOR_PERIODS[period].sample(day);
 	const shade = BACKDROP_COLOR_PATTERNS[mode].noise(sample);
 	const strength = Math.max(-1, Math.min(1, shade)) * variation;
-	return BACKDROP_COLOR_EFFECTS[effect].transform(color, strength);
+	const result = BACKDROP_COLOR_EFFECTS[effect].transform(color, strength);
+	backdropColorCache.set(key, result);
+	return result;
 }

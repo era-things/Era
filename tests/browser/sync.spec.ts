@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures';
 import { addDays, eraToday } from '../../src/lib/calendar';
 import { createReminder } from '../../src/lib/reminders';
+import { tileHasNonFillPixels } from './grid-helpers';
 
 test('saved edits refresh another tab and failed writes can be retried', async ({
 	page,
@@ -86,7 +87,8 @@ test('crossing the day window reuses the timeline and shows remote day icons and
 	const dayEditor = page.getByRole('complementary', { name: 'Selected day' });
 	await expect(dayEditor.getByRole('button', { name: 'Choose day icon' }).locator('svg')).toHaveClass(/lucide-book-open/);
 	const cell = page.locator('#day-' + target);
-	await expect(cell.locator('.day-icon svg')).toHaveClass(/lucide-book-open/);
+	await expect(cell).toHaveAccessibleName(/Book Open/);
+	await expect.poll(() => tileHasNonFillPixels(page, target, 'center')).toBe(true);
 	const reminder = {
 		...createReminder('One day', target),
 		overrideEmoji: true,
@@ -95,11 +97,12 @@ test('crossing the day window reuses the timeline and shows remote day icons and
 	expect((await other.request.put('/api/reminders/' + reminder.id, { data: reminder })).ok()).toBe(
 		true
 	);
-	await expect(cell.locator('.day-reminder svg')).toBeVisible();
 	await expect(cell).toHaveAccessibleName(/Reminder/);
+	await expect.poll(() => tileHasNonFillPixels(page, target, 'reminder')).toBe(true);
 	expect((await other.request.put(`/api/days/${target}/icon`, { data: { icon: null } })).ok()).toBe(true);
-	await expect(cell.locator('.day-icon')).toHaveCount(0);
-	await expect(cell.locator('.day-reminder svg')).toBeVisible();
+	await expect(cell).not.toHaveAccessibleName(/Book Open/);
+	await expect.poll(() => tileHasNonFillPixels(page, target, 'center')).toBe(false);
+	await expect.poll(() => tileHasNonFillPixels(page, target, 'reminder')).toBe(true);
 	const preview = page.getByRole('group', { name: 'Day preview' });
 	await expect(preview.locator('svg[aria-label="Reminder"]')).toBeVisible();
 	await expect(preview).not.toContainText(/⭐|❗/);

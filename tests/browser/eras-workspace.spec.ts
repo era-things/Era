@@ -3,6 +3,7 @@ import { emptyCalendar } from '../../src/lib/calendar-records';
 import { VIEW_STORAGE_KEY, type SavedView } from '../../src/lib/view-state';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
+import { clickDay, hoverDay, sampleDayColor } from './grid-helpers';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
 
@@ -49,13 +50,16 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 	});
 	await gotoReady(page, '/eras');
 	const square = (day: string) => page.locator('#day-' + day);
-	await square(first).click({ modifiers: ['Shift'] });
-	await square(last).click({ modifiers: ['Shift'] });
-	await expect(page.locator('.range-day')).toHaveCount(3);
+	await clickDay(page, first, ['Shift']);
+	await clickDay(page, last, ['Shift']);
+	for (const d of [first, middle, last]) {
+		await expect.poll(() => sampleDayColor(page, d, 1, 12)).toBe('rgb(35, 105, 91)');
+	}
 	const range = page.getByRole('group', { name: 'Mark grid date range' });
 	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
-	await expect(square(first)).toHaveAccessibleName(/Project$/);
 	await expect(square(last)).toHaveAccessibleName(/Project$/);
+	await clickDay(page, first);
+	await expect(square(first)).toHaveAccessibleName(/Project$/);
 	await expect
 		.poll(async () =>
 			Object.keys((await (await request.get('/api/eras/project')).json()).days).sort()
@@ -63,15 +67,19 @@ test('grid range marking can be undone and desktop sidebar width is remembered',
 		.toEqual([first, middle, last]);
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(square(first)).not.toHaveAccessibleName(/Project/);
+	await clickDay(page, middle);
 	await expect(square(middle)).toHaveAccessibleName(/Project$/);
 	await expect
 		.poll(async () => Object.keys((await (await request.get('/api/eras/project')).json()).days))
 		.toEqual([middle]);
 	await page.getByRole('button', { name: 'Mark range' }).click();
-	await square(last).click();
-	await square(first).click();
-	await expect(page.locator('.range-day')).toHaveCount(3);
+	await clickDay(page, last);
+	await clickDay(page, first);
+	for (const d of [first, middle, last]) {
+		await expect.poll(() => sampleDayColor(page, d, 1, 12)).toBe('rgb(35, 105, 91)');
+	}
 	await range.getByRole('button', { name: 'Unmark days' }).click();
+	await clickDay(page, middle);
 	await expect(square(middle)).not.toHaveAccessibleName(/Project/);
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(square(middle)).toHaveAccessibleName(/Project$/);
@@ -262,13 +270,16 @@ test('range picking previews hovered spans, works in vertical grid view, and lau
 	await gotoReady(page, '/');
 	const square = (day: string) => page.locator('#day-' + day);
 	await page.getByRole('button', { name: 'Mark range', exact: true }).click();
-	await square(first).click();
-	await square(last).hover();
-	await expect(page.locator('.range-day')).toHaveCount(3);
+	await clickDay(page, first);
+	await hoverDay(page, last);
+	for (const d of [first, middle, last]) {
+		await expect.poll(() => sampleDayColor(page, d, 1, 12)).toBe('rgb(35, 105, 91)');
+	}
 	const range = page.getByRole('group', { name: 'Mark grid date range' });
 	await expect(range).toContainText('3 days');
-	await square(last).click();
+	await clickDay(page, last);
 	await range.getByRole('button', { name: 'Mark days', exact: true }).click();
+	await clickDay(page, middle);
 	await expect(square(middle)).toHaveAccessibleName(/Sprint$/);
 
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();

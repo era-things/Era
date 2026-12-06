@@ -4,6 +4,7 @@ import { addDays, eraToday } from '../../src/lib/calendar';
 import { serializeDataExport } from '../../src/lib/data-export';
 import { DEFAULT_TIMELINE_COLOR } from '../../src/lib/timeline-color';
 import { gotoReady, seedData } from './api-helpers';
+import { dayBox, hoverDay, sampleDayColor } from './grid-helpers';
 
 test('Grid and Eras use the saved color and tile styling across years', async ({ page, request }) => {
 	const today = '2026-02-12';
@@ -13,59 +14,38 @@ test('Grid and Eras use the saved color and tile styling across years', async ({
 	const yesterday = addDays(today, -1);
 	const tomorrow = addDays(today, 1);
 	const square = (date: string) => page.locator('#day-' + date);
-	const background = (date: string) =>
-		square(date).evaluate((element) => getComputedStyle(element).backgroundColor);
+	const background = async (date: string) => (await sampleDayColor(page, date))!;
 	const expectTileStyles = async () => {
-		await expect(square(yesterday)).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
-		await expect(square(yesterday)).toHaveCSS('box-shadow', /1px 1px 2px 0px inset/);
-		await expect(square(today)).toHaveCSS('border-top-width', '1px');
-		await expect(square(today)).toHaveCSS('box-shadow', /0px 1px 2px/);
-		await expect(square(today)).toHaveCSS('scale', 'none');
-		await expect(square(tomorrow)).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
-		await expect(square(tomorrow)).toHaveCSS('box-shadow', /0\.5px 0\.5px 1px 0px inset/);
+		const pastFill = await background(yesterday);
+		const todayBorder = await sampleDayColor(page, today, 0, 12);
+		const pastBorder = await sampleDayColor(page, yesterday, 0, 12);
+		const futureBorder = await sampleDayColor(page, tomorrow, 0, 12);
+		expect(todayBorder).not.toBe(pastFill);
+		expect(pastBorder).not.toBe(pastFill);
+		expect(todayBorder).not.toBe(pastBorder);
+		expect(futureBorder).toBe(pastFill);
 	};
 
 	await page.goto('/');
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	const original = await background(priorYear);
-	await expect(square(currentYear)).toHaveCSS('background-color', original);
-	await expect(square(today)).toHaveCSS('background-color', original);
+	await expect.poll(() => background(currentYear)).toBe(original);
+	await expect.poll(() => background(today)).toBe(original);
 	await expectTileStyles();
+	await expect(square(today)).toHaveCSS('scale', 'none');
 	await expect(square(today)).toHaveCSS('outline-width', '2px');
-	const tile = square(yesterday);
-	await tile.scrollIntoViewIfNeeded();
-	const pastDay = (await tile.boundingBox())!;
-	await tile.evaluate((element) => {
-		element.addEventListener('transitionrun', (event) => {
-			if (event instanceof TransitionEvent && event.propertyName === 'box-shadow') {
-				element.setAttribute(element.matches(':hover') ? 'data-press' : 'data-release', 'animated');
-			}
-		});
-	});
-	await tile.hover();
-	await expect(tile).toHaveAttribute('data-press', 'animated');
-	await expect(tile).toHaveCSS('transition-duration', /^0\.09s,/);
-	await expect(tile).toHaveCSS('box-shadow', /0px 0\.5px 1px 0px,/);
-	expect(await tile.boundingBox()).toEqual(pastDay);
+	const pastDay = await dayBox(page, yesterday);
+	await hoverDay(page, yesterday);
+	const hoverTile = page.locator('.day-hover-tile');
+	await expect(hoverTile).toBeVisible();
+	await expect(hoverTile).toHaveCSS('box-shadow', /0px 0\.5px 1px 0px,/);
+	expect(await hoverTile.boundingBox()).toEqual(pastDay);
 	const gapX = pastDay.x + pastDay.width / 2;
 	const gapY = pastDay.y + pastDay.height + 0.5;
-	await page.mouse.move(gapX, gapY);
-	await expect(tile).toHaveAttribute('data-release', 'animated');
-	await tile.or(square(today)).evaluateAll((tiles) => {
-		for (const tile of tiles) {
-			tile.addEventListener('transitionrun', (event) => {
-				if (event instanceof TransitionEvent && event.propertyName === 'outline-color') {
-					tile.setAttribute('data-selection', 'animated');
-				}
-			});
-		}
-	});
 	await page.mouse.click(gapX, gapY);
-	await expect(tile).toHaveAttribute('aria-pressed', 'true');
-	await expect(tile).toHaveAttribute('data-selection', 'animated');
-	await expect(square(today)).toHaveAttribute('data-selection', 'animated');
-	await expect(tile).toHaveCSS('outline-width', '2px');
-	await expect(square(today)).toHaveCSS('outline-width', '0px');
+	await expect(square(yesterday)).toHaveAttribute('aria-pressed', 'true');
+	await expect(square(yesterday)).toHaveCSS('outline-width', '2px');
+	await expect(square(today)).toHaveCount(0);
 	expect(await background(tomorrow)).not.toBe(await background(yesterday));
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
@@ -94,11 +74,11 @@ test('Grid and Eras use the saved color and tile styling across years', async ({
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	const updated = await background(priorYear);
 	expect(updated).not.toBe(original);
-	await expect(square(currentYear)).toHaveCSS('background-color', updated);
+	await expect.poll(() => background(currentYear)).toBe(updated);
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
-	await expect(square(priorYear)).toHaveCSS('background-color', updated);
-	await expect(square(currentYear)).toHaveCSS('background-color', updated);
-	await expect(square(today)).toHaveCSS('background-color', updated);
+	await expect.poll(() => background(priorYear)).toBe(updated);
+	await expect.poll(() => background(currentYear)).toBe(updated);
+	await expect.poll(() => background(today)).toBe(updated);
 	await expectTileStyles();
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
@@ -193,12 +173,10 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 		backdropDays: Object.fromEntries(backdropDays.map((day) => [day, 'home']))
 	});
 
-	const colors = (dates: string[]) => Promise.all(dates.map((date) =>
-		page.locator('#day-' + date).evaluate((element) => getComputedStyle(element).backgroundColor)
-	));
+	const colors = (dates: string[]) => Promise.all(dates.map((date) => sampleDayColor(page, date)));
 	await gotoReady(page, '/');
 	const original = await colors([...backdropDays, bareDay]);
-	const mainTile = (await page.locator('#day-' + bareDay).boundingBox())!;
+	const mainTile = await dayBox(page, bareDay);
 	expect(new Set(original.slice(0, 3)).size).toBeGreaterThan(1);
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
@@ -213,7 +191,7 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 	const gridPreview = page.getByRole('img', { name: 'Grid color preview' });
 	const preview = gridPreview.locator('.backdrop-tile');
 	const plainTiles = gridPreview.locator('.day-tile:not(.backdrop-tile)');
-	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]);
+	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]!);
 	const desktopTile = (await preview.first().boundingBox())!;
 	expect(desktopTile.width).toBe(mainTile.width);
 	expect(desktopTile.height).toBe(mainTile.height);
@@ -256,7 +234,7 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 	await expect.poll(async () => new Set(await previewColors()).size).toBe(1);
-	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]);
+	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]!);
 	const savedVariation = async () => (await (await request.get('/api/data')).json()).backdropColor.variation;
 	expect(await savedVariation()).toBe(0.5);
 	await pattern.selectOption('random');
@@ -318,26 +296,32 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 	await expect(effect).toHaveValue('hue');
 	expect(await previewColors()).toEqual(huePreview);
 
+	const waitReady = () => expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	await waitReady();
 	const grouped = await colors([...backdropDays, bareDay]);
 	expect(grouped.slice(0, 3)).toEqual(Array(3).fill(grouped[0]));
 	expect(grouped[3]).toBe(original[3]);
 	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
-	expect(await colors([...backdropDays, bareDay])).toEqual(grouped);
+	await waitReady();
+	await expect.poll(() => colors([...backdropDays, bareDay])).toEqual(grouped);
 	await page.getByRole('tab', { name: 'Settings' }).click();
 	await period.selectOption('day');
 	await expect(pattern).toHaveValue('perlin');
 	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	await waitReady();
 	const varied = await colors([...backdropDays, bareDay]);
 	expect(new Set(varied.slice(0, 3)).size).toBeGreaterThan(1);
 	expect(varied[3]).toBe(original[3]);
 	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
-	expect(await colors([...backdropDays, bareDay])).toEqual(varied);
+	await waitReady();
+	await expect.poll(() => colors([...backdropDays, bareDay])).toEqual(varied);
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
 	await slider.press('Home');
 	await expect.poll(savedVariation).toBe(0);
 	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
+	await waitReady();
 	const uniform = await colors([...backdropDays, bareDay]);
 	expect(new Set(uniform.slice(0, 3)).size).toBe(1);
 	expect(uniform[3]).toBe(original[3]);

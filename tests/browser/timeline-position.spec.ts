@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { addDays, eraToday } from '../../src/lib/calendar';
+import { clickDay, dayInViewport, expectDayInViewport } from './grid-helpers';
 
 test.use({ timelineDays: 'full' });
 
@@ -106,7 +107,7 @@ test('grid and weekdays retain their positions across tabs and reloads', async (
 	await page.goto('/');
 	await ready(page);
 	const selected = addDays(eraToday(), -1);
-	await page.locator('#day-' + selected).click();
+	await clickDay(page, selected);
 	await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
 	const zoom = page.getByRole('button', { name: 'Reset zoom to 100%' });
 	await page.locator('#timeline-panel').evaluate((el) => {
@@ -142,24 +143,33 @@ test('resizing and reloading with a different width preserves the visible date',
 }) => {
 	await page.goto('/');
 	await ready(page);
-	const anchorId = await page.locator('#timeline-panel').evaluate(async (panel) => {
+	const anchorDate = await page.locator('#timeline-panel').evaluate(async (panel) => {
 		panel.scrollTop -= 760;
 		await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 		const bounds = panel.getBoundingClientRect();
 		const center = bounds.top + bounds.height / 2;
-		return Array.from(panel.querySelectorAll('.day')).find((day) => {
-			const row = day.getBoundingClientRect().top;
-			return row >= center && row < center + 29;
-		})!.id;
+		const grid = panel.querySelector('.vertical-days') as HTMLElement;
+		const gridTop = grid.getBoundingClientRect().top;
+		const first = grid.dataset.first!;
+		const cols = Number(grid.dataset.cols);
+		const pitch = Number(grid.dataset.pitch);
+		const count = Number(grid.dataset.count);
+		const row = Math.max(0, Math.floor((center - gridTop) / pitch));
+		const index = Math.min(count - 1, row * cols);
+		const base = Date.UTC(
+			Number(first.slice(0, 4)),
+			Number(first.slice(5, 7)) - 1,
+			Number(first.slice(8, 10))
+		);
+		return new Date(base + index * 86_400_000).toISOString().slice(0, 10);
 	});
-	const anchor = page.locator('#' + anchorId);
-	await expect(anchor).toBeInViewport();
-	await expect(page.locator('.day.today')).not.toBeInViewport();
+	await expectDayInViewport(page, anchorDate);
+	await expect.poll(() => dayInViewport(page, eraToday())).toBe(false);
 	await page.setViewportSize({ width: 1000, height: 650 });
-	await expect(anchor).toBeInViewport();
+	await expectDayInViewport(page, anchorDate);
 	await page.reload();
 	await ready(page);
-	await expect(anchor).toBeInViewport();
+	await expectDayInViewport(page, anchorDate);
 });
 
 test('back and forward restore each history entry instead of the latest stored position', async ({
@@ -219,10 +229,10 @@ test('today remains reachable after zooming and browsing decades', async ({ page
 	await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
 	await page.getByRole('button', { name: 'Next ten years', exact: true }).click();
 	await page.getByRole('button', { name: 'Today', exact: true }).click();
-	await expect(page.locator('.day.today')).toBeInViewport();
+	await expectDayInViewport(page, eraToday());
 	await page.reload();
 	await ready(page);
-	await expect(page.locator('.day.today')).toBeInViewport();
+	await expectDayInViewport(page, eraToday());
 });
 
 test('initial positioning still works when browser storage is unavailable', async ({ page }) => {
@@ -236,8 +246,8 @@ test('initial positioning still works when browser storage is unavailable', asyn
 	});
 	await page.goto('/');
 	await ready(page);
-	await expect(page.locator('.day.today')).toBeInViewport();
-	expect(await page.locator('.vertical-days .day').count()).toBeLessThan(1600);
+	await expectDayInViewport(page, eraToday());
+	expect(await page.locator('.vertical-days canvas.grid-chunk').count()).toBeLessThan(20);
 });
 
 test('keyboard navigation mounts and focuses a day outside the visible weeks', async ({ page }) => {
@@ -271,20 +281,22 @@ test('active wheel scrolling keeps visible grid rows and week columns mounted', 
 				'scroll',
 				() => {
 					const vp = panel.getBoundingClientRect();
-					const buckets = new Map<number, number>();
-					for (const day of grid.querySelectorAll('.day')) {
-						const rect = day.getBoundingClientRect();
-						const key = Math.round(isHoriz ? rect.left : rect.top);
-						buckets.set(key, (buckets.get(key) ?? 0) + 1);
-					}
-					let covered = 0;
 					const startEdge = isHoriz ? vp.left : vp.top;
 					const endEdge = isHoriz ? vp.right : vp.bottom;
-					for (const [pos, count] of buckets) {
-						if (count >= (isHoriz ? 5 : 10) && pos + 24 > startEdge && pos < endEdge) covered++;
+					const chunks = Array.from(grid.querySelectorAll<HTMLCanvasElement>('canvas.grid-chunk'))
+						.filter((canvas) => canvas.width > 0 && canvas.height > 0)
+						.map((canvas) => {
+							const rect = canvas.getBoundingClientRect();
+							return isHoriz ? [rect.left + 6, rect.right - 6] : [rect.top + 6, rect.bottom - 6];
+						})
+						.filter(([a, b]) => b > startEdge && a < endEdge)
+						.sort((a, b) => a[0] - b[0]);
+					let cursor = startEdge;
+					for (const [a, b] of chunks) {
+						if (a > cursor + 12) break;
+						cursor = Math.max(cursor, b);
 					}
-					const expected = Math.floor((isHoriz ? vp.width - 30 : vp.height) / 29);
-					if (covered < expected) {
+					if (cursor < endEdge - 12) {
 						(window as unknown as { __missingFrames: number }).__missingFrames++;
 					}
 				},

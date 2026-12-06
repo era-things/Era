@@ -65,6 +65,8 @@ export function createTimelineController({
 	let viewport = $state<HTMLDivElement>();
 	let grid = $state<TimelineGrid>();
 	let positionedViewport = $state<HTMLDivElement>();
+	let lastGridWidth = $state(0);
+	let scrolling = $state(false);
 
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let scrollFrame: number | undefined;
@@ -92,6 +94,11 @@ export function createTimelineController({
 		if (view) writeStorage(VIEW_STORAGE_KEY, JSON.stringify(view));
 	}
 
+	function settleScroll() {
+		scrolling = false;
+		saveView();
+	}
+
 	function applyView(view: SavedView) {
 		rangeStart = view.firstYear;
 		selection = view.selected;
@@ -104,6 +111,7 @@ export function createTimelineController({
 		if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
 		scrollFrame = undefined;
 		scrollOrigin = undefined;
+		scrolling = false;
 	}
 
 	async function positionView(view?: SavedView, position: TimelinePosition | undefined = view?.position) {
@@ -114,8 +122,12 @@ export function createTimelineController({
 		await tick();
 		if (ticket !== positioning || !viewport || !grid) return;
 		if (grid.measure()) {
+			lastGridWidth = grid.measuredWidth();
 			await tick();
 			if (ticket !== positioning || !viewport || !grid) return;
+		} else {
+			const width = grid.measuredWidth();
+			if (width) lastGridWidth = width;
 		}
 		const geometry = grid.geometry();
 		if (!geometry) return;
@@ -147,24 +159,43 @@ export function createTimelineController({
 		await positionView(undefined, position ?? undefined);
 	}
 
+	function currentScrollOffset(element: HTMLElement, gridElement: HTMLElement) {
+		const x = element.scrollLeft;
+		const y = element.scrollTop;
+		if (scrollOrigin?.viewport !== element || scrollOrigin.grid !== gridElement) {
+			const offset = timelineOffset(element, gridElement);
+			scrollOrigin = { viewport: element, grid: gridElement, x: offset.x + x, y: offset.y + y };
+		}
+		return { x: scrollOrigin.x - x, y: scrollOrigin.y - y };
+	}
+
+	function updateScrollWindow() {
+		const element = viewport;
+		const geometry = grid?.geometry();
+		if (!element || !geometry) return;
+		const offset = currentScrollOffset(element, geometry.grid);
+		grid?.updateWindow(element, offset, restored && positionedViewport === element);
+	}
+
 	function scheduleSave() {
+		scrolling = true;
 		scrollFrame ??= requestAnimationFrame(() => {
 			scrollFrame = undefined;
-			const element = viewport;
-			const geometry = grid?.geometry();
-			if (!element || !geometry) return;
-			const x = element.scrollLeft;
-			const y = element.scrollTop;
-			if (scrollOrigin?.viewport !== element || scrollOrigin.grid !== geometry.grid) {
-				const offset = timelineOffset(element, geometry.grid);
-				scrollOrigin = { viewport: element, grid: geometry.grid, x: offset.x + x, y: offset.y + y };
-			}
-			const offset = { x: scrollOrigin.x - x, y: scrollOrigin.y - y };
-			grid?.updateWindow(element, offset, restored && positionedViewport === element);
-			rememberView(offset);
+			updateScrollWindow();
 		});
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(saveView, 120);
+		saveTimer = setTimeout(settleScroll, 120);
+	}
+
+	function jumpScroll() {
+		scrolling = true;
+		if (scrollFrame !== undefined) {
+			cancelAnimationFrame(scrollFrame);
+			scrollFrame = undefined;
+		}
+		updateScrollWindow();
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(settleScroll, 120);
 	}
 
 	function selectDay(day: DateKey, openDay = false) {
@@ -258,8 +289,12 @@ export function createTimelineController({
 		await tick();
 		if (viewport !== element || !grid) return;
 		if (grid.measure()) {
+			lastGridWidth = grid.measuredWidth();
 			await tick();
 			if (viewport !== element || !grid) return;
+		} else {
+			const width = grid.measuredWidth();
+			if (width) lastGridWidth = width;
 		}
 		const after = grid.geometry();
 		if (anchor && after) restorePosition(element, after, anchor);
@@ -343,7 +378,13 @@ export function createTimelineController({
 			const ticket = positioning;
 			const currentZoom = zoom;
 			if (!restored || viewport !== element || !grid) return;
-			if (grid.measure()) await tick();
+			if (grid.measure()) {
+				lastGridWidth = grid.measuredWidth();
+				await tick();
+			} else {
+				const measured = grid.measuredWidth();
+				if (measured) lastGridWidth = measured;
+			}
 			if (ticket !== positioning || viewport !== element || zoom !== currentZoom || !grid) return;
 			const geometry = grid.geometry();
 			if (geometry && view) restorePosition(element, geometry, view.position);
@@ -359,6 +400,12 @@ export function createTimelineController({
 		},
 		get timelineVisible() {
 			return viewport !== undefined && viewport === positionedViewport;
+		},
+		get lastGridWidth() {
+			return lastGridWidth;
+		},
+		get scrolling() {
+			return scrolling;
 		},
 		get mode() {
 			return mode;
@@ -422,6 +469,7 @@ export function createTimelineController({
 		},
 		mount,
 		scheduleSave,
+		jumpScroll,
 		selectDay,
 		changeRange,
 		goToToday,

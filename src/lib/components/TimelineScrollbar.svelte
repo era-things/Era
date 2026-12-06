@@ -1,5 +1,9 @@
 <script lang="ts">
-	let { viewport, visible }: { viewport?: HTMLDivElement; visible: boolean } = $props();
+	let {
+		viewport,
+		visible,
+		onjump
+	}: { viewport?: HTMLDivElement; visible: boolean; onjump?: () => void } = $props();
 	let position = $state(0);
 	let maximum = $state(0);
 	let visiblePercent = $state(100);
@@ -41,6 +45,7 @@
 		if (!viewport) return;
 		viewport.scrollLeft = left;
 		position = viewport.scrollLeft;
+		onjump?.();
 	}
 
 	function handleKey(event: KeyboardEvent) {
