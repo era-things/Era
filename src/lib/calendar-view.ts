@@ -59,6 +59,10 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 	return {
 		...days,
 		timelineColor: base.timelineColor,
+		backdropColorVariation: base.backdropColorVariation,
+		backdropColorMode: base.backdropColorMode,
+		backdropColorPeriod: base.backdropColorPeriod,
+		backdropColorEffect: base.backdropColorEffect,
 		eras: base.eras,
 		locations: base.locations,
 		reminders: base.reminders,

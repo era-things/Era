@@ -302,9 +302,12 @@ button:disabled {
 	font-variant-numeric: tabular-nums;
 }
 
+.app,
+.grid-preview {
+	--grid-day-color: color-mix(in srgb, var(--timeline-color) 24%, var(--paper));
+}
 .app {
 	--app-gutter: 20px;
-	--grid-day-color: color-mix(in srgb, var(--timeline-color) 24%, var(--paper));
 	height: 100dvh;
 	display: flex;
 	flex-direction: column;

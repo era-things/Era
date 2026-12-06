@@ -5,6 +5,10 @@ import { type DateKey } from './calendar';
 import type { CalendarSnapshot } from './calendar-view';
 import {
 	mutateAttachWidget,
+	mutateBackdropColorEffect,
+	mutateBackdropColorMode,
+	mutateBackdropColorPeriod,
+	mutateBackdropColorVariation,
 	mutateCompleteReminder,
 	mutateDayIcon,
 	mutateDayMeasure,
@@ -90,6 +94,10 @@ export function createAppState(initial: CalendarSnapshot, initialToday: DateKey)
 		importBackup: sync.importBackup,
 		showView,
 		setTimelineColor: bindMutation(mutateTimelineColor),
+		setBackdropColorVariation: bindMutation(mutateBackdropColorVariation),
+		setBackdropColorMode: bindMutation(mutateBackdropColorMode),
+		setBackdropColorPeriod: bindMutation(mutateBackdropColorPeriod),
+		setBackdropColorEffect: bindMutation(mutateBackdropColorEffect),
 		saveEra: bindMutation(mutateSaveEra),
 		deleteEra: bindMutation(mutateDeleteEra),
 		changeEraMarks: bindMutation(mutateEraMarks),

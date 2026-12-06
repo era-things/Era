@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import type { BackdropColorEffect, BackdropColorMode, BackdropColorPeriod } from './backdrop-color';
 import { isDateKey, type DateKey } from './calendar';
 import type { CalendarData } from './data-export';
 import { widgetBody } from './api-values';
@@ -60,6 +61,49 @@ export function mutateTimelineColor(data: CalendarData, timelineColor: string): 
 	return {
 		data: { ...data, timelineColor },
 		requests: [{ url: '/api/settings/timeline-color', method: 'PUT', body: { color: timelineColor } }]
+	};
+}
+
+export function mutateBackdropColorVariation(data: CalendarData, variation: number): MutationResult {
+	if (data.backdropColorVariation === variation) return { data, requests: [] };
+	return {
+		data: { ...data, backdropColorVariation: variation },
+		requests: [{
+			url: '/api/settings/backdrop-color-variation',
+			method: 'PUT',
+			body: { variation },
+			replaceQueued: true
+		}]
+	};
+}
+
+export function mutateBackdropColorMode(data: CalendarData, mode: BackdropColorMode): MutationResult {
+	if (data.backdropColorMode === mode) return { data, requests: [] };
+	return {
+		data: { ...data, backdropColorMode: mode },
+		requests: [{ url: '/api/settings/backdrop-color-mode', method: 'PUT', body: { mode } }]
+	};
+}
+
+export function mutateBackdropColorPeriod(
+	data: CalendarData,
+	period: BackdropColorPeriod
+): MutationResult {
+	if (data.backdropColorPeriod === period) return { data, requests: [] };
+	return {
+		data: { ...data, backdropColorPeriod: period },
+		requests: [{ url: '/api/settings/backdrop-color-period', method: 'PUT', body: { period } }]
+	};
+}
+
+export function mutateBackdropColorEffect(
+	data: CalendarData,
+	effect: BackdropColorEffect
+): MutationResult {
+	if (data.backdropColorEffect === effect) return { data, requests: [] };
+	return {
+		data: { ...data, backdropColorEffect: effect },
+		requests: [{ url: '/api/settings/backdrop-color-effect', method: 'PUT', body: { effect } }]
 	};
 }
 

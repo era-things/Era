@@ -3,6 +3,7 @@ import { emptyCalendar } from '../../src/lib/calendar-records';
 import { addDays, eraToday } from '../../src/lib/calendar';
 import { serializeDataExport } from '../../src/lib/data-export';
 import { DEFAULT_TIMELINE_COLOR } from '../../src/lib/timeline-color';
+import { gotoReady, seedData } from './api-helpers';
 
 test('Grid and Eras use the saved color and tile styling across years', async ({ page, request }) => {
 	const today = '2026-02-12';
@@ -40,9 +41,21 @@ test('Grid and Eras use the saved color and tile styling across years', async ({
 	expect(await background(tomorrow)).not.toBe(await background(yesterday));
 
 	await page.getByRole('tab', { name: 'Settings' }).click();
-	const picker = page.getByLabel('Grid color');
+	const picker = page.getByLabel('Default grid color', { exact: true });
+	const preview = page.getByRole('img', { name: 'Grid color preview' });
+	const plainTile = preview.locator('.day-tile:not(.backdrop-tile)').first();
+	const backdropTile = preview.locator('.backdrop-tile').first();
 	await expect(picker).toHaveValue(DEFAULT_TIMELINE_COLOR);
-	await picker.fill('#406c99');
+	await expect(plainTile).toHaveCSS('background-color', original);
+	const backdropColor = await backdropTile.evaluate((tile) => getComputedStyle(tile).backgroundColor);
+	await picker.evaluate((input: HTMLInputElement) => {
+		input.value = '#406c99';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+	await expect(plainTile).not.toHaveCSS('background-color', original);
+	await expect(backdropTile).toHaveCSS('background-color', backdropColor);
+	expect((await (await request.get('/api/data')).json()).timelineColor).toBe(DEFAULT_TIMELINE_COLOR);
+	await picker.dispatchEvent('change');
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).timelineColor)
 		.toBe('#406c99');
@@ -63,6 +76,7 @@ test('Grid and Eras use the saved color and tile styling across years', async ({
 	await page.getByRole('tab', { name: 'Settings' }).click();
 	await page.getByRole('button', { name: 'Reset grid color' }).click();
 	await expect(picker).toHaveValue(DEFAULT_TIMELINE_COLOR);
+	await expect(plainTile).toHaveCSS('background-color', original);
 	await expect
 		.poll(async () => (await (await request.get('/api/data')).json()).timelineColor)
 		.toBe(DEFAULT_TIMELINE_COLOR);
@@ -83,8 +97,11 @@ test('Settings previews an import and merges only the supplied daily values', as
 	await page.goto('/settings');
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 	const settings = page.getByRole('tabpanel', { name: 'Settings', exact: true });
-	const importButton = settings.getByRole('button', { name: 'Import data', exact: true });
-	const exportButton = settings.getByRole('button', { name: 'Export data', exact: true });
+	await expect(settings.getByRole('heading', { level: 2 })).toHaveText(['Customization', 'Data']);
+	await expect(settings.getByRole('region', { name: 'Customization' }).getByLabel('Default grid color')).toBeVisible();
+	const dataSection = settings.getByRole('region', { name: 'Data', exact: true });
+	const importButton = dataSection.getByRole('button', { name: 'Import data', exact: true });
+	const exportButton = dataSection.getByRole('button', { name: 'Export data', exact: true });
 	const title = page.getByRole('heading', { name: 'Era', exact: true });
 	await expect(exportButton).toBeVisible();
 	await expect(importButton).toBeVisible();
@@ -132,4 +149,164 @@ test('Settings previews an import and merges only the supplied daily values', as
 	await expect(today.getByRole('textbox', { name: 'Notes', exact: true })).toContainText(
 		'Restored from backup'
 	);
+});
+
+test('backdrop pattern and period compose in the preview and both timelines', async ({
+	page,
+	request
+}) => {
+	const today = '2026-02-12';
+	await page.clock.setFixedTime(new Date(today + 'T12:00:00Z'));
+	const backdropDays = [-2, -1, 0].map((offset) => addDays(today, offset));
+	const bareDay = addDays(today, -3);
+	await seedData(request, {
+		...emptyCalendar(),
+		locations: [{ id: 'home', name: 'Home', description: '', archived: false, palette: 'teal' }],
+		locationDays: Object.fromEntries(backdropDays.map((day) => [day, 'home']))
+	});
+
+	const colors = (dates: string[]) => Promise.all(dates.map((date) =>
+		page.locator('#day-' + date).evaluate((element) => getComputedStyle(element).backgroundColor)
+	));
+	await gotoReady(page, '/');
+	const original = await colors([...backdropDays, bareDay]);
+	const mainTile = (await page.locator('#day-' + bareDay).boundingBox())!;
+	expect(new Set(original.slice(0, 3)).size).toBe(1);
+
+	await page.getByRole('tab', { name: 'Settings' }).click();
+	const slider = page.getByRole('slider', { name: 'Backdrop color variation' });
+	const pattern = page.getByRole('combobox', { name: 'Pattern', exact: true });
+	const period = page.getByRole('combobox', { name: 'Color by' });
+	const effect = page.getByRole('combobox', { name: 'Color effect' });
+	await expect(slider).toHaveValue('0');
+	await expect(pattern).toHaveValue('random');
+	await expect(period).toHaveValue('day');
+	await expect(effect).toHaveValue('lightness');
+	const gridPreview = page.getByRole('img', { name: 'Grid color preview' });
+	const preview = gridPreview.locator('.backdrop-tile');
+	const plainTiles = gridPreview.locator('.day-tile:not(.backdrop-tile)');
+	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]);
+	const desktopTile = (await preview.first().boundingBox())!;
+	expect(desktopTile.width).toBe(mainTile.width);
+	expect(desktopTile.height).toBe(mainTile.height);
+	const { backdropColumns, rows } = await gridPreview.evaluate((grid) => {
+		const styles = getComputedStyle(grid);
+		return {
+			backdropColumns: styles.gridTemplateColumns.split(' ').length - 2,
+			rows: styles.gridTemplateRows.split(' ').length
+		};
+	});
+	expect(backdropColumns).toBeGreaterThan(8);
+	await expect(preview).toHaveCount(backdropColumns * rows);
+	await expect(plainTiles).toHaveCount(2 * rows);
+	const previewFrame = page.getByRole('region', { name: 'Customization' }).getByRole('figure');
+	const picker = page.getByLabel('Default grid color', { exact: true });
+	const desktop = (await previewFrame.boundingBox())!;
+	const desktopOptions = (await effect.boundingBox())!;
+	expect(desktop.y).toBeCloseTo((await picker.boundingBox())!.y, 0);
+	expect(desktop.y + desktop.height).toBeCloseTo(desktopOptions.y + desktopOptions.height, 0);
+	const band = (await gridPreview.locator('.preview-band').boundingBox())!;
+	const lastBackdropTile = (await preview.last().boundingBox())!;
+	expect(band.y + band.height).toBeGreaterThan(lastBackdropTile.y + lastBackdropTile.height);
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 390, height: viewport.height });
+	const mobile = (await previewFrame.boundingBox())!;
+	const mobileOptions = (await effect.boundingBox())!;
+	expect(mobile.y).toBeGreaterThan(mobileOptions.y + mobileOptions.height);
+	expect(mobile.x + mobile.width).toBeLessThanOrEqual(390);
+	const mobileTile = (await preview.first().boundingBox())!;
+	expect(mobileTile.width).toBe(mainTile.width);
+	expect(mobileTile.height).toBe(mainTile.height);
+	await page.setViewportSize(viewport);
+	await expect(preview).toHaveCount(backdropColumns * rows);
+	const previewColors = () => preview.evaluateAll((cells) =>
+		cells.map((cell) => getComputedStyle(cell).backgroundColor)
+	);
+	expect(new Set(await previewColors()).size).toBe(1);
+	await slider.evaluate((input: HTMLInputElement) => {
+		input.value = '1';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+	await expect.poll(async () => new Set(await previewColors()).size).toBeGreaterThan(1);
+	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]);
+	const savedVariation = async () => (await (await request.get('/api/data')).json()).backdropColorVariation;
+	expect(await savedVariation()).toBe(0);
+	await slider.dispatchEvent('change');
+	await expect.poll(savedVariation).toBe(1);
+	const randomPreview = await previewColors();
+	await period.selectOption('week');
+	await expect.poll(previewColors).not.toEqual(randomPreview);
+	const weeklyPreview = await previewColors();
+	const firstWeekRow = weeklyPreview.slice(0, backdropColumns);
+	expect(new Set(firstWeekRow).size).toBeGreaterThan(1);
+	for (let row = 1; row < rows; row++) {
+		expect(weeklyPreview.slice(row * backdropColumns, (row + 1) * backdropColumns)).toEqual(
+			firstWeekRow
+		);
+	}
+	const expectPeriodPairs = (colors: string[]) => {
+		const row = colors.slice(0, backdropColumns - (backdropColumns % 2));
+		expect(row.filter((_, index) => index % 2 === 0)).toEqual(
+			row.filter((_, index) => index % 2 === 1)
+		);
+		expect(new Set(row).size).toBeGreaterThan(1);
+	};
+	let previousPreview = weeklyPreview;
+	for (const choice of ['month', 'year']) {
+		await period.selectOption(choice);
+		await expect.poll(previewColors).not.toEqual(previousPreview);
+		previousPreview = await previewColors();
+		expectPeriodPairs(previousPreview);
+	}
+	await expect(pattern).toHaveValue('random');
+	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColorPeriod)
+		.toBe('year');
+	await pattern.selectOption('perlin');
+	await expect(period).toHaveValue('year');
+	await expect.poll(previewColors).not.toEqual(previousPreview);
+	expectPeriodPairs(await previewColors());
+	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColorMode)
+		.toBe('perlin');
+	const lightnessPreview = await previewColors();
+	await effect.selectOption('saturation');
+	await expect.poll(previewColors).not.toEqual(lightnessPreview);
+	const saturationPreview = await previewColors();
+	expect(new Set(saturationPreview).size).toBeGreaterThan(1);
+	expect(saturationPreview).not.toContain('rgba(0, 0, 0, 0)');
+	await effect.selectOption('hue');
+	await expect.poll(previewColors).not.toEqual(saturationPreview);
+	const huePreview = await previewColors();
+	expect(new Set(huePreview).size).toBeGreaterThan(1);
+	expect(huePreview).not.toContain('rgba(0, 0, 0, 0)');
+	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColorEffect)
+		.toBe('hue');
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	await expect(slider).toHaveValue('1');
+	await expect(pattern).toHaveValue('perlin');
+	await expect(period).toHaveValue('year');
+	await expect(effect).toHaveValue('hue');
+	expect(await previewColors()).toEqual(huePreview);
+
+	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	const grouped = await colors([...backdropDays, bareDay]);
+	expect(grouped.slice(0, 3)).toEqual(Array(3).fill(grouped[0]));
+	expect(grouped[3]).toBe(original[3]);
+	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
+	expect(await colors([...backdropDays, bareDay])).toEqual(grouped);
+	await page.getByRole('tab', { name: 'Settings' }).click();
+	await period.selectOption('day');
+	await expect(pattern).toHaveValue('perlin');
+	await page.getByRole('tab', { name: 'Eras', exact: true }).click();
+	const varied = await colors([...backdropDays, bareDay]);
+	expect(new Set(varied.slice(0, 3)).size).toBeGreaterThan(1);
+	expect(varied[3]).toBe(original[3]);
+	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
+	expect(await colors([...backdropDays, bareDay])).toEqual(varied);
+
+	await page.getByRole('tab', { name: 'Settings' }).click();
+	await slider.press('Home');
+	await expect.poll(savedVariation).toBe(0);
+	await page.getByRole('tab', { name: 'Grid', exact: true }).click();
+	expect(await colors([...backdropDays, bareDay])).toEqual(original);
 });

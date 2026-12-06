@@ -2,6 +2,7 @@ import { asDate, daysBetween, shortMonthFormat, weekdayOffset, yearOf, type Date
 import { decadeRange } from './calendar-view';
 import { daysPerPeriod, type TimelinePeriod } from './timeline-period';
 
+export const TIMELINE_CELL_SIZE = 24;
 export const TIMELINE_GAP = 5;
 export const TIMELINE_GUTTER = 24;
 const VERTICAL_OVERSCAN_PX = 240;

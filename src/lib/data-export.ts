@@ -1,3 +1,4 @@
+import type { BackdropColorEffect, BackdropColorMode, BackdropColorPeriod } from './backdrop-color';
 import type { DateKey } from './calendar';
 import type { DayEmojis } from './day-emojis';
 import type { DayIcons } from './day-icons';
@@ -14,6 +15,10 @@ import type { CounterDays, LayoutState, TimeDays, WidgetValues } from './widgets
 
 export type CalendarData = {
 	timelineColor: string;
+	backdropColorVariation: number;
+	backdropColorMode: BackdropColorMode;
+	backdropColorPeriod: BackdropColorPeriod;
+	backdropColorEffect: BackdropColorEffect;
 	eras: Era[];
 	eraDays: EraDays;
 	locations: Location[];

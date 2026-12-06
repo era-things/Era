@@ -29,6 +29,59 @@ test('grid color is validated and included in backup merging', async () => {
 	}
 });
 
+test('backdrop color settings validate and back up both custom and default values', async () => {
+	const { store, call } = apiTestClient();
+	try {
+		const path = 'settings/backdrop-color-variation';
+		const modePath = 'settings/backdrop-color-mode';
+		const periodPath = 'settings/backdrop-color-period';
+		const effectPath = 'settings/backdrop-color-effect';
+		const backup = JSON.parse(serializeDataExport(store.read()));
+		expect(backup.backdropColorVariation).toBe(0);
+		expect(backup.backdropColorMode).toBe('random');
+		expect(backup.backdropColorPeriod).toBe('day');
+		expect(backup.backdropColorEffect).toBe('lightness');
+		for (const variation of [-0.01, 1.01, '0.5']) {
+			expect((await call(path, 'PUT', { variation })).status).toBe(400);
+		}
+		expect((await call(path, 'PUT', { variation: 0.65 })).status).toBe(200);
+		expect((await call(modePath, 'PUT', { mode: 'custom' })).status).toBe(400);
+		expect((await call(modePath, 'PUT', { mode: 'random-week' })).status).toBe(400);
+		expect((await call(periodPath, 'PUT', { period: 'custom' })).status).toBe(400);
+		expect((await call(modePath, 'PUT', { mode: 'perlin' })).status).toBe(200);
+		for (const period of ['week', 'month', 'year'] as const) {
+			expect((await call(periodPath, 'PUT', { period })).status).toBe(200);
+			expect(store.read().backdropColorPeriod).toBe(period);
+			expect(store.read().backdropColorMode).toBe('perlin');
+		}
+		expect((await call(effectPath, 'PUT', { effect: 'invalid' })).status).toBe(400);
+		expect((await call(effectPath, 'PUT', { effect: 'saturation' })).status).toBe(200);
+		expect((await call(effectPath, 'PUT', { effect: 'hue' })).status).toBe(200);
+		const changed = JSON.parse(serializeDataExport(store.read()));
+		expect(changed.backdropColorVariation).toBe(0.65);
+		expect(changed.backdropColorMode).toBe('perlin');
+		expect(changed.backdropColorPeriod).toBe('year');
+		expect(changed.backdropColorEffect).toBe('hue');
+		expect(await (await call('data/import/preview', 'POST', backup)).json()).toEqual({
+			days: 0,
+			overwrittenDays: 0,
+			overwritesOtherData: true
+		});
+		expect((await call('data/import', 'POST', backup)).status).toBe(200);
+		expect(store.read().backdropColorVariation).toBe(0);
+		expect(store.read().backdropColorMode).toBe('random');
+		expect(store.read().backdropColorPeriod).toBe('day');
+		expect(store.read().backdropColorEffect).toBe('lightness');
+		expect((await call('data/import', 'POST', changed)).status).toBe(200);
+		expect(store.read().backdropColorVariation).toBe(0.65);
+		expect(store.read().backdropColorMode).toBe('perlin');
+		expect(store.read().backdropColorPeriod).toBe('year');
+		expect(store.read().backdropColorEffect).toBe('hue');
+	} finally {
+		store.db.close();
+	}
+});
+
 test('import restores a complete Era backup into an empty calendar', async () => {
 	const { store, call } = apiTestClient();
 	try {

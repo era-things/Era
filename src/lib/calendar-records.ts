@@ -1,4 +1,14 @@
 import * as v from 'valibot';
+import {
+	DEFAULT_BACKDROP_COLOR_EFFECT,
+	DEFAULT_BACKDROP_COLOR_MODE,
+	DEFAULT_BACKDROP_COLOR_PERIOD,
+	DEFAULT_BACKDROP_COLOR_VARIATION,
+	backdropColorEffectSchema,
+	backdropColorModeSchema,
+	backdropColorPeriodSchema,
+	backdropColorVariationSchema
+} from './backdrop-color';
 import type { CalendarData } from './data-export';
 import { dayEmojisSchema } from './day-emojis';
 import { DAY_ICON_RECORD_KIND, dayIconsSchema } from './day-icons';
@@ -25,8 +35,7 @@ import {
 
 export type Section = keyof CalendarData;
 type RecordOptions = {
-	includeDefaultSettings?: boolean;
-	includeDefaultTimelineColor?: boolean;
+	includeDefaults?: true | ReadonlySet<string>;
 };
 type PutRecord = (value: unknown, ...path: string[]) => void;
 type Decoder = (data: CalendarData, day: string, id: string, value: unknown) => void;
@@ -40,6 +49,40 @@ type SectionCodec<K extends Section = Section> = {
 
 type DailyMapSection = 'notes' | 'emojis' | 'dayIcons' | 'sleep' | 'screenApps' | 'githubActivity';
 type NestedDailyMapSection = 'time' | 'automated' | 'counters';
+
+function includeDefault({ includeDefaults }: RecordOptions, section: Section) {
+	return includeDefaults === true || includeDefaults?.has(section);
+}
+
+function settingSection<
+	K extends
+		| 'timelineColor'
+		| 'backdropColorVariation'
+		| 'backdropColorMode'
+		| 'backdropColorPeriod'
+		| 'backdropColorEffect'
+>(
+	section: K,
+	kind: string,
+	initial: CalendarData[K],
+	schema: v.GenericSchema<CalendarData[K]>
+): SectionCodec<K> {
+	return {
+		empty: () => initial,
+		schema,
+		write: (data, put, options) => {
+			if (data[section] !== initial || includeDefault(options, section)) put(data[section], kind);
+		},
+		kinds: {
+			[kind]: {
+				daily: false,
+				read: (data, _day, _id, value) => {
+					data[section] = value as CalendarData[K];
+				}
+			}
+		}
+	};
+}
 
 function daySection<K extends DailyMapSection>(
 	section: K,
@@ -87,22 +130,33 @@ function nestedDaySection<K extends NestedDailyMapSection>(
 }
 
 const SECTIONS: { [K in Section]: SectionCodec<K> } = {
-	timelineColor: {
-		empty: () => DEFAULT_TIMELINE_COLOR,
-		schema: timelineColorSchema,
-		write: (data, put, { includeDefaultTimelineColor = false }) => {
-			if (includeDefaultTimelineColor || data.timelineColor !== DEFAULT_TIMELINE_COLOR)
-				put(data.timelineColor, 'timeline-color');
-		},
-		kinds: {
-			'timeline-color': {
-				daily: false,
-				read: (data, _day, _id, value) => {
-					data.timelineColor = value as string;
-				}
-			}
-		}
-	},
+	timelineColor: settingSection(
+		'timelineColor', 'timeline-color', DEFAULT_TIMELINE_COLOR, timelineColorSchema
+	),
+	backdropColorVariation: settingSection(
+		'backdropColorVariation',
+		'backdrop-color-variation',
+		DEFAULT_BACKDROP_COLOR_VARIATION,
+		backdropColorVariationSchema
+	),
+	backdropColorMode: settingSection(
+		'backdropColorMode',
+		'backdrop-color-mode',
+		DEFAULT_BACKDROP_COLOR_MODE,
+		backdropColorModeSchema
+	),
+	backdropColorPeriod: settingSection(
+		'backdropColorPeriod',
+		'backdrop-color-period',
+		DEFAULT_BACKDROP_COLOR_PERIOD,
+		backdropColorPeriodSchema
+	),
+	backdropColorEffect: settingSection(
+		'backdropColorEffect',
+		'backdrop-color-effect',
+		DEFAULT_BACKDROP_COLOR_EFFECT,
+		backdropColorEffectSchema
+	),
 	eras: {
 		empty: () => [],
 		schema: erasSchema,
@@ -233,7 +287,8 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 	layout: {
 		empty: emptyLayout,
 		schema: layoutSchema,
-		write: (data, put, { includeDefaultSettings = false }) => {
+		write: (data, put, options) => {
+			const includeDefaultSettings = includeDefault(options, 'layout');
 			for (const widget of WIDGETS) {
 				const settings = data.layout.widgets[widget.id];
 				for (const field of ['visibility', 'skin'] as const)

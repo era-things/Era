@@ -17,6 +17,10 @@ type Edge = {
 	coord: number;
 };
 
+export function timelineBackdropFill(color: string, future = false) {
+	return `color-mix(in srgb, ${color} ${future ? 46 : 78}%, var(--paper))`;
+}
+
 type Point = { x: number; y: number };
 
 function roundedPolygonPath(points: Point[], radius: number) {
@@ -182,8 +186,7 @@ export function timelineLocationBands(
 		const path = buildTerritoryPath(coords, layout);
 		if (!path) continue;
 		const { medium } = locationPalette(location);
-		const fill = `color-mix(in srgb, ${medium} ${future ? 46 : 78}%, var(--paper))`;
-		layers.push({ key, path, fill });
+		layers.push({ key, path, fill: timelineBackdropFill(medium, future) });
 	}
 	return layers;
 }

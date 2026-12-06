@@ -15,12 +15,14 @@
 	const label = $derived(`${hidden ? 'Show' : 'Hide'} ${chart} chart`);
 </script>
 
-<button type="button" class="era-btn-sm" aria-label={label} title={label} {onclick}>
-	{#if hidden}
-		<Plus size={13} aria-hidden="true" />
-	{:else}
-		<Minus size={13} aria-hidden="true" />
-	{/if}
+<button type="button" aria-label={label} title={label} {onclick}>
+	<span class="icon" aria-hidden="true">
+		{#if hidden}
+			<Plus size={9} />
+		{:else}
+			<Minus size={9} />
+		{/if}
+	</span>
 </button>
 
 <style>
@@ -31,10 +33,23 @@
 		z-index: 5;
 		place-self: start end;
 		display: grid;
-		place-items: center;
+		place-items: center end;
 		width: 28px;
+		height: 28px;
 		margin-block-start: 6px;
 		margin-inline-end: 4px;
-		padding-inline: 0;
+	}
+	.icon {
+		display: grid;
+		place-items: center;
+		width: 14px;
+		height: 14px;
+		border: 1px solid var(--line);
+		border-radius: 3px;
+		background: var(--paper);
+		color: var(--ink);
+	}
+	button:hover .icon {
+		background: var(--hover);
 	}
 </style>

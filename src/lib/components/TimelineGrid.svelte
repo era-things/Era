@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { backdropCellColor } from '../backdrop-color';
 	import { asDate, shortMonthFormat, yearOf, type DateKey } from '../calendar';
 	import type { Era, EraDays } from '../eras';
 	import { locationPalette, type Location, type LocationDays } from '../locations';
@@ -76,6 +77,12 @@
 	let verticalColumns = $state(28);
 	const horizontal = $derived(mode === 'horizontal');
 	const daily = $derived(horizontal && period === 'day');
+	const backdropColorSettings = $derived({
+		variation: widgetData.backdropColorVariation,
+		mode: widgetData.backdropColorMode,
+		period: widgetData.backdropColorPeriod,
+		effect: widgetData.backdropColorEffect
+	});
 	const decade = $derived(timelineRange(firstYear));
 	const range = $derived(dayLimit === undefined ? decade : limitTimelineRange(decade, dayLimit, selected, today));
 	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns, period));
@@ -263,6 +270,7 @@
 			{@const day = layout.dayAt(index)}
 			{@const position = layout.cellAt(index)}
 			{@const locId = locationDays[day]}
+			{@const backdrop = locId ? locationStyles.get(locId) : undefined}
 			<DaySquare
 				{day}
 				x={position.column * layout.pitch}
@@ -271,7 +279,10 @@
 				{selected}
 				icon={widgetData.dayIcons[day]}
 				reminderMarked={hasReminderMarker(day)}
-				location={locId ? locationStyles.get(locId) : undefined}
+				location={backdrop && {
+					name: backdrop.name,
+					color: backdropCellColor(backdrop.color, day, backdropColorSettings)
+				}}
 				eraLabels={eraLabels?.[day]}
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}

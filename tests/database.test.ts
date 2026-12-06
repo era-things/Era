@@ -25,8 +25,36 @@ test('opening a version 4 calendar removes the retired era focus record and pres
 		}
 		const reopened = openCalendar(path);
 		try {
-			expect(reopened.db.query('PRAGMA user_version').get()).toEqual({ user_version: 5 });
+			expect(reopened.db.query('PRAGMA user_version').get()).toEqual({ user_version: 6 });
 			expect(reopened.read()).toEqual(data);
+		} finally {
+			reopened.db.close();
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('opening a version 5 calendar moves a combined random mode to the period setting', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'era-test-'));
+	const path = join(dir, 'calendar.sqlite');
+	try {
+		const original = openCalendar(path);
+		try {
+			original.db.exec('PRAGMA user_version=5');
+			original.db.query('INSERT INTO records(key,value) VALUES (?,?)').run(
+				JSON.stringify(['backdrop-color-mode']),
+				JSON.stringify('random-week')
+			);
+		} finally {
+			original.db.close();
+		}
+		const reopened = openCalendar(path);
+		try {
+			expect(reopened.read()).toMatchObject({
+				backdropColorMode: 'random',
+				backdropColorPeriod: 'week'
+			});
 		} finally {
 			reopened.db.close();
 		}

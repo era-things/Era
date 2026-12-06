@@ -6,7 +6,7 @@ import type { SidebarTab } from './components/EraSidebar.svelte';
 import type EraWorkspace from './components/EraWorkspace.svelte';
 import type TimelineGrid from './components/TimelineGrid.svelte';
 import { readStorage, writeStorage } from './storage';
-import { TIMELINE_GUTTER } from './timeline-grid';
+import { TIMELINE_CELL_SIZE, TIMELINE_GUTTER } from './timeline-grid';
 import type { TimelinePeriod } from './timeline-period';
 import { capturePosition, restorePosition, scrollDayIntoView, timelineOffset } from './timeline-position';
 import {
@@ -88,7 +88,7 @@ export function createTimelineController({
 	let positioning = 0;
 	let historyRestored = false;
 
-	const cellSize = $derived((24 * zoom) / 100);
+	const cellSize = $derived((TIMELINE_CELL_SIZE * zoom) / 100);
 	const firstYear = $derived(rangeStart ?? decadeStart(getToday()));
 	const lastYear = $derived(firstYear + 9);
 	const selected = $derived(selection ?? getToday());

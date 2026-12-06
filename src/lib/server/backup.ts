@@ -27,18 +27,12 @@ function backupRecords(backup: unknown) {
 	} catch {
 		throw new InvalidBackup('The file contains invalid Era data.');
 	}
-	// Exports explicitly include defaults for every widget when layout is present.
-	return records(data, {
-		includeDefaultSettings: Object.hasOwn(sections, 'layout'),
-		includeDefaultTimelineColor: Object.hasOwn(sections, 'timelineColor')
-	});
+	// A supplied setting can explicitly restore its default.
+	return records(data, { includeDefaults: new Set(Object.keys(sections)) });
 }
 
 function planImport(current: CalendarData, incoming: Map<string, string>) {
-	const rows = records(current, {
-		includeDefaultSettings: true,
-		includeDefaultTimelineColor: true
-	});
+	const rows = records(current, { includeDefaults: true });
 	const days = new Set<string>();
 	const overwrittenDays = new Set<string>();
 	let overwritesOtherData = false;
