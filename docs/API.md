@@ -43,17 +43,17 @@ preserves the widget's skin and daily values.
 
 `PUT /api/settings/backdrop-color-variation` accepts and returns
 `{"variation":0.5}`. Use a number from 0 to 1. The setting is included in
-`GET /api/data` and in backups as `backdropColorVariation`.
+`GET /api/data` and in backups as `backdropColorVariation`, which defaults to `0.5`.
 `PUT /api/settings/backdrop-color-mode` accepts and returns a JSON object with
 `mode` set to `"random"` or `"perlin"`. The pattern is stored as
-`backdropColorMode`, which defaults to `"random"`.
+`backdropColorMode`, which defaults to `"perlin"`.
 `PUT /api/settings/backdrop-color-period` accepts and returns a JSON object with
 `period` set to `"day"`, `"week"`, `"month"`, or `"year"`. Both patterns
 use a single shade per selected period. Weeks run from Monday to Sunday.
 The period is stored as `backdropColorPeriod`, which defaults to `"day"`.
 `PUT /api/settings/backdrop-color-effect` accepts and returns
 `{"effect":"lightness"}`, `{"effect":"saturation"}`, or `{"effect":"hue"}`.
-The effect is stored as `backdropColorEffect` and defaults to `"lightness"`.
+The effect is stored as `backdropColorEffect` and defaults to `"saturation"`.
 
 ## Daily widgets
 

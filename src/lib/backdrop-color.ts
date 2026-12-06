@@ -2,10 +2,10 @@ import * as v from 'valibot';
 import { daysBetween, type DateKey } from './calendar';
 import { periodStart } from './timeline-period';
 
-export const DEFAULT_BACKDROP_COLOR_VARIATION = 0;
-export const DEFAULT_BACKDROP_COLOR_MODE = 'random';
+export const DEFAULT_BACKDROP_COLOR_VARIATION = 0.5;
+export const DEFAULT_BACKDROP_COLOR_MODE = 'perlin';
 export const DEFAULT_BACKDROP_COLOR_PERIOD = 'day';
-export const DEFAULT_BACKDROP_COLOR_EFFECT = 'lightness';
+export const DEFAULT_BACKDROP_COLOR_EFFECT = 'saturation';
 const MAX_TINT_PERCENT = 18;
 const MAX_SATURATION_CHANGE = 0.5;
 const MAX_HUE_SHIFT = 24;

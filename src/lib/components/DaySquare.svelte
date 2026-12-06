@@ -101,10 +101,14 @@
 		position: absolute;
 		z-index: 1;
 		contain: size layout style;
+		outline: 0 solid transparent;
+		outline-offset: 1px;
 	}
 	.day.future {
 		--day-border-strength: 0%;
-		--tile-shadow: 0 1px 1px color-mix(in srgb, var(--ink) 8%, transparent);
+		--tile-shadow:
+			0 1px 1px color-mix(in srgb, var(--ink) 8%, transparent),
+			0 0 0 transparent;
 		background: color-mix(in srgb, var(--day-shade) 22%, var(--paper));
 		box-shadow:
 			var(--tile-shadow),
@@ -114,21 +118,26 @@
 		--day-border-strength: 40%;
 		box-shadow: var(--tile-shadow);
 	}
-	.day.selected {
-		outline: 2px solid var(--ink);
-		outline-offset: 1px;
+	.day:is(.selected, :focus-visible) {
+		outline-width: 2px;
+		outline-color: var(--ink);
 		z-index: 2;
-	}
-	.day:focus-visible {
-		outline: 2px solid var(--ink);
-		outline-offset: 1px;
-		z-index: 2;
-	}
-	.day:hover {
-		box-shadow: inset 0 0 0 1px var(--ink);
 	}
 	.day.range-day {
 		box-shadow: inset 0 0 0 2px var(--accent);
+	}
+	@media (hover: hover) {
+		.day:hover {
+			/* Match the resting tile's outer and inset shadow order for interpolation. */
+			--pressed-shadow:
+				0 0.5px 1px color-mix(in srgb, var(--ink) 14%, transparent),
+				0 0 0 transparent,
+				inset 0 0 0 var(--cell) color-mix(in srgb, var(--ink) 7%, transparent);
+			box-shadow: var(--pressed-shadow);
+		}
+		.day.range-day:hover {
+			box-shadow: inset 0 0 0 2px var(--accent), var(--pressed-shadow);
+		}
 	}
 	.day-icon {
 		display: flex;
@@ -156,7 +165,15 @@
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.day {
-			transition: box-shadow 120ms ease-out;
+			transition:
+				box-shadow var(--shadow-duration, 160ms) ease-out,
+				outline-color 140ms ease-out,
+				outline-width 140ms ease-out;
+		}
+	}
+	@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+		.day:hover {
+			--shadow-duration: 90ms;
 		}
 	}
 </style>

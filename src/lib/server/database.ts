@@ -45,12 +45,15 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			db.query('DELETE FROM records WHERE key=?').run(JSON.stringify(['era-focus']));
 		}
 		if (version < 6) {
-			// A combined random mode becomes a period record, with Random as the default pattern.
-			db.query(`
+			const modeKey = JSON.stringify(['backdrop-color-mode']);
+			const { changes } = db.query(`
 				UPDATE records
 				SET key=?, value=json_quote(substr(json_extract(value, '$'), 8))
 				WHERE key=? AND json_extract(value, '$') IN ('random-week', 'random-month', 'random-year')
-			`).run(JSON.stringify(['backdrop-color-period']), JSON.stringify(['backdrop-color-mode']));
+			`).run(JSON.stringify(['backdrop-color-period']), modeKey);
+			if (changes) {
+				db.query('INSERT INTO records(key,value) VALUES (?,?)').run(modeKey, JSON.stringify('random'));
+			}
 			db.exec('PRAGMA user_version=6');
 		}
 	}).immediate();

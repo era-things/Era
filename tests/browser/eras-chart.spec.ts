@@ -461,8 +461,8 @@ extendedTimelineTest(
 		});
 		const earlyTile = page.locator('#day-' + wednesday);
 		const lateTile = page.locator('#day-' + addDays(wednesday, 7));
-		await expect(earlyTile).toHaveCSS('transition-property', 'box-shadow');
-		await expect(earlyTile).toHaveCSS('transition-duration', '0.12s');
+		await expect(earlyTile).toHaveCSS('transition-property', 'box-shadow, outline-color, outline-width');
+		await expect(earlyTile).toHaveCSS('transition-duration', '0.16s, 0.14s, 0.14s');
 		const early = (await earlyTile.boundingBox())!;
 		const late = (await lateTile.boundingBox())!;
 		const gap = late.x - (early.x + early.width);
