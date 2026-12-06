@@ -38,7 +38,7 @@ test('API writes use ordinary fields, reject malformed values, and return struct
 			['days/2026-11-17/widgets/reading', { durationMinutes: 1, before: null }, 'before'],
 			['days/2026-11-17/widgets/steps', { value: 1.5 }, 'value'],
 			['days/2026-11-17/widgets/note', { text: false }, 'text'],
-			['days/2026-11-17/emoji', { emoji: 'hello' }, 'emoji']
+			['days/2026-11-17/icon', { icon: 'unknown' }, 'icon']
 		] as const) {
 			const response = await call(path, 'PUT', body);
 			expect(response.status).toBe(400);

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as v from 'valibot';
+import { DEFAULT_BACKDROP_COLOR } from '../backdrop-color';
 import type { CalendarData } from '../data-export';
 import { addDays, type DateKey } from '../calendar';
 import type { CalendarScope } from '../calendar-view';
@@ -19,7 +20,7 @@ import {
 } from '../calendar-records';
 import { COUNTERS, HOUR_WIDGETS, WIDGET_VALUE_RECORD_KINDS, type CounterId } from '../widgets';
 import type { Era, EraDay } from '../eras';
-import type { Location } from '../locations';
+import type { Backdrop } from '../backdrops';
 import { currentEraDay } from './era-day';
 
 export function validate(data: unknown): asserts data is CalendarData {
@@ -36,11 +37,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		};
 		if (version === 0) {
 			db.exec(
-				'CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value))); PRAGMA user_version=6'
+				'CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK(json_valid(value))); PRAGMA user_version=8'
 			);
 			return;
 		}
-		if (version !== 4 && version !== 5 && version !== 6) throw new Error('Unknown database version');
+		if (version < 4 || version > 8) throw new Error('Unknown database version');
 		if (version === 4) {
 			db.query('DELETE FROM records WHERE key=?').run(JSON.stringify(['era-focus']));
 		}
@@ -54,7 +55,59 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			if (changes) {
 				db.query('INSERT INTO records(key,value) VALUES (?,?)').run(modeKey, JSON.stringify('random'));
 			}
-			db.exec('PRAGMA user_version=6');
+		}
+		if (version < 7) {
+			db.query(`DELETE FROM records WHERE key >= ? AND key < ?`).run('["emoji",', '["emoji",\uffff');
+			db.query(
+				`UPDATE records SET value = json_remove(value, '$.stampStyle')
+				 WHERE key >= ? AND key < ? AND json_extract(value, '$.stampStyle') IS NOT NULL`
+			).run('["era",', '["era",\uffff');
+			const oldKeys = {
+				variation: JSON.stringify(['backdrop-color-variation']),
+				mode: JSON.stringify(['backdrop-color-mode']),
+				period: JSON.stringify(['backdrop-color-period']),
+				effect: JSON.stringify(['backdrop-color-effect'])
+			} as const;
+			const oldRows = db
+				.query<{ key: string; value: string }, [string, string, string, string]>(
+					'SELECT key, value FROM records WHERE key IN (?, ?, ?, ?)'
+				)
+				.all(oldKeys.variation, oldKeys.mode, oldKeys.period, oldKeys.effect);
+			if (oldRows.length) {
+				const merged = { ...DEFAULT_BACKDROP_COLOR };
+				const byKey = new Map(oldRows.map(({ key, value }) => [key, JSON.parse(value)]));
+				if (byKey.has(oldKeys.variation)) merged.variation = byKey.get(oldKeys.variation);
+				if (byKey.has(oldKeys.mode)) merged.mode = byKey.get(oldKeys.mode);
+				if (byKey.has(oldKeys.period)) merged.period = byKey.get(oldKeys.period);
+				if (byKey.has(oldKeys.effect)) merged.effect = byKey.get(oldKeys.effect);
+				const isDefault =
+					merged.variation === DEFAULT_BACKDROP_COLOR.variation &&
+					merged.mode === DEFAULT_BACKDROP_COLOR.mode &&
+					merged.period === DEFAULT_BACKDROP_COLOR.period &&
+					merged.effect === DEFAULT_BACKDROP_COLOR.effect;
+				if (!isDefault) {
+					db.query(
+						'INSERT INTO records(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
+					).run(JSON.stringify(['backdrop-color']), JSON.stringify(merged));
+				}
+				db.query('DELETE FROM records WHERE key IN (?, ?, ?, ?)').run(
+					oldKeys.variation,
+					oldKeys.mode,
+					oldKeys.period,
+					oldKeys.effect
+				);
+			}
+		}
+		if (version < 8) {
+			db.query(
+				`UPDATE records SET key = json_array('backdrop', json_extract(key, '$[1]'))
+				 WHERE key >= ? AND key < ?`
+			).run('["location",', '["location",\uffff');
+			db.query(
+				`UPDATE records SET key = json_array('backdrop-day', json_extract(key, '$[1]'))
+				 WHERE key >= ? AND key < ?`
+			).run('["location-day",', '["location-day",\uffff');
+			db.exec('PRAGMA user_version=8');
 		}
 	}).immediate();
 
@@ -79,14 +132,22 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		'INSERT INTO records(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
 	);
 	const remove = db.query('DELETE FROM records WHERE key=?');
-	const dueEras = db.query<{ key: string; value: string }, [DateKey]>(
-		`SELECT key,value FROM records
-		 WHERE key LIKE '["era",%' AND json_extract(value, '$.autoMarkedThrough') < ?`
+	const removePrefixAndId = db.query(
+		`DELETE FROM records WHERE key >= ? AND key < ? AND json_extract(key, '$[2]') = ?`
 	);
-	const dueLocations = db.query<{ key: string; value: string }, [DateKey]>(
-		`SELECT key,value FROM records
-		 WHERE key LIKE '["location",%' AND json_extract(value, '$.autoMarkedThrough') < ?`
+	const removePrefixByValue = db.query(
+		`DELETE FROM records WHERE key >= ? AND key < ? AND json_extract(value, '$') = ?`
 	);
+	const dueByKind = (kind: string) =>
+		db.query<{ key: string; value: string }, [DateKey]>(
+			`SELECT key,value FROM records
+			 WHERE key >= ? AND key < ? AND json_extract(value, '$.autoMarkedThrough') < ?`.replace(
+				'key >= ? AND key < ?',
+				`key >= '${keyPrefix(kind)}' AND key < '${keyPrefix(kind)}\uffff'`
+			)
+		);
+	const dueEras = dueByKind('era');
+	const dueBackdrops = dueByKind('backdrop');
 	const markDay = db.query(
 		'INSERT INTO records(key,value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING'
 	);
@@ -98,7 +159,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const eraDayRows = (first?: DateKey, last?: DateKey) => [
 		...rowsFor('era-mark', first, last), ...rowsFor('era-value', first, last)
 	];
-	const locationDayRows = (first?: DateKey, last?: DateKey) => rowsFor('location-day', first, last);
+	const backdropDayRows = (first?: DateKey, last?: DateKey) => rowsFor('backdrop-day', first, last);
 	function counterHistoryRows(ids: readonly CounterId[]) {
 		const encoded = JSON.stringify(ids);
 		return [WIDGET_VALUE_RECORD_KINDS.counters, WIDGET_VALUE_RECORD_KINDS.automated].flatMap(
@@ -114,7 +175,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const timelineRecordKinds = [
 		'era-mark',
 		'era-value',
-		'location-day',
+		'backdrop-day',
 		DAY_ICON_RECORD_KIND,
 		'sleep',
 		'time-value',
@@ -127,8 +188,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	function readCalendarBase(timeline: CalendarScope['timeline']) {
 		const rows = globalRows();
 		if (timeline) {
+			const eraPrefix = keyPrefix('era');
 			const interpolatedCounters = new Set<CounterId>();
-			for (const era of decode(rows).eras) {
+			for (const row of rows) {
+				if (!row.key.startsWith(eraPrefix)) continue;
+				const era = JSON.parse(row.value) as Era;
 				const counter = eraWidgetSourceFor(era.linkedValue)?.interpolatedCounter;
 				if (counter) interpolatedCounters.add(counter);
 			}
@@ -150,11 +214,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	const instance = randomUUID();
 	const revision = () => `"${instance}-${dataVersion.get()!.data_version}-${totalChanges.get()!.count}"`;
 	let changedEras = 0;
-	let changedLocations = 0;
+	let changedBackdrops = 0;
 	let changedGlobals = 0;
 	let changedTimeline = 0;
 	const eraRevision = () => `${dataVersion.get()!.data_version}-${changedEras}`;
-	const locationRevision = () => `${dataVersion.get()!.data_version}-${changedLocations}`;
+	const backdropRevision = () => `${dataVersion.get()!.data_version}-${changedBackdrops}`;
 	const baseRevision = (timeline: CalendarScope['timeline']) => {
 		const prefix = `${instance}-${dataVersion.get()!.data_version}-${changedGlobals}`;
 		return timeline ? `"${prefix}-${changedTimeline}-${timeline.join(',')}"` : `"${prefix}"`;
@@ -163,7 +227,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		const [kind, , id] = JSON.parse(key) as [string, string?, string?];
 		if (!isDailyRecordKind(kind)) changedGlobals++;
 		if (kind === 'era' || kind === 'era-mark' || kind === 'era-value') changedEras++;
-		if (kind === 'location' || kind === 'location-day') changedLocations++;
+		if (kind === 'backdrop' || kind === 'backdrop-day') changedBackdrops++;
 		if (
 			timelineRecordKinds.some((name) => name === kind) ||
 			(kind === 'automated-value' && id && timelineAutomatedIds.has(id))
@@ -241,51 +305,90 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		for (const date of new Set(days)) rows.push(...eraDayRows(date, date));
 		return apply(decode(rows), mutate);
 	});
-	const updateLocationDays = db.transaction((days: DateKey[], mutate: Mutation) => {
-		const rows = rowsFor('location');
-		for (const date of new Set(days)) rows.push(...locationDayRows(date, date));
+	const updateBackdropDays = db.transaction((days: DateKey[], mutate: Mutation) => {
+		const rows = rowsFor('backdrop');
+		for (const date of new Set(days)) rows.push(...backdropDayRows(date, date));
 		return apply(decode(rows), mutate);
 	});
 
-	const markActiveEraDays = db.transaction((today: DateKey) => {
-		const due = dueEras.all(today);
+	const deleteEraTx = db.transaction((id: string) => {
+		const removedDef = remove.run(JSON.stringify(['era', id])).changes;
+		const removedMarks = removePrefixAndId.run(
+			keyPrefix('era-mark'),
+			keyPrefix('era-mark') + '\uffff',
+			id
+		).changes;
+		const removedValues = removePrefixAndId.run(
+			keyPrefix('era-value'),
+			keyPrefix('era-value') + '\uffff',
+			id
+		).changes;
+		if (removedDef) changedGlobals++;
+		if (removedMarks || removedValues) changedTimeline++;
+		if (removedDef || removedMarks || removedValues) changedEras++;
+	});
+
+	const deleteBackdropTx = db.transaction((id: string) => {
+		const removedDef = remove.run(JSON.stringify(['backdrop', id])).changes;
+		const removedDays = removePrefixByValue.run(
+			keyPrefix('backdrop-day'),
+			keyPrefix('backdrop-day') + '\uffff',
+			id
+		).changes;
+		if (removedDef) changedGlobals++;
+		if (removedDays) changedTimeline++;
+		if (removedDef || removedDays) changedBackdrops++;
+	});
+
+	function markActiveRecords<T extends { id: string; autoMarkedThrough?: DateKey }>(
+		due: { key: string; value: string }[],
+		today: DateKey,
+		markFor: (date: DateKey, record: T) => [string, string],
+		stillActive?: (record: T) => boolean
+	) {
 		for (const { key, value } of due) {
-			const era = JSON.parse(value) as Era;
-			let date = era.autoMarkedThrough!;
+			const record = JSON.parse(value) as T;
+			let date = record.autoMarkedThrough!;
 			while (date < today) {
 				date = addDays(date, 1);
-				markDay.run(JSON.stringify(['era-mark', date, era.id]), 'true');
+				markDay.run(...markFor(date, record));
 			}
-			put.run(key, JSON.stringify({ ...era, autoMarkedThrough: today }));
+			if (!stillActive || stillActive(record)) {
+				put.run(key, JSON.stringify({ ...record, autoMarkedThrough: today }));
+			} else {
+				const next = { ...record };
+				delete next.autoMarkedThrough;
+				put.run(key, JSON.stringify(next));
+			}
 		}
-		if (due.length) {
+		return due.length > 0;
+	}
+
+	const markActiveEraDays = db.transaction((today: DateKey) => {
+		if (
+			markActiveRecords<Era>(dueEras.all(today), today, (date, era) => [
+				JSON.stringify(['era-mark', date, era.id]),
+				'true'
+			])
+		) {
 			changedEras++;
 			changedGlobals++;
 			changedTimeline++;
 		}
 	});
 
-	const markActiveLocationDays = db.transaction((today: DateKey) => {
-		const due = dueLocations.all(today);
-		for (const { key, value } of due) {
-			const location = JSON.parse(value) as Location;
-			let date = location.autoMarkedThrough!;
-			while (date < today) {
-				date = addDays(date, 1);
-				markDay.run(JSON.stringify(['location-day', date]), JSON.stringify(location.id));
-			}
-			const todayRow = locationDayRows(today, today)[0];
-			const todayId = todayRow ? (JSON.parse(todayRow.value) as string) : undefined;
-			if (todayId === location.id) {
-				put.run(key, JSON.stringify({ ...location, autoMarkedThrough: today }));
-			} else {
-				const next = { ...location };
-				delete next.autoMarkedThrough;
-				put.run(key, JSON.stringify(next));
-			}
-		}
-		if (due.length) {
-			changedLocations++;
+	const markActiveBackdropDays = db.transaction((today: DateKey) => {
+		const todayRow = backdropDayRows(today, today)[0];
+		const todayOwner = todayRow ? (JSON.parse(todayRow.value) as string) : undefined;
+		if (
+			markActiveRecords<Backdrop>(
+				dueBackdrops.all(today),
+				today,
+				(date, backdrop) => [JSON.stringify(['backdrop-day', date]), JSON.stringify(backdrop.id)],
+				(backdrop) => todayOwner === undefined || todayOwner === backdrop.id
+			)
+		) {
+			changedBackdrops++;
 			changedGlobals++;
 			changedTimeline++;
 		}
@@ -299,7 +402,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		readCalendarBase,
 		readCalendarDays,
 		readEraDays: () => decode(eraDayRows()).eraDays,
-		readLocationDays: () => decode(locationDayRows()).locationDays,
+		readBackdropDays: () => decode(backdropDayRows()).backdropDays,
 		readEraHistory,
 		readCounterHistory: (id: CounterId) => decode(counterHistoryRows([id])),
 		readByKeys: (keys: readonly string[][]) =>
@@ -312,7 +415,7 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		revision,
 		baseRevision,
 		eraRevision,
-		locationRevision,
+		backdropRevision,
 		subscribe(listener: () => void) {
 			listeners.add(listener);
 			return () => {
@@ -323,9 +426,11 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		updateDay: (date: DateKey, mutate: Mutation) => commit(() => updateDay.immediate(date, mutate)),
 		updateGlobals: (mutate: Mutation) => commit(() => updateGlobals.immediate(mutate)),
 		updateEraMarks: (dates: DateKey[], mutate: Mutation) => commit(() => updateEraMarks.immediate(dates, mutate)),
-		updateLocationDays: (dates: DateKey[], mutate: Mutation) => commit(() => updateLocationDays.immediate(dates, mutate)),
+		updateBackdropDays: (dates: DateKey[], mutate: Mutation) => commit(() => updateBackdropDays.immediate(dates, mutate)),
+		deleteEra: (id: string) => commit(() => deleteEraTx.immediate(id)),
+		deleteBackdrop: (id: string) => commit(() => deleteBackdropTx.immediate(id)),
 		markActiveEraDays: (today: DateKey) => commit(() => markActiveEraDays.immediate(today)),
-		markActiveLocationDays: (today: DateKey) => commit(() => markActiveLocationDays.immediate(today)),
+		markActiveBackdropDays: (today: DateKey) => commit(() => markActiveBackdropDays.immediate(today)),
 		transaction: <T>(write: () => T): T => commit(() => db.transaction(write).immediate())
 	};
 }
@@ -338,7 +443,7 @@ export function calendar() {
 	const { date } = currentEraDay();
 	if (lastEraDay !== date) {
 		store.markActiveEraDays(date);
-		store.markActiveLocationDays(date);
+		store.markActiveBackdropDays(date);
 		lastEraDay = date;
 	}
 	return store;

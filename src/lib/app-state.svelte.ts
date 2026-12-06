@@ -5,23 +5,20 @@ import { type DateKey } from './calendar';
 import type { CalendarSnapshot } from './calendar-view';
 import {
 	mutateAttachWidget,
-	mutateBackdropColorEffect,
-	mutateBackdropColorMode,
-	mutateBackdropColorPeriod,
-	mutateBackdropColorVariation,
+	mutateBackdropColor,
+	mutateBackdropDays,
 	mutateCompleteReminder,
 	mutateDayIcon,
 	mutateDayMeasure,
+	mutateDeleteBackdrop,
 	mutateDeleteEra,
-	mutateDeleteLocation,
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
 	mutateEraMarks,
 	mutateEraValue,
-	mutateLocationDays,
 	mutateNutrition,
+	mutateSaveBackdrop,
 	mutateSaveEra,
-	mutateSaveLocation,
 	mutateSaveMeasure,
 	mutateSaveReminder,
 	mutateTimelineColor,
@@ -61,8 +58,8 @@ export function createAppState(initial: CalendarSnapshot, initialToday: DateKey)
 		get eraSummaries() {
 			return syncState.eraSummaries;
 		},
-		get locationSummaries() {
-			return syncState.locationSummaries;
+		get backdropSummaries() {
+			return syncState.backdropSummaries;
 		},
 		get revision() {
 			return syncState.revision;
@@ -94,18 +91,15 @@ export function createAppState(initial: CalendarSnapshot, initialToday: DateKey)
 		importBackup: sync.importBackup,
 		showView,
 		setTimelineColor: bindMutation(mutateTimelineColor),
-		setBackdropColorVariation: bindMutation(mutateBackdropColorVariation),
-		setBackdropColorMode: bindMutation(mutateBackdropColorMode),
-		setBackdropColorPeriod: bindMutation(mutateBackdropColorPeriod),
-		setBackdropColorEffect: bindMutation(mutateBackdropColorEffect),
+		setBackdropColor: bindMutation(mutateBackdropColor),
 		saveEra: bindMutation(mutateSaveEra),
 		deleteEra: bindMutation(mutateDeleteEra),
 		changeEraMarks: bindMutation(mutateEraMarks),
 		setEraValue: bindMutation(mutateEraValue),
-		saveLocation: bindMutation(mutateSaveLocation),
-		deleteLocation: bindMutation(mutateDeleteLocation),
-		setLocationDays: (locationId: string | null, dates: readonly DateKey[]) =>
-			sync.mutate((data) => mutateLocationDays(data, locationId, dates, today)),
+		saveBackdrop: bindMutation(mutateSaveBackdrop),
+		deleteBackdrop: bindMutation(mutateDeleteBackdrop),
+		setBackdropDays: (backdropId: string | null, dates: readonly DateKey[]) =>
+			sync.mutate((data) => mutateBackdropDays(data, backdropId, dates, today)),
 		setWidgetSettings: bindMutation(mutateWidgetSettings),
 		setWidgetValue: bindMutation(mutateWidgetValue),
 		editNutrition: bindMutation(mutateNutrition),

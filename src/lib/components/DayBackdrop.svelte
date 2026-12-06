@@ -2,7 +2,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { getAppState } from '../app-state.svelte';
 	import type { DateKey } from '../calendar';
-	import { locationPalette } from '../locations';
+	import { backdropPalette } from '../backdrops';
 	import MenuPopover from './MenuPopover.svelte';
 
 	let { day }: { day: DateKey } = $props();
@@ -10,40 +10,40 @@
 	const maskId = $props.id();
 	const topLayer = 'M12 2.5 22 8 12 13.5 2 8Z';
 	const app = getAppState();
-	const locations = $derived(app.data.locations);
-	const currentId = $derived(app.data.locationDays[day]);
-	const current = $derived(currentId ? locations.find((item) => item.id === currentId) : undefined);
-	const palette = $derived(current && locationPalette(current));
+	const backdrops = $derived(app.data.backdrops);
+	const currentId = $derived(app.data.backdropDays[day]);
+	const current = $derived(currentId ? backdrops.find((item) => item.id === currentId) : undefined);
+	const palette = $derived(current && backdropPalette(current));
 	const label = $derived(current ? `Change backdrop (${current.name})` : 'Backdrop');
 	const choiceItems = $derived([
 		...(current ? [{ id: '', name: 'Empty' }] : []),
-		...locations
+		...backdrops
 			.filter((item) => !item.archived && item.id !== currentId)
-			.map((item) => ({ id: item.id, name: item.name, color: locationPalette(item).bright }))
+			.map((item) => ({ id: item.id, name: item.name, color: backdropPalette(item).bright }))
 	]);
 </script>
 
 <span
-	class="day-location"
+	class="day-backdrop"
 	class:assigned={current !== undefined}
 	role="group"
 	aria-label="Day backdrop"
-	style:--location-fill={palette?.faint}
+	style:--backdrop-fill={palette?.faint}
 >
 	<MenuPopover
 		items={choiceItems}
 		emptyText="No backdrops"
-		triggerClass="location-trigger"
+		triggerClass="backdrop-trigger"
 		triggerAriaLabel={label}
 		triggerTitle={label}
-		menuClass="location-choices"
+		menuClass="backdrop-choices"
 		menuRole="group"
 		menuAriaLabel="Choose backdrop"
-		onselect={(item) => app.setLocationDays(item.id || null, [day])}
+		onselect={(item) => app.setBackdropDays(item.id || null, [day])}
 	>
 		{#snippet trigger()}
 			{#if current}
-				<span class="loc-dot" style:background={palette?.bright} aria-hidden="true"></span>
+				<span class="backdrop-dot" style:background={palette?.bright} aria-hidden="true"></span>
 				<span class="era-truncate">{current.name}</span>
 			{:else}
 				<svg
@@ -74,12 +74,12 @@
 </span>
 
 <style>
-	.day-location {
+	.day-backdrop {
 		display: inline-flex;
 		max-width: 100%;
 		min-width: 0;
 	}
-	.day-location :global(.location-trigger) {
+	.day-backdrop :global(.backdrop-trigger) {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
@@ -90,27 +90,27 @@
 		border-radius: 3px;
 		color: var(--muted);
 	}
-	.assigned :global(.location-trigger) {
+	.assigned :global(.backdrop-trigger) {
 		border-color: transparent;
-		background: var(--location-fill);
+		background: var(--backdrop-fill);
 		color: var(--ink);
 	}
-	.day-location :global(.location-trigger:is(:hover, [aria-expanded='true'])) {
+	.day-backdrop :global(.backdrop-trigger:is(:hover, [aria-expanded='true'])) {
 		background: var(--hover-soft);
 	}
-	.assigned :global(.location-trigger:is(:hover, [aria-expanded='true'])) {
-		background: color-mix(in srgb, var(--location-fill), var(--ink) 8%);
+	.assigned :global(.backdrop-trigger:is(:hover, [aria-expanded='true'])) {
+		background: color-mix(in srgb, var(--backdrop-fill), var(--ink) 8%);
 	}
-	.loc-dot,
-	.day-location :global(.location-trigger svg) {
+	.backdrop-dot,
+	.day-backdrop :global(.backdrop-trigger svg) {
 		flex: none;
 	}
-	.loc-dot {
+	.backdrop-dot {
 		width: 7px;
 		height: 7px;
 		border-radius: 2px;
 	}
-	.day-location :global(.location-choices) {
+	.day-backdrop :global(.backdrop-choices) {
 		display: grid;
 		min-width: 160px;
 		max-height: 55dvh;

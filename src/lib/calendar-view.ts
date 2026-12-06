@@ -16,7 +16,7 @@ export type EraSummary = {
 	stats: ReturnType<typeof eraStats>;
 };
 
-export type LocationSummary = {
+export type BackdropSummary = {
 	count: number;
 	earliest: DateKey;
 	latest: DateKey;
@@ -25,7 +25,7 @@ export type LocationSummary = {
 export type CalendarView = {
 	data: CalendarData;
 	eraSummaries: Record<string, EraSummary>;
-	locationSummaries: Record<string, LocationSummary>;
+	backdropSummaries: Record<string, BackdropSummary>;
 };
 
 export type CalendarUpdate = { base?: CalendarView; days: CalendarData };
@@ -59,12 +59,9 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 	return {
 		...days,
 		timelineColor: base.timelineColor,
-		backdropColorVariation: base.backdropColorVariation,
-		backdropColorMode: base.backdropColorMode,
-		backdropColorPeriod: base.backdropColorPeriod,
-		backdropColorEffect: base.backdropColorEffect,
+		backdropColor: base.backdropColor,
 		eras: base.eras,
-		locations: base.locations,
+		backdrops: base.backdrops,
 		reminders: base.reminders,
 		layout: base.layout,
 		measures: {
@@ -72,7 +69,7 @@ export function joinCalendarData(base: CalendarData, days: CalendarData): Calend
 			days: joinDays(base.measures.days, days.measures.days)
 		},
 		eraDays: joinDays(base.eraDays, days.eraDays),
-		locationDays: joinDays(base.locationDays, days.locationDays),
+		backdropDays: joinDays(base.backdropDays, days.backdropDays),
 		dayIcons: joinDays(base.dayIcons, days.dayIcons),
 		counters: joinDays(base.counters, days.counters),
 		githubActivity: joinDays(days.githubActivity, base.githubActivity),

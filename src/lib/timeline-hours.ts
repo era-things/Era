@@ -5,8 +5,9 @@ import { timelinePeriods, type TimelinePeriod } from './timeline-period';
 import { HOUR_WIDGETS, type HourWidget, type HourWidgetData } from './widgets';
 import { hourWidgetMinutes } from './widget-data';
 
-export const WEEKLY_HOURS_WIDGETS_KEY = 'era.weekly-hours-widgets';
-export const WEEKLY_HOURS_HIDDEN_KEY = 'era.weekly-hours-hidden';
+export const TIMELINE_HOURS_WIDGETS_KEY = 'era:timeline-hours-widgets';
+export const TIMELINE_HOURS_HIDDEN_KEY = 'era:timeline-hours-hidden';
+export const TIMELINE_HOURS_ERAS_KEY = 'era:visible-eras';
 
 export function regularHourColor(palette: PaletteId) {
 	return `color-mix(in srgb, ${paletteFor(palette).medium} 90%, var(--ink))`;
@@ -47,9 +48,10 @@ export function timelineHours(
 	visibleWidgets: HourWidget[],
 	first: DateKey,
 	last: DateKey,
-	period: TimelinePeriod
+	period: TimelinePeriod,
+	periods = timelinePeriods(first, last, period)
 ) {
-	const { dates, indexOf } = timelinePeriods(first, last, period);
+	const { dates, indexOf } = periods;
 	const emptyMinutes = () => new Array<number>(dates.length).fill(0);
 	const byEra = new Map<string, number[]>();
 	const eraSeries = eras

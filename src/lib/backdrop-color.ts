@@ -1,11 +1,6 @@
 import * as v from 'valibot';
 import { daysBetween, type DateKey } from './calendar';
-import { periodStart } from './timeline-period';
 
-export const DEFAULT_BACKDROP_COLOR_VARIATION = 0.5;
-export const DEFAULT_BACKDROP_COLOR_MODE = 'perlin';
-export const DEFAULT_BACKDROP_COLOR_PERIOD = 'day';
-export const DEFAULT_BACKDROP_COLOR_EFFECT = 'saturation';
 const MAX_TINT_PERCENT = 18;
 const MAX_SATURATION_CHANGE = 0.5;
 const MAX_HUE_SHIFT = 24;
@@ -13,7 +8,7 @@ const CELLS_PER_NOISE_INTERVAL = 3;
 
 export const backdropColorVariationSchema = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 
-type BackdropSample = { key: string; column: number; row: number };
+type BackdropSample = { seed: number; column: number; row: number };
 type BackdropNoise = (sample: BackdropSample) => number;
 type BackdropColorTransform = (color: string, strength: number) => string;
 
@@ -22,7 +17,7 @@ const WEEK_ORIGIN = '1970-01-05';
 function daySample(day: DateKey): BackdropSample {
 	const days = daysBetween(WEEK_ORIGIN, day);
 	const column = Math.floor(days / 7);
-	return { key: day, column, row: days - column * 7 };
+	return { seed: days, column, row: days - column * 7 };
 }
 
 export const BACKDROP_COLOR_PERIODS = {
@@ -30,24 +25,24 @@ export const BACKDROP_COLOR_PERIODS = {
 	week: {
 		label: 'Week',
 		sample(day) {
-			const key = periodStart(day, 'week');
-			return { key, column: daysBetween(WEEK_ORIGIN, key) / 7, row: 0 };
+			const column = Math.floor(daysBetween(WEEK_ORIGIN, day) / 7);
+			return { seed: column, column, row: 0 };
 		}
 	},
 	month: {
 		label: 'Month',
 		sample(day) {
-			const key = day.slice(0, 7);
 			const year = Number(day.slice(0, 4));
 			const month = Number(day.slice(5, 7));
-			return { key, column: (year - 1970) * 12 + month - 1, row: 0 };
+			const column = (year - 1970) * 12 + month - 1;
+			return { seed: column, column, row: 0 };
 		}
 	},
 	year: {
 		label: 'Year',
 		sample(day) {
-			const key = day.slice(0, 4);
-			return { key, column: Number(key) - 1970, row: 0 };
+			const column = Number(day.slice(0, 4)) - 1970;
+			return { seed: column, column, row: 0 };
 		}
 	}
 } satisfies Record<string, { label: string; sample: (day: DateKey) => BackdropSample }>;
@@ -62,8 +57,8 @@ function hash(seed: number) {
 	return (seed ^ (seed >>> 16)) >>> 0;
 }
 
-function seededNoise({ key }: BackdropSample) {
-	return hash(Number(key.replaceAll('-', ''))) / 0x80000000 - 1;
+function seededNoise({ seed }: BackdropSample) {
+	return hash(seed) / 0x80000000 - 1;
 }
 
 const diagonal = Math.SQRT1_2;
@@ -143,11 +138,21 @@ export type BackdropColorEffect = keyof typeof BACKDROP_COLOR_EFFECTS;
 export const backdropColorEffects = Object.keys(BACKDROP_COLOR_EFFECTS) as BackdropColorEffect[];
 export const backdropColorEffectSchema = v.picklist(backdropColorEffects);
 
-type BackdropColorSettings = {
-	variation: number;
-	mode: BackdropColorMode;
-	period: BackdropColorPeriod;
-	effect: BackdropColorEffect;
+export const backdropColorSchema = v.strictObject({
+	variation: backdropColorVariationSchema,
+	mode: backdropColorModeSchema,
+	period: backdropColorPeriodSchema,
+	effect: backdropColorEffectSchema
+});
+export const backdropColorPatchSchema = v.partial(backdropColorSchema);
+
+export type BackdropColorSettings = v.InferOutput<typeof backdropColorSchema>;
+
+export const DEFAULT_BACKDROP_COLOR: BackdropColorSettings = {
+	variation: 0.5,
+	mode: 'perlin',
+	period: 'day',
+	effect: 'saturation'
 };
 
 export function backdropCellColor(

@@ -25,7 +25,7 @@ test('opening a version 4 calendar removes the retired era focus record and pres
 		}
 		const reopened = openCalendar(path);
 		try {
-			expect(reopened.db.query('PRAGMA user_version').get()).toEqual({ user_version: 6 });
+			expect(reopened.db.query('PRAGMA user_version').get()).toEqual({ user_version: 8 });
 			expect(reopened.read()).toEqual(data);
 		} finally {
 			reopened.db.close();
@@ -35,7 +35,7 @@ test('opening a version 4 calendar removes the retired era focus record and pres
 	}
 });
 
-test('opening a version 5 calendar moves a combined random mode to the period setting', () => {
+test('opening a version 5 calendar moves a combined random mode to the period setting and consolidates to version 7', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'era-test-'));
 	const path = join(dir, 'calendar.sqlite');
 	try {
@@ -46,15 +46,47 @@ test('opening a version 5 calendar moves a combined random mode to the period se
 				JSON.stringify(['backdrop-color-mode']),
 				JSON.stringify('random-week')
 			);
+			original.db.query('INSERT INTO records(key,value) VALUES (?,?)').run(
+				JSON.stringify(['emoji', '2026-11-22']),
+				JSON.stringify('⭐')
+			);
+			original.db.query('INSERT INTO records(key,value) VALUES (?,?)').run(
+				JSON.stringify(['era', 'project']),
+				JSON.stringify({
+					id: 'project',
+					name: 'Project',
+					description: '',
+					archived: false,
+					linkedValue: 'none',
+					stampStyle: { opacity: 50, opacityVariation: 0, size: 100, sizeVariation: 0, rotation: 0, rotationVariation: 0 }
+				})
+			);
+			original.db.query('INSERT INTO records(key,value) VALUES (?,?)').run(
+				JSON.stringify(['location', 'home']),
+				JSON.stringify({ id: 'home', name: 'Home', description: '', archived: false })
+			);
+			original.db.query('INSERT INTO records(key,value) VALUES (?,?)').run(
+				JSON.stringify(['location-day', '2026-11-22']),
+				JSON.stringify('home')
+			);
 		} finally {
 			original.db.close();
 		}
 		const reopened = openCalendar(path);
 		try {
+			expect(reopened.db.query('PRAGMA user_version').get()).toEqual({ user_version: 8 });
 			expect(reopened.read()).toMatchObject({
-				backdropColorMode: 'random',
-				backdropColorPeriod: 'week'
+				backdropColor: {
+					mode: 'random',
+					period: 'week'
+				},
+				eras: [
+					{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }
+				],
+				backdrops: [{ id: 'home', name: 'Home', description: '', archived: false }],
+				backdropDays: { '2026-11-22': 'home' }
 			});
+			expect(reopened.read().eras[0]).not.toHaveProperty('stampStyle');
 		} finally {
 			reopened.db.close();
 		}

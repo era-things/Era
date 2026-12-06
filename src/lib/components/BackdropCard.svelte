@@ -2,38 +2,35 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { asDate, shortDateFormat, type DateKey } from '../calendar';
-	import type { LocationSummary } from '../calendar-view';
-	import { datesToMark } from '../eras';
+	import type { BackdropSummary } from '../calendar-view';
 	import {
-		locationPalette,
-		locationStays,
-		type Location,
-		type LocationDays,
-		type LocationStay
-	} from '../locations';
+		backdropPalette,
+		backdropStays,
+		type Backdrop,
+		type BackdropDays,
+		type BackdropStay
+	} from '../backdrops';
 	import { createRemoteQuery } from '../remote-query.svelte';
-	import DatePicker from './DatePicker.svelte';
-	import LocationEditor from './LocationEditor.svelte';
+	import DateRangeForm from './DateRangeForm.svelte';
+	import BackdropEditor from './BackdropEditor.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
 
 	let {
-		location,
+		backdrop,
 		summary,
-		locationDays,
+		backdropDays,
 		today,
-		revision,
 		onsave,
 		onmark,
 		ondelete,
 		onpickrange
 	}: {
-		location: Location;
-		summary?: LocationSummary;
-		locationDays: LocationDays;
+		backdrop: Backdrop;
+		summary?: BackdropSummary;
+		backdropDays: BackdropDays;
 		today: DateKey;
-		revision: string | null;
-		onsave: (location: Location) => boolean;
-		onmark: (locationId: string | null, dates: readonly DateKey[]) => boolean;
+		onsave: (backdrop: Backdrop) => boolean;
+		onmark: (backdropId: string | null, dates: readonly DateKey[]) => boolean;
 		ondelete?: (id: string) => boolean;
 		onpickrange?: (id: string) => void;
 	} = $props();
@@ -41,22 +38,21 @@
 	const titleId = $props.id();
 	let editing = $state(false);
 	let rangeOpen = $state(false);
-	let from = $state('');
-	let through = $state('');
-	let rangeError = $state('');
 	let staysOpen = $state(false);
 
-	const palette = $derived(locationPalette(location));
-	const active = $derived(!location.archived && location.autoMarkedThrough !== undefined);
-	const localStays = $derived(locationStays(locationDays, location.id));
+	const palette = $derived(backdropPalette(backdrop));
+	const active = $derived(!backdrop.archived && backdrop.autoMarkedThrough !== undefined);
+	const localStays = $derived(backdropStays(backdropDays, backdrop.id));
 	const dayCount = $derived(summary?.count ?? localStays.reduce((sum, s) => sum + s.days, 0));
 
-	const remoteStays = createRemoteQuery<{ stays: LocationStay[] }>({ stays: [] }, (signal) => {
-		revision;
+	const remoteStays = createRemoteQuery<{ stays: BackdropStay[] }>({ stays: [] }, (signal) => {
+		summary?.count;
+		summary?.earliest;
+		summary?.latest;
 		if (!staysOpen) return Promise.resolve({ stays: [] });
-		return fetch(`/api/locations/${location.id}`, { signal }).then((response) => {
+		return fetch(`/api/backdrops/${backdrop.id}`, { signal }).then((response) => {
 			if (!response.ok) throw new Error('Stays unavailable');
-			return response.json() as Promise<{ stays: LocationStay[] }>;
+			return response.json() as Promise<{ stays: BackdropStay[] }>;
 		});
 	});
 	const stays = $derived(
@@ -69,46 +65,31 @@
 	}
 
 	function toggleArchive() {
-		if (onsave({ ...location, archived: !location.archived, autoMarkedThrough: undefined }))
+		if (onsave({ ...backdrop, archived: !backdrop.archived, autoMarkedThrough: undefined }))
 			rangeOpen = false;
-	}
-
-	function toggleRange() {
-		rangeOpen = !rangeOpen;
-		from = through = today;
-		rangeError = '';
-	}
-
-	function submitRange(assign: boolean) {
-		const dates = datesToMark(from, through);
-		if (!dates) {
-			rangeError = 'Enter a start and end date in order.';
-			return;
-		}
-		if (onmark(assign ? location.id : null, dates)) rangeOpen = false;
 	}
 </script>
 
 <article
 	class="era-card"
 	aria-labelledby={titleId}
-	style:--loc-color={palette.bright}
-	style:--loc-medium={palette.medium}
-	style:--loc-faint={palette.faint}
+	style:--backdrop-color={palette.bright}
+	style:--backdrop-medium={palette.medium}
+	style:--backdrop-faint={palette.faint}
 >
 	<div class="era-heading">
 		<h2 id={titleId} class="era-title">
-			<span class="loc-band-swatch" aria-hidden="true"></span>{location.name}
+			<span class="backdrop-band-swatch" aria-hidden="true"></span>{backdrop.name}
 		</h2>
 		<div class="era-actions">
-			{#if !location.archived}
+			{#if !backdrop.archived}
 				<label class={['active', active && 'checked']}>
 					<input
 						type="checkbox"
 						checked={active}
 						onchange={(event) =>
 							onsave({
-								...location,
+								...backdrop,
 								autoMarkedThrough: event.currentTarget.checked ? today : undefined
 							})}
 					/>
@@ -119,7 +100,7 @@
 				>Edit</button
 			>
 			<button type="button" class="era-btn" onclick={toggleArchive}
-				>{location.archived ? 'Restore' : 'Archive'}</button
+				>{backdrop.archived ? 'Restore' : 'Archive'}</button
 			>
 		</div>
 	</div>
@@ -127,22 +108,22 @@
 		<div class="active-note">Auto-marks today & new days automatically</div>
 	{/if}
 	{#if editing}
-		<LocationEditor
-			{location}
+		<BackdropEditor
+			{backdrop}
 			onsave={(next) => {
 				if (onsave(next)) editing = false;
 			}}
 			oncancel={() => (editing = false)}
 			ondelete={ondelete
 				? () => {
-						if (!ondelete(location.id)) return false;
+						if (!ondelete(backdrop.id)) return false;
 						editing = false;
 						return true;
 					}
 				: undefined}
 		/>
-	{:else if location.description}
-		<MarkdownPreview value={location.description} compact regionLabel="Backdrop description" />
+	{:else if backdrop.description}
+		<MarkdownPreview value={backdrop.description} compact regionLabel="Backdrop description" />
 	{/if}
 
 	<section class="history" aria-label="Backdrop history">
@@ -160,36 +141,29 @@
 					/>{/if}
 				Days <span>{dayCount}</span>
 			</button>
-			{#if !location.archived}
-				<button type="button" class="era-btn" aria-expanded={rangeOpen} onclick={toggleRange}
+			{#if !backdrop.archived}
+				<button type="button" class="era-btn" aria-expanded={rangeOpen} onclick={() => (rangeOpen = !rangeOpen)}
 					>Mark date range</button
 				>
 			{/if}
 		</div>
 		{#if rangeOpen}
-			<form
-				class="range-form"
-				onsubmit={(event) => {
-					event.preventDefault();
-					submitRange(true);
+			<DateRangeForm
+				{today}
+				submitLabel="Set days"
+				clearLabel="Clear days"
+				onsubmit={(dates, assign) => {
+					const ok = onmark(assign ? backdrop.id : null, dates);
+					if (ok) rangeOpen = false;
+					return ok;
 				}}
-			>
-				<DatePicker label="From" bind:value={from} {today} />
-				<DatePicker label="Through" bind:value={through} {today} />
-				<button class="era-btn era-btn-primary" type="submit">Set days</button>
-				<button class="era-btn" type="button" onclick={() => submitRange(false)}>Clear days</button>
-				{#if onpickrange}
-					<button
-						class="era-btn"
-						type="button"
-						onclick={() => {
+				onpickrange={onpickrange
+					? () => {
 							rangeOpen = false;
-							onpickrange(location.id);
-						}}>Pick on grid</button
-					>
-				{/if}
-				{#if rangeError}<p role="alert" class="era-error">{rangeError}</p>{/if}
-			</form>
+							onpickrange(backdrop.id);
+						}
+					: undefined}
+			/>
 		{/if}
 		{#if staysOpen && stays.length}
 			<ul class="stays-list" aria-label="Backdrop date ranges">
@@ -228,14 +202,14 @@
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
-	.loc-band-swatch {
+	.backdrop-band-swatch {
 		display: inline-block;
 		flex: none;
 		width: 11px;
 		height: 11px;
-		border: 1.5px solid color-mix(in srgb, var(--loc-color) 48%, var(--paper));
+		border: 1.5px solid color-mix(in srgb, var(--backdrop-color) 48%, var(--paper));
 		border-radius: 3px;
-		background: color-mix(in srgb, var(--loc-medium) 32%, var(--paper));
+		background: color-mix(in srgb, var(--backdrop-medium) 32%, var(--paper));
 	}
 	.active {
 		display: inline-flex;
@@ -245,9 +219,9 @@
 	}
 	.active.checked {
 		padding: 2px 7px;
-		border: 1px solid color-mix(in srgb, var(--loc-color) 42%, var(--line));
+		border: 1px solid color-mix(in srgb, var(--backdrop-color) 42%, var(--line));
 		border-radius: 4px;
-		background: var(--loc-faint);
+		background: var(--backdrop-faint);
 	}
 	.active-note {
 		font-size: 12px;
@@ -264,16 +238,6 @@
 	.history-toggle span {
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
-	}
-	.range-form {
-		display: flex;
-		align-items: end;
-		gap: 8px;
-		flex-wrap: wrap;
-		margin-top: 8px;
-	}
-	.range-form [role='alert'] {
-		flex-basis: 100%;
 	}
 	.stays-list {
 		display: grid;

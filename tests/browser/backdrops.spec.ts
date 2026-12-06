@@ -13,12 +13,12 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 		...emptyCalendar(),
 		eras: [{ id: 'reading', name: 'Reading', description: '', archived: false, linkedValue: 'none' }],
 		eraDays: { [today]: { reading: { marked: true } } },
-		locations: [{ id: 'home', name: 'Home', description: '', archived: false }]
+		backdrops: [{ id: 'home', name: 'Home', description: '', archived: false }]
 	});
 	await gotoReady(page, '/eras');
 
-	const locTab = page.getByRole('tab', { name: 'Backdrops' });
-	await locTab.click();
+	const backdropTab = page.getByRole('tab', { name: 'Backdrops' });
+	await backdropTab.click();
 	const panel = page.getByRole('tabpanel', { name: 'Backdrops' });
 
 	await panel.getByRole('button', { name: 'New backdrop' }).click();
@@ -30,9 +30,9 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 	await expect(berlin).toBeVisible();
 	await berlin.getByRole('checkbox', { name: 'Active' }).check();
 	await expect(berlin.getByText('Auto-marks today & new days automatically')).toBeVisible();
-	const locationFill = page.locator('svg.location-layer path');
-	await expect(locationFill).toHaveCount(1);
-	await expect(locationFill).toHaveCSS('stroke', 'none');
+	const backdropFill = page.locator('svg.backdrop-layer path');
+	await expect(backdropFill).toHaveCount(1);
+	await expect(backdropFill).toHaveCSS('stroke', 'none');
 
 	await berlin.getByRole('button', { name: 'Mark date range' }).click();
 	await berlin.getByLabel('From', { exact: true }).fill(dayA);
@@ -49,10 +49,10 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 	const emptyPicker = backdrop.getByRole('button', { name: 'Backdrop', exact: true });
 	const era = day.getByRole('link', { name: 'Reading' });
 	await expect(berlinPicker).toBeVisible();
-	const locationBox = (await berlinPicker.boundingBox())!;
+	const backdropBox = (await berlinPicker.boundingBox())!;
 	const eraBox = (await era.boundingBox())!;
-	expect(locationBox.x + locationBox.width).toBeLessThan(eraBox.x);
-	expect(locationBox.y + locationBox.height / 2).toBeCloseTo(eraBox.y + eraBox.height / 2, 0);
+	expect(backdropBox.x + backdropBox.width).toBeLessThan(eraBox.x);
+	expect(backdropBox.y + backdropBox.height / 2).toBeCloseTo(eraBox.y + eraBox.height / 2, 0);
 
 	await berlinPicker.click();
 	await options.getByRole('button', { name: 'Home' }).click();
@@ -67,7 +67,7 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 	await options.getByRole('button', { name: 'Empty' }).click();
 	await expect(emptyPicker).toBeVisible();
 
-	await locTab.click();
+	await backdropTab.click();
 	await expect(berlin.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
 	await berlin.getByRole('button', { name: 'Edit', exact: true }).click();
 	await berlin.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -76,5 +76,5 @@ test('backdrops can be created, activated for today, assigned in ranges, rendere
 	).toBeVisible();
 	await berlin.getByRole('button', { name: 'Delete backdrop', exact: true }).click();
 	await expect(berlin).toHaveCount(0);
-	await expect(page.locator('svg.location-layer')).toHaveCount(0);
+	await expect(page.locator('svg.backdrop-layer')).toHaveCount(0);
 });

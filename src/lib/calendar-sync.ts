@@ -33,7 +33,7 @@ export function createCalendarSync(
 	let state: SyncState = {
 		data: joinCalendarData(initial.base.data, initial.days),
 		eraSummaries: initial.base.eraSummaries,
-		locationSummaries: initial.base.locationSummaries,
+		backdropSummaries: initial.base.backdropSummaries,
 		scope: initial.scope,
 		revision: initial.revision,
 		error: '',
@@ -91,7 +91,7 @@ export function createCalendarSync(
 				publish({
 					data: joinCalendarData(base.data, update.days),
 					eraSummaries: base.eraSummaries,
-					locationSummaries: base.locationSummaries,
+					backdropSummaries: base.backdropSummaries,
 					scope,
 					revision,
 					remoteRevision: state.remoteRevision + Number(remote)

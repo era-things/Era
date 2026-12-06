@@ -59,8 +59,7 @@ test('Today can choose and clear a day icon independently of its era', async ({ 
 		...emptyCalendar(),
 		eras: [{ id: 'reading', name: 'Reading', description: '', archived: false, linkedValue: 'none', icon: 'BookOpen' }],
 		eraDays: { [today]: { reading: { marked: true } } },
-		dayIcons: { [yesterday]: 'PersonCycling' },
-		emojis: { [today]: '⭐', [yesterday]: '🍏' }
+		dayIcons: { [yesterday]: 'PersonCycling' }
 	});
 	await gotoReady(page, '/today');
 	const todayPanel = page.getByRole('complementary', { name: 'Today', exact: true });
@@ -78,8 +77,6 @@ test('Today can choose and clear a day icon independently of its era', async ({ 
 	expect(iconBox.x + iconBox.width).toBeLessThan(nameBox.x);
 	expect(iconBox.y + iconBox.height / 2).toBeCloseTo(nameBox.y + nameBox.height / 2, 0);
 	await expect(page.getByRole('button', { name: 'Choose emoji' })).toHaveCount(0);
-	await expect(todayPanel).not.toContainText('⭐');
-	await expect(yesterdayPanel).not.toContainText('🍏');
 
 	await todayIcon.click();
 	const search = dialog.getByRole('combobox', { name: 'Search icons' });
@@ -107,7 +104,6 @@ test('Today can choose and clear a day icon independently of its era', async ({ 
 	await expect(todayIcon.locator('svg')).toHaveClass(/lucide-image-plus/);
 	await expect.poll(async () => (await (await request.get(`/api/days/${today}/icon`)).json()).icon)
 		.toBeNull();
-	expect((await (await request.get(`/api/days/${today}/emoji`)).json()).emoji).toBe('⭐');
 });
 
 test('tab links create history entries and keyboard navigation follows the URL', async ({

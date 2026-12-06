@@ -2,7 +2,7 @@
 	export const SIDEBAR_TABS = [
 		{ id: 'day', label: 'Day', accessibleLabel: 'Selected day' },
 		{ id: 'eras', label: 'Eras', accessibleLabel: 'Eras stack' },
-		{ id: 'locations', label: 'Backdrops', accessibleLabel: 'Backdrops' }
+		{ id: 'backdrops', label: 'Backdrops', accessibleLabel: 'Backdrops' }
 	] as const;
 
 	export type SidebarTab = (typeof SIDEBAR_TABS)[number]['id'];
@@ -13,7 +13,7 @@
 	import { Tabs } from 'bits-ui';
 	import { readStorage, writeStorage } from '../storage';
 	import EraStack from './EraStack.svelte';
-	import LocationStack from './LocationStack.svelte';
+	import BackdropStack from './BackdropStack.svelte';
 
 	const sidebarWidthKey = 'era.sidebar-width';
 	const selectedEraKey = 'era.sidebar-era';
@@ -26,7 +26,7 @@
 		eraId,
 		unavailable,
 		onPickEraRange,
-		onPickLocationRange,
+		onPickBackdropRange,
 		dayEditor
 	}: {
 		sidebarTab?: SidebarTab;
@@ -36,7 +36,7 @@
 		eraId: string | null;
 		unavailable: boolean;
 		onPickEraRange?: (id: string) => void;
-		onPickLocationRange?: (id: string) => void;
+		onPickBackdropRange?: (id: string) => void;
 		dayEditor: Snippet;
 	} = $props();
 
@@ -157,7 +157,7 @@
 					>
 				{/each}
 			</Tabs.List>
-			{#if sidebarTab === 'eras' || sidebarTab === 'locations'}
+			{#if sidebarTab === 'eras' || sidebarTab === 'backdrops'}
 				<button class="era-btn-sm open-era-day" type="button" onclick={openSelectedDay}
 					>Open day</button
 				>
@@ -181,8 +181,8 @@
 				onpickrange={onPickEraRange}
 			/>
 		</Tabs.Content>
-		<Tabs.Content value="locations" id="sidebar-panel-locations" class="era-sidebar-panel" tabindex={-1}>
-			<LocationStack onpickrange={onPickLocationRange} />
+		<Tabs.Content value="backdrops" id="sidebar-panel-backdrops" class="era-sidebar-panel" tabindex={-1}>
+			<BackdropStack onpickrange={onPickBackdropRange} />
 		</Tabs.Content>
 	</Tabs.Root>
 </aside>

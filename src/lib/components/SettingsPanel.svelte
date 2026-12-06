@@ -17,10 +17,10 @@
 	} from '../backdrop-color';
 	import { addDays } from '../calendar';
 	import { serializeDataExport, type BackupPreview } from '../data-export';
-	import { locationPalette } from '../locations';
+	import { backdropPalette } from '../backdrops';
 	import { DEFAULT_TIMELINE_COLOR } from '../timeline-color';
 	import { TIMELINE_CELL_SIZE, TIMELINE_GAP } from '../timeline-grid';
-	import { timelineBackdropFill } from '../timeline-locations';
+	import { timelineBackdropFill } from '../timeline-backdrops';
 	import { periodStart } from '../timeline-period';
 
 	const app = getAppState();
@@ -28,12 +28,12 @@
 	let timelineColorDraft = $state<string>();
 	const timelineColor = $derived(timelineColorDraft ?? app.data.timelineColor);
 	let variationDraft = $state<number>();
-	const variation = $derived(variationDraft ?? app.data.backdropColorVariation);
-	const mode = $derived(app.data.backdropColorMode);
-	const period = $derived(app.data.backdropColorPeriod);
-	const effect = $derived(app.data.backdropColorEffect);
+	const variation = $derived(variationDraft ?? app.data.backdropColor.variation);
+	const mode = $derived(app.data.backdropColor.mode);
+	const period = $derived(app.data.backdropColor.period);
+	const effect = $derived(app.data.backdropColor.effect);
 	const backdropColorSettings = $derived({ variation, mode, period, effect });
-	const previewColor = locationPalette({}).medium;
+	const previewColor = backdropPalette({}).medium;
 	const previewPitch = TIMELINE_CELL_SIZE + TIMELINE_GAP;
 	let previewWidth = $state(0);
 	let previewHeight = $state(0);
@@ -180,7 +180,7 @@
 					disabled={importing}
 					oninput={(event) => (variationDraft = event.currentTarget.valueAsNumber)}
 					onchange={(event) => {
-						app.setBackdropColorVariation(event.currentTarget.valueAsNumber);
+						app.setBackdropColor({ variation: event.currentTarget.valueAsNumber });
 						variationDraft = undefined;
 					}}
 				/>
@@ -191,7 +191,8 @@
 					class="era-btn"
 					value={mode}
 					disabled={importing}
-					onchange={(event) => app.setBackdropColorMode(event.currentTarget.value as BackdropColorMode)}
+					onchange={(event) =>
+						app.setBackdropColor({ mode: event.currentTarget.value as BackdropColorMode })}
 				>
 					{#each backdropColorModes as option (option)}
 						<option value={option}>{BACKDROP_COLOR_PATTERNS[option].label}</option>
@@ -204,7 +205,8 @@
 					class="era-btn"
 					value={period}
 					disabled={importing}
-					onchange={(event) => app.setBackdropColorPeriod(event.currentTarget.value as BackdropColorPeriod)}
+					onchange={(event) =>
+						app.setBackdropColor({ period: event.currentTarget.value as BackdropColorPeriod })}
 				>
 					{#each backdropColorPeriods as option (option)}
 						<option value={option}>{BACKDROP_COLOR_PERIODS[option].label}</option>
@@ -217,7 +219,8 @@
 					class="era-btn"
 					value={effect}
 					disabled={importing}
-					onchange={(event) => app.setBackdropColorEffect(event.currentTarget.value as BackdropColorEffect)}
+					onchange={(event) =>
+						app.setBackdropColor({ effect: event.currentTarget.value as BackdropColorEffect })}
 				>
 					{#each backdropColorEffects as option (option)}
 						<option value={option}>{BACKDROP_COLOR_EFFECTS[option].label}</option>

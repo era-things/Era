@@ -4,11 +4,11 @@
 	import type { DateKey } from '../calendar';
 	import type { EraSummary } from '../calendar-view';
 	import { eraWidgetSourceFor } from '../era-widget-values';
-	import { datesToMark, eraPalette, type Era } from '../eras';
-	import DatePicker from './DatePicker.svelte';
+	import { eraPalette, type Era } from '../eras';
+	import DateRangeForm from './DateRangeForm.svelte';
 	import EraEditor from './EraEditor.svelte';
-	import EraIcon from './EraIcon.svelte';
 	import EraHistoryGrid from './EraHistoryGrid.svelte';
+	import EraIcon from './EraIcon.svelte';
 	import EraStats from './EraStats.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
 
@@ -35,9 +35,6 @@
 	const titleId = $props.id();
 	let editing = $state(false);
 	let rangeOpen = $state(false);
-	let from = $state('');
-	let through = $state('');
-	let rangeError = $state('');
 	let historyOpen = $state(true);
 	const dayCount = $derived(summary?.count ?? 0);
 	const palette = $derived(eraPalette(era));
@@ -47,26 +44,6 @@
 	function toggleArchive() {
 		if (onsave({ ...era, archived: !era.archived, autoMarkedThrough: undefined }))
 			rangeOpen = false;
-	}
-
-	function toggleRange() {
-		rangeOpen = !rangeOpen;
-		from = through = today;
-		rangeError = '';
-	}
-
-	function submitRange(marked: boolean) {
-		const dates = datesToMark(from, through);
-		if (!dates) {
-			rangeError = 'Enter a start and end date in order.';
-			return;
-		}
-		if (onmark(era.id, marked ? dates : [], marked ? [] : dates)) rangeOpen = false;
-	}
-
-	function markRange(event: SubmitEvent) {
-		event.preventDefault();
-		submitRange(true);
 	}
 </script>
 
@@ -145,7 +122,7 @@
 				{#if source}<span class="history-source">{source.name}</span>{/if}
 			</div>
 			{#if !era.archived}
-				<button type="button" class="era-btn" aria-expanded={rangeOpen} onclick={toggleRange}
+				<button type="button" class="era-btn" aria-expanded={rangeOpen} onclick={() => (rangeOpen = !rangeOpen)}
 					>Mark date range</button
 				>
 			{/if}
@@ -157,23 +134,22 @@
 			idPrefix={titleId}
 		/>
 		{#if rangeOpen}
-			<form class="range-form" onsubmit={markRange}>
-				<DatePicker label="From" bind:value={from} {today} />
-				<DatePicker label="Through" bind:value={through} {today} />
-				<button class="era-btn era-btn-primary" type="submit">Mark days</button>
-				<button class="era-btn" type="button" onclick={() => submitRange(false)}>Unmark days</button>
-				{#if onpickrange}
-					<button
-						class="era-btn"
-						type="button"
-						onclick={() => {
+			<DateRangeForm
+				{today}
+				submitLabel="Mark days"
+				clearLabel="Unmark days"
+				onsubmit={(dates, marked) => {
+					const ok = onmark(era.id, marked ? dates : [], marked ? [] : dates);
+					if (ok) rangeOpen = false;
+					return ok;
+				}}
+				onpickrange={onpickrange
+					? () => {
 							rangeOpen = false;
 							onpickrange(era.id);
-						}}>Pick on grid</button
-					>
-				{/if}
-				{#if rangeError}<p role="alert" class="era-error">{rangeError}</p>{/if}
-			</form>
+						}
+					: undefined}
+			/>
 		{/if}
 		{#if historyOpen && dayCount}
 			<EraHistoryGrid {era} {palette} id={titleId + '-days'} />
@@ -244,15 +220,5 @@
 	.history-source {
 		color: var(--muted);
 		font-size: 12px;
-	}
-	.range-form {
-		display: flex;
-		align-items: end;
-		gap: 8px;
-		flex-wrap: wrap;
-		margin-top: 8px;
-	}
-	.range-form [role='alert'] {
-		flex-basis: 100%;
 	}
 </style>

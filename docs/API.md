@@ -41,25 +41,20 @@ values. An empty attachment or a zero-minute activity stays stored but is hidden
 widget endpoint supports reads and writes in every mode. Changing visibility
 preserves the widget's skin and daily values.
 
-`PUT /api/settings/backdrop-color-variation` accepts and returns
-`{"variation":0.5}`. Use a number from 0 to 1. The setting is included in
-`GET /api/data` and in backups as `backdropColorVariation`, which defaults to `0.5`.
-`PUT /api/settings/backdrop-color-mode` accepts and returns a JSON object with
-`mode` set to `"random"` or `"perlin"`. The pattern is stored as
-`backdropColorMode`, which defaults to `"perlin"`.
-`PUT /api/settings/backdrop-color-period` accepts and returns a JSON object with
-`period` set to `"day"`, `"week"`, `"month"`, or `"year"`. Both patterns
-use a single shade per selected period. Weeks run from Monday to Sunday.
-The period is stored as `backdropColorPeriod`, which defaults to `"day"`.
-`PUT /api/settings/backdrop-color-effect` accepts and returns
-`{"effect":"lightness"}`, `{"effect":"saturation"}`, or `{"effect":"hue"}`.
-The effect is stored as `backdropColorEffect` and defaults to `"saturation"`.
+`PATCH /api/settings/backdrop-color` accepts any subset of
+`{"variation":0.5,"mode":"perlin","period":"day","effect":"saturation"}` and
+returns the full `backdropColor` object stored in `GET /api/data` and backups:
+
+- `variation`: number from `0` to `1` (default `0.5`)
+- `mode`: `"random"` or `"perlin"` (default `"perlin"`)
+- `period`: `"day"`, `"week"`, `"month"`, or `"year"` (default `"day"`; weeks run Monday to Sunday)
+- `effect`: `"lightness"`, `"saturation"`, or `"hue"` (default `"saturation"`)
 
 ## Daily widgets
 
 | Method | Path                                | Result                                                                                                            |
 | ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| GET    | `/days/:date`                       | `{date, icon, emoji, widgets, measures}` with the widgets visible on that day |
+| GET    | `/days/:date`                       | `{date, icon, widgets, measures}` with the widgets visible on that day |
 | GET    | `/days/:date/widgets/:id`           | Read the effective value and both stored values                                                                   |
 | PUT    | `/days/:date/widgets/:id`           | Set the manual value and return the daily widget                                                                  |
 | PUT    | `/days/:date/widgets/:id/automated` | Set the automated value and return 204                                                                            |
@@ -242,8 +237,6 @@ curl -X PUT http://127.0.0.1:5173/api/days/2026-11-17/measures/water \
 
 - GET or PUT `/days/:date/icon` returns `{date, icon}`. PUT accepts
   `{"icon":"BookOpen"}` with a Lucide icon ID, or `{"icon":null}` to clear it.
-- GET or PUT `/days/:date/emoji`. PUT body: `{"emoji":"⭐"}`. Null or an empty
-  string clears it.
 - GET `/reminders` returns `{reminders:[...]}`. GET `/reminders/:id` reads one.
 - PUT `/reminders/:id` creates or replaces a reminder. Required fields: `text`,
   `period` (`once`, `weekly`, `monthly`, `yearly`), `start` (`YYYY-MM-DD`),

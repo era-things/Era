@@ -1,12 +1,12 @@
 import type {
+	BackdropSummary,
 	CalendarScope,
 	CalendarSnapshot,
 	CalendarView,
-	EraSummary,
-	LocationSummary
+	EraSummary
 } from '../calendar-view';
 import { eraStats, type Era, type EraDay, type EraDays } from '../eras';
-import type { Location, LocationDays } from '../locations';
+import type { Backdrop, BackdropDays } from '../backdrops';
 import type { DateKey } from '../calendar';
 import type { openCalendar } from './database';
 
@@ -38,9 +38,9 @@ function summarizeEras(eras: Era[], eraDays: EraDays) {
 	return summaries;
 }
 
-function summarizeLocations(locations: Location[], locationDays: LocationDays) {
-	const byId = new Map<string, LocationSummary>();
-	for (const [date, id] of Object.entries(locationDays)) {
+function summarizeBackdrops(backdrops: Backdrop[], backdropDays: BackdropDays) {
+	const byId = new Map<string, BackdropSummary>();
+	for (const [date, id] of Object.entries(backdropDays)) {
 		const summary = byId.get(id);
 		if (!summary) {
 			byId.set(id, { count: 1, earliest: date, latest: date });
@@ -50,8 +50,8 @@ function summarizeLocations(locations: Location[], locationDays: LocationDays) {
 			if (date > summary.latest) summary.latest = date;
 		}
 	}
-	const result: Record<string, LocationSummary> = {};
-	for (const { id } of locations) {
+	const result: Record<string, BackdropSummary> = {};
+	for (const { id } of backdrops) {
 		const summary = byId.get(id);
 		if (summary) result[id] = summary;
 	}
@@ -59,7 +59,10 @@ function summarizeLocations(locations: Location[], locationDays: LocationDays) {
 }
 
 const summaries = new WeakMap<Store, { revision: string; value: Record<string, EraSummary> }>();
-const locSummaries = new WeakMap<Store, { revision: string; value: Record<string, LocationSummary> }>();
+const backdropSummariesCache = new WeakMap<
+	Store,
+	{ revision: string; value: Record<string, BackdropSummary> }
+>();
 
 export function readEraSummaries(store: Store, eras: Era[]) {
 	const revision = store.eraRevision();
@@ -70,12 +73,12 @@ export function readEraSummaries(store: Store, eras: Era[]) {
 	return value;
 }
 
-export function readLocationSummaries(store: Store, locations: Location[]) {
-	const revision = store.locationRevision();
-	const cached = locSummaries.get(store);
+export function readBackdropSummaries(store: Store, backdrops: Backdrop[]) {
+	const revision = store.backdropRevision();
+	const cached = backdropSummariesCache.get(store);
 	if (cached?.revision === revision) return cached.value;
-	const value = locations.length ? summarizeLocations(locations, store.readLocationDays()) : {};
-	locSummaries.set(store, { revision, value });
+	const value = backdrops.length ? summarizeBackdrops(backdrops, store.readBackdropDays()) : {};
+	backdropSummariesCache.set(store, { revision, value });
 	return value;
 }
 
@@ -84,7 +87,7 @@ export function readCalendarBase(store: Store, timeline: CalendarScope['timeline
 	return {
 		data,
 		eraSummaries: timeline ? readEraSummaries(store, data.eras) : {},
-		locationSummaries: timeline ? readLocationSummaries(store, data.locations) : {}
+		backdropSummaries: timeline ? readBackdropSummaries(store, data.backdrops) : {}
 	};
 }
 

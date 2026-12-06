@@ -1,18 +1,13 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
-import {
-	backdropColorEffectSchema,
-	backdropColorModeSchema,
-	backdropColorPeriodSchema,
-	backdropColorVariationSchema
-} from '../backdrop-color';
+import { backdropColorPatchSchema } from '../backdrop-color';
 import { timelineColorSchema } from '../timeline-color';
 import { gitHubRepositoryRoutes, phoneAppRoutes } from './api/activity-items';
 import { calendarViewRoutes } from './api/calendar-view';
 import { dayRoutes } from './api/days';
 import { eraRoutes } from './api/eras';
 import { revisionEvents } from './api/events';
-import { locationRoutes } from './api/locations';
+import { backdropRoutes } from './api/backdrops';
 import { measureRoutes } from './api/measures';
 import { nutritionItemRoutes } from './api/nutrition-items';
 import { reminderRoutes } from './api/reminders';
@@ -41,10 +36,6 @@ const timelineColorBody = v.strictObject({
 		timelineColorSchema
 	)
 });
-const backdropColorVariationBody = v.strictObject({ variation: backdropColorVariationSchema });
-const backdropColorModeBody = v.strictObject({ mode: backdropColorModeSchema });
-const backdropColorPeriodBody = v.strictObject({ period: backdropColorPeriodSchema });
-const backdropColorEffectBody = v.strictObject({ effect: backdropColorEffectSchema });
 
 function backupResponse(c: ApiContext, run: () => unknown) {
 	try {
@@ -108,45 +99,16 @@ export function createApiApp(getStore: () => Store = calendar) {
 			c.get('store').updateGlobals((data) => ({ ...data, timelineColor }));
 			return reply(c, { color: timelineColor });
 		})
-		.put('/settings/backdrop-color-variation', async (c) => {
-			const { variation } = parseBody(
-				backdropColorVariationBody,
+		.patch('/settings/backdrop-color', async (c) => {
+			const patch = parseBody(
+				backdropColorPatchSchema,
 				await readJson(c),
-				'Use a backdrop color variation from 0 to 1.',
-				'variation'
+				'Use valid backdrop color settings.'
 			);
-			c.get('store').updateGlobals((data) => ({ ...data, backdropColorVariation: variation }));
-			return reply(c, { variation });
-		})
-		.put('/settings/backdrop-color-mode', async (c) => {
-			const { mode } = parseBody(
-				backdropColorModeBody,
-				await readJson(c),
-				'Choose a backdrop color pattern.',
-				'mode'
-			);
-			c.get('store').updateGlobals((data) => ({ ...data, backdropColorMode: mode }));
-			return reply(c, { mode });
-		})
-		.put('/settings/backdrop-color-period', async (c) => {
-			const { period } = parseBody(
-				backdropColorPeriodBody,
-				await readJson(c),
-				'Choose Day, Week, Month, or Year.',
-				'period'
-			);
-			c.get('store').updateGlobals((data) => ({ ...data, backdropColorPeriod: period }));
-			return reply(c, { period });
-		})
-		.put('/settings/backdrop-color-effect', async (c) => {
-			const { effect } = parseBody(
-				backdropColorEffectBody,
-				await readJson(c),
-				'Choose Lightness, Saturation, or Hue.',
-				'effect'
-			);
-			c.get('store').updateGlobals((data) => ({ ...data, backdropColorEffect: effect }));
-			return reply(c, { effect });
+			const next = c
+				.get('store')
+				.updateGlobals((data) => ({ ...data, backdropColor: { ...data.backdropColor, ...patch } }));
+			return reply(c, next.backdropColor);
 		})
 		.post('/data/import', importData)
 		.post('/data/import/preview', async (c) => {
@@ -162,7 +124,7 @@ export function createApiApp(getStore: () => Store = calendar) {
 		.route('/', measureRoutes)
 		.route('/', reminderRoutes)
 		.route('/', eraRoutes)
-		.route('/', locationRoutes);
+		.route('/', backdropRoutes);
 
 	app.notFound((c) => {
 		const allowed = API_METHODS.filter((method) =>

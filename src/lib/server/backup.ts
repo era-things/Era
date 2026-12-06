@@ -82,7 +82,7 @@ export function restoreBackup(
 			return merged;
 		});
 		store.markActiveEraDays(currentEraDay().date);
-		store.markActiveLocationDays(currentEraDay().date);
+		store.markActiveBackdropDays(currentEraDay().date);
 		return store.read();
 	});
 }

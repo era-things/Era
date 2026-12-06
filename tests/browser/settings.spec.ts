@@ -189,8 +189,8 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 	const bareDay = addDays(today, -3);
 	await seedData(request, {
 		...emptyCalendar(),
-		locations: [{ id: 'home', name: 'Home', description: '', archived: false, palette: 'teal' }],
-		locationDays: Object.fromEntries(backdropDays.map((day) => [day, 'home']))
+		backdrops: [{ id: 'home', name: 'Home', description: '', archived: false, palette: 'teal' }],
+		backdropDays: Object.fromEntries(backdropDays.map((day) => [day, 'home']))
 	});
 
 	const colors = (dates: string[]) => Promise.all(dates.map((date) =>
@@ -257,7 +257,7 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 	});
 	await expect.poll(async () => new Set(await previewColors()).size).toBe(1);
 	await expect(plainTiles.first()).toHaveCSS('background-color', original[3]);
-	const savedVariation = async () => (await (await request.get('/api/data')).json()).backdropColorVariation;
+	const savedVariation = async () => (await (await request.get('/api/data')).json()).backdropColor.variation;
 	expect(await savedVariation()).toBe(0.5);
 	await pattern.selectOption('random');
 	await effect.selectOption('lightness');
@@ -289,13 +289,13 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 		expectPeriodPairs(previousPreview);
 	}
 	await expect(pattern).toHaveValue('random');
-	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColorPeriod)
+	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColor.period)
 		.toBe('year');
 	await pattern.selectOption('perlin');
 	await expect(period).toHaveValue('year');
 	await expect.poll(previewColors).not.toEqual(previousPreview);
 	expectPeriodPairs(await previewColors());
-	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColorMode)
+	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColor.mode)
 		.toBe('perlin');
 	const lightnessPreview = await previewColors();
 	await effect.selectOption('saturation');
@@ -308,7 +308,7 @@ test('backdrop pattern and period compose in the preview and both timelines', as
 	const huePreview = await previewColors();
 	expect(new Set(huePreview).size).toBeGreaterThan(1);
 	expect(huePreview).not.toContain('rgba(0, 0, 0, 0)');
-	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColorEffect)
+	await expect.poll(async () => (await (await request.get('/api/data')).json()).backdropColor.effect)
 		.toBe('hue');
 	await page.reload();
 	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');

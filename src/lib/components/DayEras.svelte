@@ -5,7 +5,7 @@
 	import { eraHref } from '../app-views';
 	import type { DateKey } from '../calendar';
 	import { eraPalette } from '../eras';
-	import DayLocation from './DayLocation.svelte';
+	import DayBackdrop from './DayBackdrop.svelte';
 	import EraIcon from './EraIcon.svelte';
 	import MenuPopover from './MenuPopover.svelte';
 
@@ -26,7 +26,7 @@
 </script>
 
 <div class="day-eras" role="group" aria-label="Day eras and backdrop">
-	<DayLocation {day} />
+	<DayBackdrop {day} />
 	{#each linked as era (era.id)}
 		<span class="tag" style:--era-fill={eraPalette(era).faint}>
 			<a href={eraHref(page.url.pathname, era.id)} title={era.name}>

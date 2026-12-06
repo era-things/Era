@@ -20,26 +20,12 @@ import {
 
 export type AppView = (typeof APP_VIEWS)[number];
 
-const ERA_VISIBILITY_STORAGE_KEY = 'era:visible-eras';
 const ERA_PERIOD_STORAGE_KEY = 'era:timeline-period';
-
-function readEraVisibility() {
-	const stored = readStorage(ERA_VISIBILITY_STORAGE_KEY);
-	if (stored === null) return;
-	try {
-		const ids: unknown = JSON.parse(stored);
-		if (Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
-			return new Set<string>(ids);
-	} catch {
-		// Ignore corrupt browser state.
-	}
-}
 
 export interface TimelineSnapshot {
 	views: Partial<Record<ViewMode, SavedView>>;
 	mode: ViewMode;
 	sidebarTab: SidebarTab;
-	visibleEraIds?: string[];
 }
 
 export interface TimelineControllerOptions {
@@ -73,7 +59,6 @@ export function createTimelineController({
 	let period = $state<TimelinePeriod>('week');
 	let zoom = $state<ZoomLevel>(100);
 	let sidebarTab = $state<SidebarTab>(initialSidebarTab);
-	let eraVisibility = $state<Set<string>>();
 	let hoveredDay = $state<DateKey>();
 	let focusedDay = $state<DateKey>();
 	let eraWorkspace = $state<EraWorkspace>();
@@ -128,9 +113,10 @@ export function createTimelineController({
 		if (view) applyView(view);
 		await tick();
 		if (ticket !== positioning || !viewport || !grid) return;
-		grid.measure();
-		await tick();
-		if (ticket !== positioning || !viewport || !grid) return;
+		if (grid.measure()) {
+			await tick();
+			if (ticket !== positioning || !viewport || !grid) return;
+		}
 		const geometry = grid.geometry();
 		if (!geometry) return;
 		restorePosition(viewport, geometry, position ?? { day: selected, x: -cellSize / 2, y: -cellSize / 2 });
@@ -238,7 +224,6 @@ export function createTimelineController({
 		const requestedDay = getRequestedDay();
 		const latestEraDay = getLatestEraDay();
 
-		eraVisibility = readEraVisibility();
 		eraWorkspace?.cancelMarkRange();
 		if (activeView.section !== 'calendar') {
 			restored = true;
@@ -272,9 +257,10 @@ export function createTimelineController({
 		zoom = next;
 		await tick();
 		if (viewport !== element || !grid) return;
-		grid.measure();
-		await tick();
-		if (viewport !== element || !grid) return;
+		if (grid.measure()) {
+			await tick();
+			if (viewport !== element || !grid) return;
+		}
 		const after = grid.geometry();
 		if (anchor && after) restorePosition(element, after, anchor);
 		grid.updateWindow(element);
@@ -283,13 +269,12 @@ export function createTimelineController({
 
 	function captureSnapshot(): TimelineSnapshot {
 		saveView();
-		return { views, mode, sidebarTab, visibleEraIds: eraVisibility && [...eraVisibility] };
+		return { views, mode, sidebarTab };
 	}
 
 	function restoreSnapshot(value: TimelineSnapshot) {
 		historyRestored = true;
 		sidebarTab = value.sidebarTab;
-		eraVisibility = value.visibleEraIds && new Set(value.visibleEraIds);
 		views = value.views;
 		const active = getActiveView();
 		mode = active.section === 'calendar' ? active.mode : value.mode;
@@ -358,8 +343,7 @@ export function createTimelineController({
 			const ticket = positioning;
 			const currentZoom = zoom;
 			if (!restored || viewport !== element || !grid) return;
-			grid.measure();
-			await tick();
+			if (grid.measure()) await tick();
 			if (ticket !== positioning || viewport !== element || zoom !== currentZoom || !grid) return;
 			const geometry = grid.geometry();
 			if (geometry && view) restorePosition(element, geometry, view.position);
@@ -417,13 +401,6 @@ export function createTimelineController({
 		},
 		set sidebarTab(value: SidebarTab) {
 			sidebarTab = value;
-		},
-		get eraVisibility() {
-			return eraVisibility;
-		},
-		set eraVisibility(value: Set<string> | undefined) {
-			eraVisibility = value;
-			writeStorage(ERA_VISIBILITY_STORAGE_KEY, JSON.stringify(value ? [...value] : null));
 		},
 		get eraWorkspace() {
 			return eraWorkspace;

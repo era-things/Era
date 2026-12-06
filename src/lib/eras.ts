@@ -2,7 +2,6 @@ import * as v from 'valibot';
 import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
 import { durationSchema, formatDuration } from './duration';
 import { eraIconSchema } from './era-icons';
-import { eraStampStyleSchema } from './era-stamp-style';
 import { ERA_WIDGET_SOURCE_IDS } from './era-widget-values';
 import { eraColorSchema, paletteFor } from './measures';
 import {
@@ -21,7 +20,7 @@ export type EraValues = Required<v.InferOutput<typeof eraValuesSchema>>;
 export type EraValueKind = keyof EraValues;
 export const ERA_NAME_LIMIT = 80;
 export const ERA_DESCRIPTION_LIMIT = 4000;
-export const ERA_FIELDS = ['name', 'description', 'archived', 'palette', 'icon', 'stampStyle', 'linkedValue'] as const;
+export const ERA_FIELDS = ['name', 'description', 'archived', 'palette', 'icon', 'linkedValue'] as const;
 
 export const eraSchema = v.pipe(
 	v.strictObject({
@@ -32,7 +31,6 @@ export const eraSchema = v.pipe(
 		linkedValue: v.picklist(['none', 'boolean', 'number', 'hours', ...ERA_WIDGET_SOURCE_IDS]),
 		palette: v.exactOptional(eraColorSchema),
 		icon: v.exactOptional(eraIconSchema),
-		stampStyle: v.exactOptional(eraStampStyleSchema),
 		autoMarkedThrough: v.exactOptional(dateKeySchema)
 	}),
 	v.check((era) => !era.archived || era.autoMarkedThrough === undefined)

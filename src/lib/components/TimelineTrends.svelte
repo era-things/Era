@@ -4,24 +4,36 @@
 	import { fade } from 'svelte/transition';
 	import type { DateKey } from '../calendar';
 	import { readStorage, writeStorage } from '../storage';
-	import { periodStart, type TimelinePeriod } from '../timeline-period';
+	import {
+		chartChunkRange,
+		chartPointerAt,
+		watchViewportScroll,
+		type TimelinePointer
+	} from '../timeline-chart';
+	import { periodStart, timelinePeriods, type TimelinePeriod } from '../timeline-period';
 	import {
 		DEFAULT_TREND_IDS,
 		formatTrendTick,
+		TIMELINE_TRENDS_KEY,
+		trendScale,
 		trendSeriesPlot,
 		trendSources,
 		timelineTrends,
-		WEEKLY_TRENDS_KEY,
-		type TrendDataInput
+		type TrendDataInput,
+		type TrendSeriesData,
+		type TrendSeriesPlot
 	} from '../timeline-trends';
 	import ChartVisibilityButton from './ChartVisibilityButton.svelte';
-	import VisibilityDropdown from './VisibilityDropdown.svelte';
+	import TimelineTrack from './TimelineTrack.svelte';
 	import TimelineTrendsTooltip, { type TrendTooltipItem } from './TimelineTrendsTooltip.svelte';
+	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	let {
+		startRow,
 		trendData,
 		firstDay,
 		lastDay,
+		periods,
 		period,
 		today,
 		hoveredDay,
@@ -32,9 +44,11 @@
 		cell,
 		pitch
 	}: {
+		startRow: number;
 		trendData: TrendDataInput;
 		firstDay: DateKey;
 		lastDay: DateKey;
+		periods?: ReturnType<typeof timelinePeriods>;
 		period: TimelinePeriod;
 		today: DateKey;
 		hoveredDay?: DateKey;
@@ -47,7 +61,7 @@
 	} = $props();
 
 	const trends = $derived(
-		timelineTrends(trendSources(trendData.measures), trendData, firstDay, lastDay, period)
+		timelineTrends(trendSources(trendData.measures), trendData, firstDay, lastDay, period, periods)
 	);
 	const sources = $derived(trends.series.map(({ source }) => source));
 	const sourceGroups = $derived.by(() => {
@@ -68,7 +82,7 @@
 
 	function setSelectedTrends(ids: Iterable<string>) {
 		selectedIds = new Set(ids);
-		writeStorage(WEEKLY_TRENDS_KEY, [...selectedIds].join(','));
+		writeStorage(TIMELINE_TRENDS_KEY, [...selectedIds].join(','));
 		clearHover();
 	}
 
@@ -86,11 +100,9 @@
 	const motion = new MediaQuery('prefers-reduced-motion: no-preference');
 	const hoverDuration = $derived(motion.current ? 120 : 0);
 	const currentPeriod = $derived(periodStart(today, period));
-	const columnsPerChunk = 16;
-	const start = $derived(Math.floor(firstColumn / columnsPerChunk) * columnsPerChunk);
-	const end = $derived(
-		Math.min(Math.ceil(lastColumn / columnsPerChunk) * columnsPerChunk, trends.dates.length)
-	);
+	const chunk = $derived(chartChunkRange(firstColumn, lastColumn, trends.dates.length));
+	const start = $derived(chunk.start);
+	const end = $derived(chunk.end);
 
 	const scaleStart = $derived(
 		visibleLastColumn > visibleFirstColumn ? visibleFirstColumn : start
@@ -101,26 +113,36 @@
 			: end
 	);
 
+	const plotCache = new Map<string, { series: TrendSeriesData; key: string; plot: TrendSeriesPlot }>();
+
 	const plots = $derived(
-		activeSeries.map((series, index) =>
-			trendSeriesPlot(
+		activeSeries.map((series, index) => {
+			const trackTop = index === 0 ? firstTop : top;
+			const scale = trendScale(series, trackTop, bottom, scaleStart, scaleEnd);
+			const key = `${start}:${end}:${scale.min}:${scale.max}:${trackTop}:${cell}:${pitch}:${currentPeriod}`;
+			const cached = plotCache.get(series.source.id);
+			if (cached && cached.series === series && cached.key === key) return cached.plot;
+			const plot = trendSeriesPlot(
 				series,
 				trends.dates,
 				start,
 				end,
-				index === 0 ? firstTop : top,
+				trackTop,
 				bottom,
 				cell,
 				pitch,
 				currentPeriod,
 				scaleStart,
-				scaleEnd
-			)
-		)
+				scaleEnd,
+				scale
+			);
+			plotCache.set(series.source.id, { series, key, plot });
+			return plot;
+		})
 	);
 	const dotRadius = $derived(Math.max(2, Math.min(3, cell * 0.125)));
 
-	let pointer = $state<{ index: number; trackId: string; x: number; y: number; barY?: number }>();
+	let pointer = $state<(TimelinePointer & { trackId: string }) | undefined>();
 
 	const hoveredPeriodIndex = $derived(
 		activeSeries.length
@@ -164,36 +186,37 @@
 		clearHover();
 	});
 
-	function watchScroll(node: HTMLElement) {
-		const viewport = node.closest('.timeline-scroll');
-		viewport?.addEventListener('scroll', clearHover, { passive: true });
-		return {
-			destroy: () => viewport?.removeEventListener('scroll', clearHover)
-		};
-	}
-
 	onMount(() => {
-		const stored = readStorage(WEEKLY_TRENDS_KEY);
+		const stored = readStorage(TIMELINE_TRENDS_KEY);
 		selectedIds = new Set(
 			stored === null ? DEFAULT_TREND_IDS : stored.split(',').filter(Boolean)
 		);
 	});
 
 	function hoverTrack(event: PointerEvent & { currentTarget: HTMLDivElement }, trackId: string) {
-		if (event.pointerType !== 'mouse') return;
-		const { left, top: rectTop } = event.currentTarget.getBoundingClientRect();
-		const x = event.clientX - left;
-		const index = Math.floor((x + (pitch - cell) / 2) / pitch);
-		const barX = x - index * pitch;
-		pointer = {
-			index,
-			trackId,
-			x: event.clientX,
-			y: event.clientY,
-			barY: barX >= 0 && barX < cell ? event.clientY - rectTop : undefined
-		};
+		const next = chartPointerAt(event, cell, pitch);
+		if (next) pointer = { ...next, trackId };
 	}
 </script>
+
+{#snippet trackLabel(plot: TrendSeriesPlot)}
+	<div class="track-label">
+		{#if plot.parts}
+			<span>{plot.name}{plot.unit ? ` · ${plot.unit}` : ''}</span>
+			<span class="part-legend" aria-hidden="true">
+				{#each plot.parts as part (part.key)}
+					<span class="part-legend-item">
+						<span class="era-swatch" style:background={part.fill ?? part.color}></span>
+						<span>{part.label}</span>
+					</span>
+				{/each}
+			</span>
+		{:else}
+			<span class="era-swatch" style:background={plot.color} aria-hidden="true"></span>
+			<span>{plot.name}{plot.unit ? ` · ${plot.unit}` : ''}</span>
+		{/if}
+	</div>
+{/snippet}
 
 {#snippet trendFilter()}
 	<VisibilityDropdown
@@ -210,58 +233,48 @@
 	/>
 {/snippet}
 
+<div
+	class="trends-track-overlay trends-first-overlay"
+	style:grid-row={startRow}
+	use:watchViewportScroll={clearHover}
+>
+	<div class="trends-filter">{@render trendFilter()}</div>
+	{#if plots[0]}
+		{@render trackLabel(plots[0])}
+	{/if}
+</div>
+
 {#if !plots.length}
-	<div class="trends-empty" use:watchScroll>
-		<div class="trends-filter">{@render trendFilter()}</div>
-	</div>
+	<TimelineTrack row={startRow} bodyClass="trends-empty">
+		<div class="trends-empty-spacer" aria-hidden="true"></div>
+	</TimelineTrack>
 {/if}
 
 {#each plots as plot, trackIndex (plot.id)}
-	{@const row = 5 + trackIndex}
 	{@const trackTop = plot.scale.top}
 	{@const stripeId = `${id}-stripe-${plot.id}`}
 	{@const areaId = `${id}-area-${plot.id}`}
 	{@const hoveredPoint = hoveredPeriodIndex >= 0 ? plot.pointAt(hoveredPeriodIndex) : undefined}
-	<div
-		class="timeline-axis trends-scale"
-		style:grid-row={row}
-		style:--top={trackTop + 'px'}
-		style:--bottom-inset={height - bottom + 'px'}
-		aria-hidden="true"
-	>
+	{@const scaleVars = `--top:${trackTop}px;--bottom-inset:${height - bottom}px`}
+	{#snippet trendAxis()}
 		{#each plot.scale.ticks as tick (tick)}
 			<span>{formatTrendTick(tick)}</span>
 		{/each}
-	</div>
-	<div
-		class="trends-track"
-		data-trend-id={plot.id}
-		style:grid-row={row}
-		style:--top={trackTop + 'px'}
-		style:--bottom-inset={height - bottom + 'px'}
-		use:watchScroll
+	{/snippet}
+	<TimelineTrack
+		row={startRow + trackIndex}
+		axisClass="trends-scale"
+		bodyClass="trends-track"
+		dataTrendId={plot.id}
+		axisStyle={scaleVars}
+		bodyStyle={scaleVars}
+		axis={trendAxis}
 	>
-		<div class="trends-track-overlay">
-			{#if trackIndex === 0}
-				<div class="trends-filter">{@render trendFilter()}</div>
-			{/if}
-			<div class="track-label">
-				{#if plot.parts}
-					<span>{plot.name}{plot.unit ? ` · ${plot.unit}` : ''}</span>
-					<span class="part-legend" aria-hidden="true">
-						{#each plot.parts as part (part.key)}
-							<span class="part-legend-item">
-								<span class="era-swatch" style:background={part.fill ?? part.color}></span>
-								<span>{part.label}</span>
-							</span>
-						{/each}
-					</span>
-				{:else}
-					<span class="era-swatch" style:background={plot.color} aria-hidden="true"></span>
-					<span>{plot.name}{plot.unit ? ` · ${plot.unit}` : ''}</span>
-				{/if}
+		{#if trackIndex > 0}
+			<div class="trends-track-overlay" use:watchViewportScroll={clearHover}>
+				{@render trackLabel(plot)}
 			</div>
-		</div>
+		{/if}
 		{#if trackIndex === 0}
 			<ChartVisibilityButton chart="trends" onclick={() => setSelectedTrends([])} />
 		{/if}
@@ -423,7 +436,7 @@
 				{/if}
 			</svg>
 		</div>
-	</div>
+	</TimelineTrack>
 {/each}
 
 {#if pointer && trends && tooltipItems.length}
@@ -440,19 +453,13 @@
 {/if}
 
 <style>
-	.trends-empty,
-	.trends-scale,
-	.trends-track {
-		margin-top: 6px;
-	}
-	.trends-empty {
-		grid-column: 2;
-		grid-row: 5;
-		min-width: 0;
+	:global(.trends-empty),
+	:global(.trends-track) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		position: relative;
 	}
-	.trends-scale {
+	:global(.trends-scale) {
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
@@ -461,31 +468,31 @@
 		line-height: 12px;
 		font-variant-numeric: tabular-nums;
 	}
-	.trends-track {
-		grid-column: 2;
-		min-width: 0;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		position: relative;
-	}
-	.trends-track-overlay,
-	.trends-plot {
+	.trends-track-overlay {
 		grid-area: 1 / 1;
-	}
-	.trends-track-overlay,
-	.trends-empty > .trends-filter {
 		position: sticky;
 		inset-inline-start: calc(var(--weekday-gutter) + 4px);
 		z-index: 5;
 		place-self: start;
 		margin-block-start: 4px;
 		margin-inline-start: 4px;
-	}
-	.trends-track-overlay {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		pointer-events: none;
+	}
+	.trends-first-overlay {
+		grid-area: auto;
+		grid-column: 2;
+		margin-block-start: 10px;
+		z-index: 6;
+	}
+	.trends-empty-spacer {
+		min-height: 28px;
+		margin-block: 4px;
+	}
+	.trends-plot {
+		grid-area: 1 / 1;
 	}
 	.trends-filter {
 		pointer-events: auto;

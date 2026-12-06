@@ -6,8 +6,10 @@
 	import { eraGantt } from '../era-gantt';
 	import { eraPalette } from '../eras';
 	import type { TimelineLayout } from '../timeline-grid';
+	import TimelineTrack from './TimelineTrack.svelte';
 
 	let {
+		row,
 		layout,
 		today,
 		visibleLeft,
@@ -15,6 +17,7 @@
 		animateRows,
 		onselect
 	}: {
+		row: number;
 		layout: TimelineLayout;
 		today: DateKey;
 		visibleLeft: number;
@@ -39,51 +42,45 @@
 </script>
 
 {#if visibleRows.length}
-	<div class="timeline-axis gantt-gutter" aria-hidden="true"></div>
-	<section class="era-gantt" aria-label="Era Gantt chart" transition:slide={{ duration }}>
-		<div role="list" aria-label="Era timelines">
-			{#each visibleRows as { era, active, first, last, bar } (era.id)}
-				{@const description = `${era.name} · ${active ? 'Active · ' : ''}${dates(first, last)}`}
-				{@const palette = eraPalette(era)}
-				<div
-					class="gantt-row"
-					class:active
-					role="listitem"
-					aria-label={description}
-					transition:slide={{ duration }}
-				>
-					<button
-						type="button"
-						class="gantt-timeline"
-						style:left={bar.left + 'px'}
-						title={description}
-						aria-controls="sidebar-panel-eras"
-						onclick={() => onselect(era.id)}
+	<TimelineTrack {row} axisClass="gantt-gutter">
+		{#snippet axis()}{/snippet}
+		<section class="era-gantt" aria-label="Era Gantt chart" transition:slide={{ duration }}>
+			<div role="list" aria-label="Era timelines">
+				{#each visibleRows as { era, active, first, last, bar } (era.id)}
+					{@const description = `${era.name} · ${active ? 'Active · ' : ''}${dates(first, last)}`}
+					{@const palette = eraPalette(era)}
+					<div
+						class="gantt-row"
+						class:active
+						role="listitem"
+						aria-label={description}
+						transition:slide={{ duration }}
 					>
-						<span
-							class="gantt-bar"
-							style:--gantt-fill={palette.medium}
-							style:--gantt-edge={palette.bright}
-							style:width={bar.width + 'px'}
-						></span>
-						<span class="gantt-label">{era.name}</span>
-					</button>
-				</div>
-			{/each}
-		</div>
-	</section>
+						<button
+							type="button"
+							class="gantt-timeline"
+							style:left={bar.left + 'px'}
+							title={description}
+							aria-controls="sidebar-panel-eras"
+							onclick={() => onselect(era.id)}
+						>
+							<span
+								class="gantt-bar"
+								style:--gantt-fill={palette.medium}
+								style:--gantt-edge={palette.bright}
+								style:width={bar.width + 'px'}
+							></span>
+							<span class="gantt-label">{era.name}</span>
+						</button>
+					</div>
+				{/each}
+			</div>
+		</section>
+	</TimelineTrack>
 {/if}
 
 <style>
-	.gantt-gutter,
 	.era-gantt {
-		margin-block-start: 6px;
-	}
-	.gantt-gutter {
-		grid-row: 3;
-	}
-	.era-gantt {
-		grid-area: 3 / 2 / 4 / 3;
 		min-width: 0;
 		padding-block: 3px 2px;
 		border-block: 1px solid var(--line);

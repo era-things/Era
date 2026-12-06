@@ -1,3 +1,4 @@
+import { DEFAULT_BACKDROP_COLOR } from '../../src/lib/backdrop-color';
 import { addDays } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
@@ -15,6 +16,7 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	const yesterday = addDays(today, -1);
 	await seedData(request, {
 		...emptyCalendar(),
+		backdropColor: { ...DEFAULT_BACKDROP_COLOR, variation: 0 },
 		eras: ['Project', 'Study', 'Travel'].map((name) => ({
 			id: name.toLowerCase(),
 			name,
@@ -27,8 +29,8 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 			[today]: { project: { marked: true, values: { hours: 30 } }, study: { values: { hours: 45 } } },
 			[yesterday]: { travel: { values: { hours: 60 } } }
 		},
-		locations: [{ id: 'berlin', name: 'Berlin', description: '', archived: false, palette: 'blue' }],
-		locationDays: { [today]: 'berlin', [yesterday]: 'berlin' }
+		backdrops: [{ id: 'berlin', name: 'Berlin', description: '', archived: false, palette: 'blue' }],
+		backdropDays: { [today]: 'berlin', [yesterday]: 'berlin' }
 	});
 	const eraFilter = (tab: typeof page) =>
 		tab.getByRole('navigation', { name: 'Hours chart sources' });
@@ -36,11 +38,11 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	const filters = (tab: typeof page) => tab.getByRole('group', { name: 'Visible hour sources' });
 	const visibleEras = (tab: typeof page) => filters(tab).getByRole('button', { pressed: true });
 	const square = (tab: typeof page, day = today) => tab.locator('#day-' + day);
-	const locationColor = 'rgb(145, 181, 217)';
+	const backdropColor = 'rgb(145, 181, 217)';
 
 	await gotoReady(page, '/eras');
-	await expect(square(page, yesterday)).toHaveCSS('background-color', locationColor);
-	await expect(square(page)).toHaveCSS('background-color', locationColor);
+	await expect(square(page, yesterday)).toHaveCSS('background-color', backdropColor);
+	await expect(square(page)).toHaveCSS('background-color', backdropColor);
 	await expect(square(page)).toHaveAccessibleName(/Berlin · Project \(0h 30m\) · Study \(0h 45m\)$/);
 	await expect(square(page).locator('svg')).toHaveCount(0);
 	await expect(page.getByRole('group', { name: 'Day eras' }).getByRole('link', { name: 'Project' }).locator('svg')).toBeVisible();
@@ -63,7 +65,7 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	await filters(page).getByRole('button', { name: 'Travel', exact: true }).click();
 	await expect(trigger(page)).toHaveText('Hours');
 	await expect(visibleEras(page)).toHaveCount(0);
-	await expect(square(page)).toHaveCSS('background-color', locationColor);
+	await expect(square(page)).toHaveCSS('background-color', backdropColor);
 	await expect(square(page)).toHaveAccessibleName(/Project \(0h 30m\) · Study \(0h 45m\)$/);
 	await expect(page.getByRole('img', { name: 'Weekly hours' })).toHaveCount(0);
 
@@ -72,14 +74,14 @@ test('the era hours filter survives reload, navigation, and a new tab', async ({
 	await expect(trigger(newTab)).toHaveText('Hours');
 	await trigger(newTab).click();
 	await expect(visibleEras(newTab)).toHaveCount(0);
-	await expect(square(newTab)).toHaveCSS('background-color', locationColor);
+	await expect(square(newTab)).toHaveCSS('background-color', backdropColor);
 
 	await filters(newTab).getByRole('button', { name: 'All', exact: true }).click();
 	await expect(newTab).toHaveURL('/eras?era=study');
 	await expect(trigger(newTab)).toHaveText('Hours (3)');
 	await gotoReady(newTab, '/');
 	await expect(eraFilter(newTab)).toHaveCount(0);
-	await expect(square(newTab)).toHaveCSS('background-color', locationColor);
+	await expect(square(newTab)).toHaveCSS('background-color', backdropColor);
 	await expect(square(newTab)).toHaveAccessibleName(/Berlin · Project \(0h 30m\) · Study \(0h 45m\)$/);
 });
 
@@ -177,7 +179,6 @@ extendedTimelineTest(
 		await seedData(request, {
 			...emptyCalendar(),
 			timelineColor: '#406c99',
-			emojis: { [marked]: '🏋️' },
 			notes: {
 				[marked]: 'The **second chapter** begins.\n\n' + 'More notes for this day. '.repeat(12)
 			},
@@ -267,8 +268,6 @@ extendedTimelineTest(
 		await expect(square(gap)).toHaveCSS('box-shadow', pastShadow);
 		await expect(square(futureMarked)).toHaveCSS('box-shadow', futureShadow);
 		await expect(square(marked).locator('svg')).toHaveCount(0);
-		await expect(square(marked)).not.toContainText('🏋️');
-		await expect(square(marked)).not.toHaveAccessibleName(/🏋️/);
 		await expect(square(marked)).toHaveAccessibleName(/Pet Project · Winter Arc$/);
 		await expect(square(older)).toHaveAccessibleName(
 			/Pet Project \(1h 35m\) · Winter Arc · Study \(On\)$/
@@ -281,7 +280,6 @@ extendedTimelineTest(
 		);
 		const storyDay = projectCard.locator(`a[href$="&day=${marked}"]`);
 		await expect(storyDay).toHaveText(String(Number(marked.slice(-2))));
-		await expect(storyDay).not.toHaveAccessibleName(/🏋️/);
 		await expect(storyDay).toHaveAccessibleDescription(/The second chapter begins\. More notes/);
 		const zeroDay = projectCard.locator(`a[href$="&day=${newest}"]`);
 		const highDay = projectCard.locator(`a[href$="&day=${older}"]`);
@@ -313,7 +311,6 @@ extendedTimelineTest(
 		await square(marked).hover();
 		await expect(dayPreview.locator('time')).toHaveAttribute('datetime', marked);
 		await expect(dayPreview).toContainText(marked.slice(0, 4));
-		await expect(dayPreview).not.toContainText('🏋️');
 		await expect(dayPreview).not.toContainText(/Pet Project|Winter Arc/);
 		await expect(square(marked)).not.toHaveAttribute('title', /./);
 		await square(marked).click();
@@ -326,7 +323,6 @@ extendedTimelineTest(
 		const dayEras = day.getByRole('group', { name: 'Day eras' });
 		await expect(dayEras.getByRole('link', { name: 'Pet Project' }).locator('svg')).toBeVisible();
 		await expect(dayEras.getByRole('link', { name: 'Winter Arc' }).locator('svg')).toBeVisible();
-		await expect(day).not.toContainText('🏋️');
 		await day.getByRole('textbox', { name: 'Notes' }).fill('Edited from Eras');
 		await expect
 			.poll(async () => (await (await request.get('/api/data')).json()).notes[marked]?.trimEnd())

@@ -1,5 +1,4 @@
 import * as v from 'valibot';
-import { normalizeEmoji, setDayEmoji } from '../../day-emojis';
 import { setDayIcon } from '../../day-icons';
 import { eraIconSchema } from '../../era-icons';
 import { gitHubActivitySchema } from '../../github-activity';
@@ -29,9 +28,6 @@ import {
 import { dayWidget, parseWidget, widgetId } from './widget-values';
 
 const measureValueBody = v.strictObject({ value: v.unknown() });
-const emojiBody = v.strictObject({
-	emoji: v.nullable(v.string('Expected one emoji, or null.'))
-});
 const iconBody = v.strictObject({ icon: v.nullable(eraIconSchema) });
 
 async function writeDayWidget(c: ApiContext, source: 'manual' | 'automated') {
@@ -115,7 +111,6 @@ export const dayRoutes = apiRouter()
 		const data = c.get('store').readDay(date);
 		return reply(c, {
 			date,
-			emoji: data.emojis[date] ?? null,
 			icon: data.dayIcons[date] ?? null,
 			widgets: WIDGETS.filter((item) => isVisible(data, date, item.id)).map((item) =>
 				dayWidget(data, date, item.id)
@@ -176,24 +171,4 @@ export const dayRoutes = apiRouter()
 			dayIcons: setDayIcon(data.dayIcons, date, icon)
 		}));
 		return reply(c, { date, icon });
-	})
-	.get('/days/:date/emoji', (c) => {
-		const date = dayKey(c.req.param('date'));
-		return reply(c, { date, emoji: c.get('store').readDay(date).emojis[date] ?? null });
-	})
-	.put('/days/:date/emoji', async (c) => {
-		const payload = parseBody(
-			emojiBody,
-			await readJson(c),
-			'Expected one emoji, or null.',
-			'emoji'
-		);
-		const date = dayKey(c.req.param('date'));
-		const emoji = payload.emoji === null ? '' : normalizeEmoji(payload.emoji);
-		if (emoji === null) invalid('Expected one emoji, or null.', 'emoji');
-		c.get('store').updateDay(date, (data) => ({
-			...data,
-			emojis: setDayEmoji(data.emojis, date, emoji)
-		}));
-		return reply(c, { date, emoji: emoji || null });
 	});

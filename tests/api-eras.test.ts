@@ -56,33 +56,6 @@ test('era icons persist through create and edit and reject unknown icon names', 
 	}
 });
 
-test('stamp settings persist with the era, validate their bounds, and can be reset', async () => {
-	const { store, call } = apiTestClient();
-	const path = 'eras/reading';
-	const stampStyle = {
-		opacity: 55, opacityVariation: 0, size: 100, sizeVariation: 15,
-		rotation: -12, rotationVariation: 0, intervalDays: 7
-	};
-	try {
-		const created = await call(path, 'PUT', {
-			name: 'Reading', description: '', archived: false, linkedValue: 'none', stampStyle
-		});
-		expect(created.status).toBe(200);
-		expect((await (await call('data')).json()).eras[0].stampStyle).toEqual(stampStyle);
-		expect((await call(path, 'PATCH', { stampStyle: { ...stampStyle, opacity: 101 } })).status).toBe(400);
-		for (const intervalDays of [0, 1.5, 8]) {
-			expect((await call(path, 'PATCH', { stampStyle: { ...stampStyle, intervalDays } })).status).toBe(400);
-		}
-		await call(path, 'PATCH', { description: 'Daily notes' });
-		expect(store.readGlobals().eras[0].stampStyle).toEqual(stampStyle);
-		const cleared = await call(path, 'PATCH', { stampStyle: null });
-		expect(cleared.status).toBe(200);
-		expect(store.readGlobals().eras[0].stampStyle).toBeUndefined();
-	} finally {
-		store.db.close();
-	}
-});
-
 test('deleting an era removes its definition and all marked days and values', async () => {
 	const { store, call } = apiTestClient();
 	try {

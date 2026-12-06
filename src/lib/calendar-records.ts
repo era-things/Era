@@ -1,21 +1,14 @@
 import * as v from 'valibot';
 import {
-	DEFAULT_BACKDROP_COLOR_EFFECT,
-	DEFAULT_BACKDROP_COLOR_MODE,
-	DEFAULT_BACKDROP_COLOR_PERIOD,
-	DEFAULT_BACKDROP_COLOR_VARIATION,
-	backdropColorEffectSchema,
-	backdropColorModeSchema,
-	backdropColorPeriodSchema,
-	backdropColorVariationSchema
+	DEFAULT_BACKDROP_COLOR,
+	backdropColorSchema
 } from './backdrop-color';
 import type { CalendarData } from './data-export';
-import { dayEmojisSchema } from './day-emojis';
 import { DAY_ICON_RECORD_KIND, dayIconsSchema } from './day-icons';
 import { dayNotesSchema } from './day-notes';
 import { eraDaysSchema, erasSchema, type Era, type EraDay } from './eras';
 import { GITHUB_ACTIVITY_RECORD_KIND, gitHubActivityDaysSchema } from './github-activity';
-import { locationDaysSchema, locationsSchema, type Location } from './locations';
+import { backdropDaysSchema, backdropsSchema, type Backdrop } from './backdrops';
 import { emptyMeasures, measuresStateSchema, type Measure, type MeasureValue } from './measures';
 import { nutritionDaysSchema, type FoodItem } from './nutrition';
 import { remindersSchema, type Reminder } from './reminders';
@@ -47,41 +40,11 @@ type SectionCodec<K extends Section = Section> = {
 	kinds: Record<string, RecordCodec>;
 };
 
-type DailyMapSection = 'notes' | 'emojis' | 'dayIcons' | 'sleep' | 'screenApps' | 'githubActivity';
+type DailyMapSection = 'notes' | 'dayIcons' | 'sleep' | 'screenApps' | 'githubActivity';
 type NestedDailyMapSection = 'time' | 'automated' | 'counters';
 
 function includeDefault({ includeDefaults }: RecordOptions, section: Section) {
 	return includeDefaults === true || includeDefaults?.has(section);
-}
-
-function settingSection<
-	K extends
-		| 'timelineColor'
-		| 'backdropColorVariation'
-		| 'backdropColorMode'
-		| 'backdropColorPeriod'
-		| 'backdropColorEffect'
->(
-	section: K,
-	kind: string,
-	initial: CalendarData[K],
-	schema: v.GenericSchema<CalendarData[K]>
-): SectionCodec<K> {
-	return {
-		empty: () => initial,
-		schema,
-		write: (data, put, options) => {
-			if (data[section] !== initial || includeDefault(options, section)) put(data[section], kind);
-		},
-		kinds: {
-			[kind]: {
-				daily: false,
-				read: (data, _day, _id, value) => {
-					data[section] = value as CalendarData[K];
-				}
-			}
-		}
-	};
 }
 
 function daySection<K extends DailyMapSection>(
@@ -130,33 +93,43 @@ function nestedDaySection<K extends NestedDailyMapSection>(
 }
 
 const SECTIONS: { [K in Section]: SectionCodec<K> } = {
-	timelineColor: settingSection(
-		'timelineColor', 'timeline-color', DEFAULT_TIMELINE_COLOR, timelineColorSchema
-	),
-	backdropColorVariation: settingSection(
-		'backdropColorVariation',
-		'backdrop-color-variation',
-		DEFAULT_BACKDROP_COLOR_VARIATION,
-		backdropColorVariationSchema
-	),
-	backdropColorMode: settingSection(
-		'backdropColorMode',
-		'backdrop-color-mode',
-		DEFAULT_BACKDROP_COLOR_MODE,
-		backdropColorModeSchema
-	),
-	backdropColorPeriod: settingSection(
-		'backdropColorPeriod',
-		'backdrop-color-period',
-		DEFAULT_BACKDROP_COLOR_PERIOD,
-		backdropColorPeriodSchema
-	),
-	backdropColorEffect: settingSection(
-		'backdropColorEffect',
-		'backdrop-color-effect',
-		DEFAULT_BACKDROP_COLOR_EFFECT,
-		backdropColorEffectSchema
-	),
+	timelineColor: {
+		empty: () => DEFAULT_TIMELINE_COLOR,
+		schema: timelineColorSchema,
+		write: (data, put, options) => {
+			if (data.timelineColor !== DEFAULT_TIMELINE_COLOR || includeDefault(options, 'timelineColor'))
+				put(data.timelineColor, 'timeline-color');
+		},
+		kinds: {
+			'timeline-color': {
+				daily: false,
+				read: (data, _day, _id, value) => {
+					data.timelineColor = value as string;
+				}
+			}
+		}
+	},
+	backdropColor: {
+		empty: () => ({ ...DEFAULT_BACKDROP_COLOR }),
+		schema: backdropColorSchema,
+		write: (data, put, options) => {
+			const c = data.backdropColor;
+			const isDefault =
+				c.variation === DEFAULT_BACKDROP_COLOR.variation &&
+				c.mode === DEFAULT_BACKDROP_COLOR.mode &&
+				c.period === DEFAULT_BACKDROP_COLOR.period &&
+				c.effect === DEFAULT_BACKDROP_COLOR.effect;
+			if (!isDefault || includeDefault(options, 'backdropColor')) put(c, 'backdrop-color');
+		},
+		kinds: {
+			'backdrop-color': {
+				daily: false,
+				read: (data, _day, _id, value) => {
+					data.backdropColor = value as CalendarData['backdropColor'];
+				}
+			}
+		}
+	},
 	eras: {
 		empty: () => [],
 		schema: erasSchema,
@@ -197,37 +170,36 @@ const SECTIONS: { [K in Section]: SectionCodec<K> } = {
 			}
 		}
 	},
-	locations: {
+	backdrops: {
 		empty: () => [],
-		schema: locationsSchema,
+		schema: backdropsSchema,
 		write: (data, put) => {
-			for (const location of data.locations) put(location, 'location', location.id);
+			for (const backdrop of data.backdrops) put(backdrop, 'backdrop', backdrop.id);
 		},
 		kinds: {
-			location: {
+			backdrop: {
 				daily: false,
 				read: (data, _day, _id, value) => {
-					data.locations.push(value as Location);
+					data.backdrops.push(value as Backdrop);
 				}
 			}
 		}
 	},
-	locationDays: {
+	backdropDays: {
 		empty: () => ({}),
-		schema: locationDaysSchema,
+		schema: backdropDaysSchema,
 		write: (data, put) => {
-			for (const [day, id] of Object.entries(data.locationDays)) put(id, 'location-day', day);
+			for (const [day, id] of Object.entries(data.backdropDays)) put(id, 'backdrop-day', day);
 		},
 		kinds: {
-			'location-day': {
+			'backdrop-day': {
 				daily: true,
 				read: (data, day, _id, value) => {
-					data.locationDays[day] = value as string;
+					data.backdropDays[day] = value as string;
 				}
 			}
 		}
 	},
-	emojis: daySection('emojis', 'emoji', dayEmojisSchema),
 	dayIcons: daySection('dayIcons', DAY_ICON_RECORD_KIND, dayIconsSchema),
 	notes: daySection('notes', 'note', dayNotesSchema),
 	measures: {
@@ -332,10 +304,10 @@ export const calendarDataSchema = v.pipe(
 		const eraIds = new Set(eras.map(({ id }) => id));
 		return Object.values(eraDays).every((entries) => Object.keys(entries).every((id) => eraIds.has(id)));
 	}, 'Unknown era reference in eraDays.'),
-	v.check(({ locations, locationDays }) => {
-		const locationIds = new Set(locations.map(({ id }) => id));
-		return Object.values(locationDays).every((id) => locationIds.has(id));
-	}, 'Unknown location reference in locationDays.')
+	v.check(({ backdrops, backdropDays }) => {
+		const backdropIds = new Set(backdrops.map(({ id }) => id));
+		return Object.values(backdropDays).every((id) => backdropIds.has(id));
+	}, 'Unknown backdrop reference in backdropDays.')
 );
 
 const recordKinds = new Map<string, RecordCodec>(

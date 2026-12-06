@@ -1,8 +1,8 @@
 import type { DateKey } from './calendar';
-import { locationPalette, type Location, type LocationDays } from './locations';
+import { backdropPalette, type Backdrop, type BackdropDays } from './backdrops';
 import { TIMELINE_GAP, type TimelineLayout } from './timeline-grid';
 
-export type LocationLayer = {
+export type BackdropLayer = {
 	key: string;
 	path: string;
 	fill: string;
@@ -55,8 +55,11 @@ function buildTerritoryPath(
 	coords: readonly { column: number; row: number }[],
 	layout: TimelineLayout
 ) {
-	const cellSet = new Set(coords.map(({ column, row }) => `${column},${row}`));
-	const has = (col: number, row: number) => cellSet.has(`${col},${row}`);
+	const stride = layout.cols + 2;
+	const cellKey = (col: number, row: number) => (row + 1) * stride + (col + 1);
+	const cellSet = new Set<number>();
+	for (const { column, row } of coords) cellSet.add(cellKey(column, row));
+	const has = (col: number, row: number) => cellSet.has(cellKey(col, row));
 
 	const gap = TIMELINE_GAP;
 	const pad = (gap - 1) / 2;
@@ -71,9 +74,9 @@ function buildTerritoryPath(
 	const topY = (row: number) => row * pitch - (row === 0 ? outerPad : pad);
 	const bottomY = (row: number) => row * pitch + cell + (row === maxGridRow ? outerPad : pad);
 
-	const byStart = new Map<string, Edge[]>();
+	const byStart = new Map<number, Edge[]>();
 	const addEdge = (edge: Edge) => {
-		const key = `${edge.x1},${edge.y1}`;
+		const key = cellKey(edge.x1, edge.y1);
 		const list = byStart.get(key);
 		if (list) list.push(edge);
 		else byStart.set(key, [edge]);
@@ -101,7 +104,7 @@ function buildTerritoryPath(
 				used.add(current);
 				rawEdges.push(current);
 				const nextOptions: Edge[] | undefined = byStart
-					.get(`${current.x2},${current.y2}`)
+					.get(cellKey(current.x2, current.y2))
 					?.filter((candidate) => !used.has(candidate));
 				if (!nextOptions?.length) break;
 				// Turn CW first to keep interior regions non-crossing at diagonal pinches.
@@ -150,42 +153,42 @@ function buildTerritoryPath(
 	return d;
 }
 
-export function timelineLocationBands(
+export function timelineBackdropBands(
 	layout: TimelineLayout,
-	locations: readonly Location[],
-	locationDays: LocationDays,
+	backdrops: readonly Backdrop[],
+	backdropDays: BackdropDays,
 	today: DateKey,
 	startIndex: number,
 	endIndex: number
-): LocationLayer[] {
-	if (!locations.length) return [];
-	const byId = new Map(locations.map((item) => [item.id, item]));
+): BackdropLayer[] {
+	if (!backdrops.length) return [];
+	const byId = new Map(backdrops.map((item) => [item.id, item]));
 	const clampedStart = Math.max(0, startIndex);
 	const clampedEnd = Math.min(layout.count, endIndex);
 	if (clampedStart >= clampedEnd) return [];
 
 	const groups = new Map<
 		string,
-		{ location: Location; future: boolean; coords: { column: number; row: number }[] }
+		{ backdrop: Backdrop; future: boolean; coords: { column: number; row: number }[] }
 	>();
 
 	for (let index = clampedStart; index < clampedEnd; index++) {
 		const day = layout.dayAt(index);
-		const id = locationDays[day];
-		const location = id ? byId.get(id) : undefined;
-		if (!location) continue;
+		const id = backdropDays[day];
+		const backdrop = id ? byId.get(id) : undefined;
+		if (!backdrop) continue;
 		const future = day > today;
-		const key = `${location.id}:${future ? 'f' : 'p'}`;
+		const key = `${backdrop.id}:${future ? 'f' : 'p'}`;
 		let group = groups.get(key);
-		if (!group) groups.set(key, (group = { location, future, coords: [] }));
+		if (!group) groups.set(key, (group = { backdrop, future, coords: [] }));
 		group.coords.push(layout.cellAt(index));
 	}
 
-	const layers: LocationLayer[] = [];
-	for (const [key, { location, future, coords }] of groups) {
+	const layers: BackdropLayer[] = [];
+	for (const [key, { backdrop, future, coords }] of groups) {
 		const path = buildTerritoryPath(coords, layout);
 		if (!path) continue;
-		const { medium } = locationPalette(location);
+		const { medium } = backdropPalette(backdrop);
 		layers.push({ key, path, fill: timelineBackdropFill(medium, future) });
 	}
 	return layers;

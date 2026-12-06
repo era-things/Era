@@ -4,7 +4,7 @@ import { serializeDataExport, type CalendarData } from '../src/lib/data-export.t
 import { emptyCalendar } from '../src/lib/calendar-records';
 import { emptyLayout, setWidgetSettings } from '../src/lib/widgets';
 
-test('export preserves all dates, zero/false values, emoji and reminder completion history', () => {
+test('export preserves all dates, zero/false values, icons and reminder completion history', () => {
 	const data: CalendarData = {
 		...emptyCalendar(),
 		eras: [
@@ -33,7 +33,7 @@ test('export preserves all dates, zero/false values, emoji and reminder completi
 		layout: setWidgetSettings(emptyLayout(), 'weight', { visibility: 'pinned', skin: 'display' }),
 		counters: { '2000-01-01': { weight: 72.5, steps: 0 } },
 		notes: { '2000-01-01': 'First line\nSecond line', '2040-12-31': '  Keep spacing  ' },
-		emojis: { '2000-01-01': '🎉', '2040-12-31': '⭐' },
+		dayIcons: { '2000-01-01': 'BookOpen', '2040-12-31': 'Star' },
 		measures: {
 			definitions: [
 				{ id: 'hours', name: 'Hours worked', type: 'uint', palette: 'green' },

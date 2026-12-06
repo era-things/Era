@@ -111,7 +111,7 @@ test('active eras move to the front of the tags and selection survives reload', 
 	const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
 	const tags = drawer.getByRole('tablist', { name: 'Select era' });
 	const second = tags.getByRole('tab', { name: 'Second era', exact: true });
-	const titles = drawer.getByRole('article').getByRole('heading');
+	const titles = drawer.getByRole('article').getByRole('heading', { level: 2 });
 	const active = drawer
 		.getByRole('article', { name: 'Second era' })
 		.getByRole('checkbox', { name: 'Active' });

@@ -11,10 +11,10 @@ import {
 	setEraValue,
 	type Era
 } from '../../eras';
-import { eraColorSchema } from '../../measures';
-import { removeNestedEntry, upsertById } from '../../records';
-import { dateKeySchema, trimmedInputString } from '../../validation';
+import { upsertById } from '../../records';
+import { dateKeySchema } from '../../validation';
 import { currentEraDay } from '../era-day';
+import { buildDatedEntityCandidate, datedEntitySchemas } from './dated-entity';
 import {
 	apiRouter,
 	dayKey,
@@ -28,29 +28,14 @@ import {
 	type ApiContext
 } from './shared';
 
-const eraInputSchema = v.strictObject({
-	name: trimmedInputString(1, ERA_NAME_LIMIT, `Use 1–${ERA_NAME_LIMIT} characters.`),
-	description: trimmedInputString(
-		0,
-		ERA_DESCRIPTION_LIMIT,
-		`Use up to ${ERA_DESCRIPTION_LIMIT} characters.`
-	),
-	archived: v.boolean(),
-	linkedValue: eraSchema.entries.linkedValue,
-	icon: v.optional(v.nullable(eraIconSchema)),
-	stampStyle: v.optional(v.nullable(eraSchema.entries.stampStyle.wrapped)),
-	palette: v.optional(
-		v.nullable(
-			v.pipe(
-				v.string('Choose a palette or valid #rrggbb hex color.'),
-				v.transform((value) => value.trim().toLowerCase()),
-				eraColorSchema
-			)
-		)
-	),
-	active: v.optional(v.boolean('Use true or false.'))
-});
-const eraPatchSchema = v.partial(eraInputSchema);
+const { put: eraInputSchema, patch: eraPatchSchema } = datedEntitySchemas(
+	ERA_NAME_LIMIT,
+	ERA_DESCRIPTION_LIMIT,
+	{
+		linkedValue: eraSchema.entries.linkedValue,
+		icon: v.optional(v.nullable(eraIconSchema))
+	}
+);
 
 const patchMarksSchema = v.strictObject({
 	mark: v.optional(v.array(dateKeySchema, 'Use a list of calendar dates.')),
@@ -65,7 +50,7 @@ async function saveEra(c: ApiContext) {
 	const method = c.req.method;
 	const id = resourceId(c.req.param('id'));
 	const payload = parseBody(method === 'PUT' ? eraInputSchema : eraPatchSchema, body);
-	const { active, palette, icon, stampStyle, ...fields } = payload;
+	const { active, palette, icon, ...fields } = payload;
 	const next = c.get('store').updateGlobals((data) => {
 		const previous =
 			method === 'PATCH' ? findEra(data, id) : data.eras.find((item) => item.id === id);
@@ -74,26 +59,19 @@ async function saveEra(c: ApiContext) {
 			archived || active === false
 				? undefined
 				: (previous?.autoMarkedThrough ?? (active ? currentEraDay().date : undefined));
-		const nextPalette = palette === undefined ? previous?.palette : (palette ?? undefined);
-		const candidate = {
-			...previous,
-			...fields,
-			id,
-			archived,
-			...(icon != null ? { icon } : {}),
-			...(stampStyle != null ? { stampStyle } : {}),
-			...(nextPalette !== undefined ? { palette: nextPalette } : {}),
-			...(autoMarkedThrough !== undefined ? { autoMarkedThrough } : {})
-		};
-		if (icon === null) delete candidate.icon;
-		if (stampStyle === null) delete candidate.stampStyle;
-		if (nextPalette === undefined) delete candidate.palette;
-		if (autoMarkedThrough === undefined) delete candidate.autoMarkedThrough;
-		const era: Era = v.parse(eraSchema, candidate);
-		return {
-			...data,
-			eras: upsertById(data.eras, era)
-		};
+		const era: Era = v.parse(
+			eraSchema,
+			buildDatedEntityCandidate({
+				id,
+				previous,
+				archived,
+				autoMarkedThrough,
+				palette,
+				fields,
+				clearable: { icon }
+			})
+		);
+		return { ...data, eras: upsertById(data.eras, era) };
 	});
 	return reply(c, findEra(next, id));
 }
@@ -131,12 +109,7 @@ export const eraRoutes = apiRouter()
 	.put('/eras/:id', saveEra)
 	.patch('/eras/:id', saveEra)
 	.delete('/eras/:id', (c) => {
-		const id = resourceId(c.req.param('id'));
-		c.get('store').update((data) => ({
-			...data,
-			eras: data.eras.filter((era) => era.id !== id),
-			eraDays: removeNestedEntry(data.eraDays, id)
-		}));
+		c.get('store').deleteEra(resourceId(c.req.param('id')));
 		return noContent(c);
 	})
 	.patch('/eras/:id/days', async (c) => {

@@ -2,9 +2,10 @@
 	import { backdropCellColor } from '../backdrop-color';
 	import { asDate, shortMonthFormat, yearOf, type DateKey } from '../calendar';
 	import type { Era, EraDays } from '../eras';
-	import { locationPalette, type Location, type LocationDays } from '../locations';
-	import { timelineEraLabels } from '../timeline-eras';
-	import { timelineLocationBands } from '../timeline-locations';
+	import { backdropPalette, type Backdrop, type BackdropDays } from '../backdrops';
+	import { reminderMarksTimeline, type Reminder } from '../reminders';
+	import { timelineEraLabelsForDays, timelineEraValueReaders } from '../timeline-eras';
+	import { timelineBackdropBands } from '../timeline-backdrops';
 	import {
 		TIMELINE_GAP,
 		TIMELINE_GUTTER,
@@ -17,7 +18,7 @@
 		type TimelineWindow
 	} from '../timeline-grid';
 	import { timelineOffset } from '../timeline-position';
-	import type { TimelinePeriod } from '../timeline-period';
+	import { timelinePeriods, type TimelinePeriod } from '../timeline-period';
 	import type { ViewMode } from '../view-state';
 	import type { CalendarData } from '../data-export';
 	import DaySquare from './DaySquare.svelte';
@@ -37,12 +38,11 @@
 		mode,
 		period,
 		cellSize,
-		hasReminderMarker,
+		timelineReminders = [],
 		eras,
-		eraVisibility = $bindable<Set<string> | undefined>(undefined),
 		eraDays,
-		locations = [],
-		locationDays = {},
+		backdrops = [],
+		backdropDays = {},
 		widgetData,
 		markRange,
 		onSelect,
@@ -59,12 +59,11 @@
 		mode: ViewMode;
 		period: TimelinePeriod;
 		cellSize: number;
-		hasReminderMarker: (day: DateKey) => boolean;
+		timelineReminders?: readonly Reminder[];
 		eras: Era[];
-		eraVisibility?: Set<string>;
 		eraDays: EraDays;
-		locations?: Location[];
-		locationDays?: LocationDays;
+		backdrops?: Backdrop[];
+		backdropDays?: BackdropDays;
 		widgetData: CalendarData;
 		markRange?: readonly [DateKey, DateKey];
 		onSelect: (key: DateKey, extend?: boolean) => void;
@@ -74,18 +73,51 @@
 	} = $props();
 
 	let grid = $state<HTMLDivElement>();
-	let verticalColumns = $state(28);
+	let gridWidth = $state(0);
 	const horizontal = $derived(mode === 'horizontal');
 	const daily = $derived(horizontal && period === 'day');
-	const backdropColorSettings = $derived({
-		variation: widgetData.backdropColorVariation,
-		mode: widgetData.backdropColorMode,
-		period: widgetData.backdropColorPeriod,
-		effect: widgetData.backdropColorEffect
-	});
+	const verticalColumns = $derived(
+		gridWidth
+			? Math.max(1, Math.floor((gridWidth + TIMELINE_GAP) / (cellSize + TIMELINE_GAP)))
+			: 28
+	);
+	const backdropColorSettings = $derived(widgetData.backdropColor);
 	const decade = $derived(timelineRange(firstYear));
-	const range = $derived(dayLimit === undefined ? decade : limitTimelineRange(decade, dayLimit, selected, today));
+	const range = $derived(
+		dayLimit === undefined ? decade : limitTimelineRange(decade, dayLimit, selected, today)
+	);
+	const reminderDays = $derived.by(() => {
+		const set = new Set<DateKey>();
+		if (!timelineReminders.length) return set;
+		for (const day of range.days) {
+			if (timelineReminders.some((reminder) => reminderMarksTimeline(reminder, day, today)))
+				set.add(day);
+		}
+		return set;
+	});
 	const layout = $derived(timelineLayout(range, horizontal, cellSize, verticalColumns, period));
+	const periods = $derived(
+		horizontal ? timelinePeriods(range.first, range.last, period, range.days) : undefined
+	);
+	const hourData = $derived({
+		sleep: widgetData.sleep,
+		time: widgetData.time,
+		automated: widgetData.automated
+	});
+	const trendData = $derived({
+		counters: widgetData.counters,
+		nutrition: widgetData.nutrition,
+		sleep: widgetData.sleep,
+		automated: widgetData.automated,
+		measures: widgetData.measures
+	});
+	const eraWidgetData = $derived({
+		counters: widgetData.counters,
+		sleep: widgetData.sleep,
+		time: widgetData.time,
+		automated: widgetData.automated,
+		githubActivity: widgetData.githubActivity
+	});
 	let start = $state(0);
 	let end = $state(0);
 	let visibleLeft = $state(0);
@@ -118,19 +150,25 @@
 		while (p < pinned.length) indices.push(pinned[p++]);
 		return indices;
 	});
+	const mountedDates = $derived(dayIndices.map((index) => layout.dayAt(index)));
 	const years = $derived(timelineYears(range));
 	const months = $derived(horizontal && !daily ? timelineMonths(range, layout) : []);
-	const eraLabels = $derived(eras.length ? timelineEraLabels(eras, eraDays, widgetData) : undefined);
-	const locationStyles = $derived(
+	const eraReaders = $derived(
+		eras.length ? timelineEraValueReaders(eras, eraWidgetData) : undefined
+	);
+	const eraLabels = $derived(
+		eraReaders ? timelineEraLabelsForDays(eraReaders, eraDays, mountedDates) : undefined
+	);
+	const backdropStyles = $derived(
 		new Map(
-			locations.map((item) => [item.id, { name: item.name, color: locationPalette(item).medium }])
+			backdrops.map((item) => [item.id, { name: item.name, color: backdropPalette(item).medium }])
 		)
 	);
-	const locationBands = $derived(
-		timelineLocationBands(
+	const backdropBands = $derived(
+		timelineBackdropBands(
 			layout,
-			locations,
-			locationDays,
+			backdrops,
+			backdropDays,
 			today,
 			Math.min(start, layout.count),
 			Math.min(end, layout.count)
@@ -161,8 +199,11 @@
 	}
 
 	export function measure() {
-		if (!grid || horizontal) return;
-		verticalColumns = Math.max(1, Math.floor((grid.getBoundingClientRect().width + TIMELINE_GAP) / layout.pitch));
+		if (!grid || horizontal) return false;
+		const next = grid.getBoundingClientRect().width;
+		if (next === gridWidth) return false;
+		gridWidth = next;
+		return true;
 	}
 
 	export function geometry() {
@@ -201,7 +242,8 @@
 	{#if horizontal}
 		<div
 			class="horizontal-years"
-			style:grid-template-columns={'repeat(' + layout.cols + ', var(--cell))'}
+			style:width={daily ? layout.cols * layout.pitch - TIMELINE_GAP + 'px' : undefined}
+			style:grid-template-columns={daily ? undefined : 'repeat(' + layout.cols + ', var(--cell))'}
 		>
 			{#if daily}
 				{#each dayIndices as index (layout.dayAt(index))}
@@ -210,7 +252,7 @@
 					<time
 						class="horizontal-day-marker"
 						class:current-day={date === today}
-						style:grid-column={index + 1}
+						style:left={index * layout.pitch + 'px'}
 						datetime={date}
 						aria-hidden="true"
 					>
@@ -259,9 +301,9 @@
 		onpointermove={hoverGrid}
 		onpointerleave={() => onhoverday()}
 	>
-		{#if locationBands.length}
-			<svg class="location-layer" aria-hidden="true">
-				{#each locationBands as band (band.key)}
+		{#if backdropBands.length}
+			<svg class="backdrop-layer" aria-hidden="true">
+				{#each backdropBands as band (band.key)}
 					<path d={band.path} fill={band.fill} fill-rule="evenodd" />
 				{/each}
 			</svg>
@@ -269,8 +311,8 @@
 		{#each dayIndices as index (layout.dayAt(index))}
 			{@const day = layout.dayAt(index)}
 			{@const position = layout.cellAt(index)}
-			{@const locId = locationDays[day]}
-			{@const backdrop = locId ? locationStyles.get(locId) : undefined}
+			{@const backdropId = backdropDays[day]}
+			{@const backdrop = backdropId ? backdropStyles.get(backdropId) : undefined}
 			<DaySquare
 				{day}
 				x={position.column * layout.pitch}
@@ -278,11 +320,9 @@
 				{today}
 				{selected}
 				icon={widgetData.dayIcons[day]}
-				reminderMarked={hasReminderMarker(day)}
-				location={backdrop && {
-					name: backdrop.name,
-					color: backdropCellColor(backdrop.color, day, backdropColorSettings)
-				}}
+				reminderMarked={reminderDays.has(day)}
+				backdropName={backdrop?.name}
+				backdropColor={backdrop && backdropCellColor(backdrop.color, day, backdropColorSettings)}
 				eraLabels={eraLabels?.[day]}
 				inRange={markRange && day >= markRange[0] && day <= markRange[1]}
 				{onSelect}
@@ -293,14 +333,23 @@
 		{/each}
 	</div>
 	{#if horizontal}
-		<EraGantt {layout} {today} {visibleLeft} {visibleRight} {animateRows} onselect={onSelectEra} />
+		<EraGantt
+			row={3}
+			{layout}
+			{today}
+			{visibleLeft}
+			{visibleRight}
+			{animateRows}
+			onselect={onSelectEra}
+		/>
 		<TimelineHours
+			row={4}
 			{eras}
-			bind:eraVisibility
 			{eraDays}
-			{widgetData}
+			widgetData={hourData}
 			firstDay={range.first}
 			lastDay={range.last}
+			{periods}
 			{period}
 			{today}
 			{hoveredDay}
@@ -310,9 +359,11 @@
 			pitch={layout.pitch}
 		/>
 		<TimelineTrends
-			trendData={widgetData}
+			startRow={5}
+			{trendData}
 			firstDay={range.first}
 			lastDay={range.last}
+			{periods}
 			{period}
 			{today}
 			{hoveredDay}
@@ -355,7 +406,7 @@
 		position: relative;
 		contain: layout style;
 	}
-	.location-layer {
+	.backdrop-layer {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -434,11 +485,16 @@
 		--month-row-height: calc(13px + var(--gap));
 	}
 	.daily-timeline .horizontal-years {
+		position: relative;
+		display: block;
+		height: var(--month-row-height);
 		background: none;
 	}
 	.horizontal-day-marker {
-		grid-row: 1;
-		place-self: start center;
+		position: absolute;
+		inset-block-start: 0;
+		width: var(--cell);
+		text-align: center;
 		white-space: nowrap;
 		font-size: 9px;
 		line-height: 12px;

@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import type { BackdropColorEffect, BackdropColorMode, BackdropColorPeriod } from './backdrop-color';
+import type { BackdropColorSettings } from './backdrop-color';
 import { isDateKey, type DateKey } from './calendar';
 import type { CalendarData } from './data-export';
 import { widgetBody } from './api-values';
@@ -14,12 +14,12 @@ import {
 	type EraValues
 } from './eras';
 import {
-	clearActiveLocation,
-	LOCATION_FIELDS,
-	removeLocationFromDays,
-	setLocationDays,
-	type Location
-} from './locations';
+	BACKDROP_FIELDS,
+	clearActiveBackdrop,
+	removeBackdropFromDays,
+	setBackdropDays,
+	type Backdrop
+} from './backdrops';
 import { removeMeasure, setDayMeasure, type Measure, type MeasureValue } from './measures';
 import { nutritionBatchSchema, type FoodItemChange } from './nutrition';
 import { removeNestedEntry, upsertById } from './records';
@@ -64,46 +64,22 @@ export function mutateTimelineColor(data: CalendarData, timelineColor: string): 
 	};
 }
 
-export function mutateBackdropColorVariation(data: CalendarData, variation: number): MutationResult {
-	if (data.backdropColorVariation === variation) return { data, requests: [] };
-	return {
-		data: { ...data, backdropColorVariation: variation },
-		requests: [{
-			url: '/api/settings/backdrop-color-variation',
-			method: 'PUT',
-			body: { variation },
-			replaceQueued: true
-		}]
-	};
-}
-
-export function mutateBackdropColorMode(data: CalendarData, mode: BackdropColorMode): MutationResult {
-	if (data.backdropColorMode === mode) return { data, requests: [] };
-	return {
-		data: { ...data, backdropColorMode: mode },
-		requests: [{ url: '/api/settings/backdrop-color-mode', method: 'PUT', body: { mode } }]
-	};
-}
-
-export function mutateBackdropColorPeriod(
+export function mutateBackdropColor(
 	data: CalendarData,
-	period: BackdropColorPeriod
+	patch: Partial<BackdropColorSettings>
 ): MutationResult {
-	if (data.backdropColorPeriod === period) return { data, requests: [] };
+	const backdropColor = { ...data.backdropColor, ...patch };
+	if (equal(data.backdropColor, backdropColor)) return { data, requests: [] };
 	return {
-		data: { ...data, backdropColorPeriod: period },
-		requests: [{ url: '/api/settings/backdrop-color-period', method: 'PUT', body: { period } }]
-	};
-}
-
-export function mutateBackdropColorEffect(
-	data: CalendarData,
-	effect: BackdropColorEffect
-): MutationResult {
-	if (data.backdropColorEffect === effect) return { data, requests: [] };
-	return {
-		data: { ...data, backdropColorEffect: effect },
-		requests: [{ url: '/api/settings/backdrop-color-effect', method: 'PUT', body: { effect } }]
+		data: { ...data, backdropColor },
+		requests: [
+			{
+				url: '/api/settings/backdrop-color',
+				method: 'PATCH',
+				body: backdropColor,
+				replaceQueued: true
+			}
+		]
 	};
 }
 
@@ -138,63 +114,63 @@ export function mutateDeleteEra(data: CalendarData, id: string): MutationResult 
 	};
 }
 
-export function mutateSaveLocation(data: CalendarData, location: Location): MutationResult {
-	const previous = data.locations.find((item) => item.id === location.id);
-	const { id, autoMarkedThrough, ...fields } = location;
+export function mutateSaveBackdrop(data: CalendarData, backdrop: Backdrop): MutationResult {
+	const previous = data.backdrops.find((item) => item.id === backdrop.id);
+	const { id, autoMarkedThrough, ...fields } = backdrop;
 	const active = autoMarkedThrough !== undefined;
 	const requests: ApiRequest[] = [];
 	if (!previous) {
-		requests.push({ url: `/api/locations/${id}`, method: 'PUT', body: { ...fields, active } });
+		requests.push({ url: `/api/backdrops/${id}`, method: 'PUT', body: { ...fields, active } });
 	} else {
-		const patch = changedFields(LOCATION_FIELDS, previous, fields, null) ?? {};
+		const patch = changedFields(BACKDROP_FIELDS, previous, fields, null) ?? {};
 		if (active !== (previous.autoMarkedThrough !== undefined)) patch.active = active;
 		if (Object.keys(patch).length)
-			requests.push({ url: `/api/locations/${id}`, method: 'PATCH', body: patch });
+			requests.push({ url: `/api/backdrops/${id}`, method: 'PATCH', body: patch });
 	}
-	const baseLocations = active ? clearActiveLocation(data.locations, id) : data.locations;
+	const baseBackdrops = active ? clearActiveBackdrop(data.backdrops, id) : data.backdrops;
 	return {
 		data: {
 			...data,
-			locations: upsertById(baseLocations, location),
-			locationDays: active
-				? setLocationDays(data.locationDays, id, [autoMarkedThrough])
-				: data.locationDays
+			backdrops: upsertById(baseBackdrops, backdrop),
+			backdropDays: active
+				? setBackdropDays(data.backdropDays, id, [autoMarkedThrough])
+				: data.backdropDays
 		},
 		requests
 	};
 }
 
-export function mutateDeleteLocation(data: CalendarData, id: string): MutationResult {
-	if (!data.locations.some((location) => location.id === id)) return { data, requests: [] };
+export function mutateDeleteBackdrop(data: CalendarData, id: string): MutationResult {
+	if (!data.backdrops.some((backdrop) => backdrop.id === id)) return { data, requests: [] };
 	return {
 		data: {
 			...data,
-			locations: data.locations.filter((location) => location.id !== id),
-			locationDays: removeLocationFromDays(data.locationDays, id)
+			backdrops: data.backdrops.filter((backdrop) => backdrop.id !== id),
+			backdropDays: removeBackdropFromDays(data.backdropDays, id)
 		},
-		requests: [{ url: `/api/locations/${id}`, method: 'DELETE' }]
+		requests: [{ url: `/api/backdrops/${id}`, method: 'DELETE' }]
 	};
 }
 
-export function mutateLocationDays(
+export function mutateBackdropDays(
 	data: CalendarData,
-	locationId: string | null,
+	backdropId: string | null,
 	dates: readonly DateKey[],
 	today?: DateKey
 ): MutationResult {
-	const target = locationId ?? undefined;
+	const target = backdropId ?? undefined;
 	const changed = [...new Set(dates)].filter(
-		(day) => isDateKey(day) && data.locationDays[day] !== target
+		(day) => isDateKey(day) && data.backdropDays[day] !== target
 	);
 	if (!changed.length) return { data, requests: [] };
-	const locationDays = setLocationDays(data.locationDays, locationId, changed);
-	const locations =
+	const backdropDays = setBackdropDays(data.backdropDays, backdropId, changed);
+	const backdrops =
 		today && changed.includes(today)
-			? clearActiveLocation(data.locations, locationDays[today])
-			: data.locations;
+			? clearActiveBackdrop(data.backdrops, backdropDays[today])
+			: data.backdrops;
 	return {
-		data: { ...data, locations, locationDays },
-		requests: [{ url: '/api/locations/days', method: 'PATCH', body: { locationId, dates: changed } }]
+		data: { ...data, backdrops, backdropDays },
+		requests: [{ url: '/api/backdrops/days', method: 'PATCH', body: { backdropId, dates: changed } }]
 	};
 }
 

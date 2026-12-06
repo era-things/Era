@@ -4,7 +4,8 @@
 	import { getAppState } from '../app-state.svelte';
 	import { asDate, formatDate, shortDateFormat, type DateKey } from '../calendar';
 	import type { Era } from '../eras';
-	import { locationPalette } from '../locations';
+	import { backdropPalette } from '../backdrops';
+	import { createRangePicker } from '../range-picker.svelte';
 	import type { TimelinePeriod } from '../timeline-period';
 	import EraRangeTools from './EraRangeTools.svelte';
 	import EraSidebar, { type SidebarTab } from './EraSidebar.svelte';
@@ -46,21 +47,23 @@
 	} = $props();
 
 	const app = getAppState();
-	const locations = $derived(app.data.locations);
-	const previewLocation = $derived.by(() => {
-		const id = app.data.locationDays[previewDay];
-		return id ? locations.find((item) => item.id === id) : undefined;
+	const backdrops = $derived(app.data.backdrops);
+	const previewBackdrop = $derived.by(() => {
+		const id = app.data.backdropDays[previewDay];
+		return id ? backdrops.find((item) => item.id === id) : undefined;
+	});
+
+	const picker = createRangePicker(app, {
+		getPreferredEra: () => routeEra,
+		getHoveredDay: () => hoveredDay
 	});
 
 	let eraTimelineWidth = $state(0);
 	let sidebarWidth = $state<number>();
 	let sidebar = $state<EraSidebar>();
-	let rangeTools = $state<EraRangeTools>();
-
-	const markRange = $derived(rangeTools?.getMarkRange());
 
 	export function cancelMarkRange() {
-		rangeTools?.cancel();
+		picker.cancel();
 	}
 
 	export function scrollDayToTop() {
@@ -72,40 +75,10 @@
 	}
 
 	function pickGridDay(day: DateKey, extend = false) {
-		if (rangeTools?.pickDay(day, extend)) return;
+		if (picker.pickDay(day, extend)) return;
 		onSelectDay(day);
 	}
 </script>
-
-{#snippet toolbar(markButton?: Snippet)}
-	<div class="timeline-toolbar">
-		{@render markButton?.()}
-		{#if horizontal}
-			<div class="period-control" role="group" aria-label="Timeline view">
-				<button type="button" aria-pressed={period === 'week'} onclick={() => onperiodchange('week')}>Week</button>
-				<button type="button" aria-pressed={period === 'day'} onclick={() => onperiodchange('day')}>Day</button>
-			</div>
-		{/if}
-		<div class="day-preview" role="group" aria-label="Day preview">
-			{#if reminderMarked}
-				<CircleAlert size={13} color="var(--danger)" aria-label="Reminder" />
-			{/if}
-			{#if previewLocation}
-				<span
-					class="preview-loc-swatch"
-					style:border-color={locationPalette(previewLocation).bright}
-					aria-hidden="true"
-				></span>
-				<span class="preview-loc-name era-truncate" title={previewLocation.name}
-					>{previewLocation.name}</span
-				>
-			{/if}
-			<time datetime={previewDay} title={formatDate(previewDay)}>
-				{shortDateFormat.format(asDate(previewDay))}
-			</time>
-		</div>
-	</div>
-{/snippet}
 
 <div
 	style:--era-sidebar-width={sidebarWidth !== undefined ? sidebarWidth + 'px' : undefined}
@@ -115,8 +88,72 @@
 		{#if horizontal}
 			{@render timelineScrollbar()}
 		{/if}
-		<EraRangeTools bind:this={rangeTools} preferredEra={routeEra} {hoveredDay} {toolbar} />
-		{@render timeline(markRange, pickGridDay, (id) => void sidebar?.openEra(id))}
+		<div class="timeline-toolbar">
+			{#if picker.hasTargets}
+				<button
+					class="era-btn-sm era-mark-range"
+					type="button"
+					aria-label="Mark range"
+					aria-expanded={picker.picking}
+					onclick={() => (picker.picking ? picker.cancel() : picker.start())}
+					title="Mark range (or Shift-click two days)"
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M16 19h6" />
+						<path d="M16 2v4" />
+						<path d="M19 16v6" />
+						<path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5" />
+						<path d="M3 10h18" />
+						<path d="M8 2v4" />
+					</svg>
+				</button>
+			{/if}
+			{#if horizontal}
+				<div class="period-control" role="group" aria-label="Timeline view">
+					<button
+						type="button"
+						aria-pressed={period === 'week'}
+						onclick={() => onperiodchange('week')}>Week</button
+					>
+					<button
+						type="button"
+						aria-pressed={period === 'day'}
+						onclick={() => onperiodchange('day')}>Day</button
+					>
+				</div>
+			{/if}
+			<div class="day-preview" role="group" aria-label="Day preview">
+				{#if reminderMarked}
+					<CircleAlert size={13} color="var(--danger)" aria-label="Reminder" />
+				{/if}
+				{#if previewBackdrop}
+					<span
+						class="preview-backdrop-swatch"
+						style:border-color={backdropPalette(previewBackdrop).bright}
+						aria-hidden="true"
+					></span>
+					<span class="preview-backdrop-name era-truncate" title={previewBackdrop.name}
+						>{previewBackdrop.name}</span
+					>
+				{/if}
+				<time datetime={previewDay} title={formatDate(previewDay)}>
+					{shortDateFormat.format(asDate(previewDay))}
+				</time>
+			</div>
+		</div>
+		<EraRangeTools {picker} />
+		{@render timeline(picker.markRange, pickGridDay, (id) => void sidebar?.openEra(id))}
 	</div>
 	<EraSidebar
 		bind:this={sidebar}
@@ -126,8 +163,8 @@
 		resizable={horizontal}
 		{eraId}
 		unavailable={eraId !== null && !routeEra}
-		onPickEraRange={(id) => rangeTools?.startForEra(id)}
-		onPickLocationRange={(id) => rangeTools?.startForLocation(id)}
+		onPickEraRange={(id) => picker.startForEra(id)}
+		onPickBackdropRange={(id) => picker.startForBackdrop(id)}
 		{dayEditor}
 	/>
 </div>
@@ -156,6 +193,18 @@
 		position: relative;
 		z-index: 5;
 		margin: 8px var(--era-grid-margin, 12px) 3px;
+	}
+	.era-mark-range {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		padding: 0;
+	}
+	.era-mark-range:hover,
+	.era-mark-range[aria-expanded='true'] {
+		background: var(--hover);
+		color: var(--accent);
 	}
 	.period-control {
 		display: inline-flex;
@@ -193,14 +242,14 @@
 		font-size: 12px;
 		white-space: nowrap;
 	}
-	.preview-loc-swatch {
+	.preview-backdrop-swatch {
 		flex: none;
 		width: 9px;
 		height: 9px;
 		border: 1.5px solid;
 		border-radius: 3px;
 	}
-	.preview-loc-name {
+	.preview-backdrop-name {
 		color: var(--muted);
 	}
 	.with-era-workspace .era-timeline {

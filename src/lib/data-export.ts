@@ -1,11 +1,10 @@
-import type { BackdropColorEffect, BackdropColorMode, BackdropColorPeriod } from './backdrop-color';
+import type { BackdropColorSettings } from './backdrop-color';
 import type { DateKey } from './calendar';
-import type { DayEmojis } from './day-emojis';
 import type { DayIcons } from './day-icons';
 import type { DayNotes } from './day-notes';
 import type { Era, EraDays } from './eras';
 import type { GitHubActivity } from './github-activity';
-import type { Location, LocationDays } from './locations';
+import type { Backdrop, BackdropDays } from './backdrops';
 import type { MeasuresState } from './measures';
 import type { NutritionDays } from './nutrition';
 import type { Reminder } from './reminders';
@@ -15,15 +14,11 @@ import type { CounterDays, LayoutState, TimeDays, WidgetValues } from './widgets
 
 export type CalendarData = {
 	timelineColor: string;
-	backdropColorVariation: number;
-	backdropColorMode: BackdropColorMode;
-	backdropColorPeriod: BackdropColorPeriod;
-	backdropColorEffect: BackdropColorEffect;
+	backdropColor: BackdropColorSettings;
 	eras: Era[];
 	eraDays: EraDays;
-	locations: Location[];
-	locationDays: LocationDays;
-	emojis: DayEmojis;
+	backdrops: Backdrop[];
+	backdropDays: BackdropDays;
 	dayIcons: DayIcons;
 	measures: MeasuresState;
 	reminders: Reminder[];

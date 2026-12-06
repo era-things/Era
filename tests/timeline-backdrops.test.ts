@@ -1,26 +1,26 @@
 import { expect, test } from 'bun:test';
 import { addDays } from '../src/lib/calendar';
-import type { Location } from '../src/lib/locations';
+import type { Backdrop } from '../src/lib/backdrops';
 import { TIMELINE_GAP, timelineLayout, timelineRange } from '../src/lib/timeline-grid';
-import { timelineLocationBands } from '../src/lib/timeline-locations';
+import { timelineBackdropBands } from '../src/lib/timeline-backdrops';
 
-const locations: Location[] = [
+const backdrops: Backdrop[] = [
 	{ id: 'berlin', name: 'Berlin', description: '', archived: false, palette: 'blue' },
 	{ id: 'tokyo', name: 'Tokyo', description: '', archived: false, palette: '#e11d48' }
 ];
 
-test('location contours trace rounded fills with one pixel between adjacent locations', () => {
+test('backdrop contours trace rounded fills with one pixel between adjacent backdrops', () => {
 	const range = timelineRange(2026);
 	const layout = timelineLayout(range, true, 24, 10);
 	const monday = '2026-11-16';
 	const nextMonday = addDays(monday, 7);
-	const locationDays: Record<string, string> = {};
-	for (let i = 0; i < 8; i++) locationDays[addDays(monday, i)] = 'berlin';
-	locationDays[addDays(nextMonday, 1)] = 'tokyo';
+	const backdropDays: Record<string, string> = {};
+	for (let i = 0; i < 8; i++) backdropDays[addDays(monday, i)] = 'berlin';
+	backdropDays[addDays(nextMonday, 1)] = 'tokyo';
 
 	const start = layout.indexOf(monday);
 	const col0 = layout.cellAt(start).column;
-	const layers = timelineLocationBands(layout, locations, locationDays, nextMonday, start, start + 10);
+	const layers = timelineBackdropBands(layout, backdrops, backdropDays, nextMonday, start, start + 10);
 	const berlin = layers.find((l) => l.key === 'berlin:p')!;
 	const tokyo = layers.find((l) => l.key === 'tokyo:f')!;
 	expect(berlin).toBeDefined();
@@ -38,16 +38,16 @@ test('location contours trace rounded fills with one pixel between adjacent loca
 	expect(tokyo.path).toContain(`Q${right.toFixed(2)} ${(berlinBottom + 1).toFixed(2)} `);
 });
 
-test('vertical location territory merges interior 2x2 grid into single rounded perimeter contour', () => {
+test('vertical backdrop territory merges interior 2x2 grid into single rounded perimeter contour', () => {
 	const range = timelineRange(2026);
 	const layout = timelineLayout(range, false, 24, 7);
-	const locationDays = {
+	const backdropDays = {
 		'2026-01-01': 'berlin',
 		'2026-01-02': 'berlin',
 		'2026-01-08': 'berlin',
 		'2026-01-09': 'berlin'
 	};
-	const layers = timelineLocationBands(layout, locations, locationDays, '2026-01-20', 0, 14);
+	const layers = timelineBackdropBands(layout, backdrops, backdropDays, '2026-01-20', 0, 14);
 	expect(layers).toHaveLength(1);
 	// Single outer rectangle of 4 rounded corners (4 Q curves, 1 Z terminator).
 	expect(layers[0].path.match(/Q/g)).toHaveLength(4);

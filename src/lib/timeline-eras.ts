@@ -3,36 +3,56 @@ import {
 	eraWidgetSourceFor,
 	eraWidgetValueLabel,
 	eraWidgetValues,
+	type EraWidgetReading,
 	type EraWidgetValueData
 } from './era-widget-values';
-import { eraValueLabel, type Era, type EraDay, type EraDays } from './eras';
+import { eraValueLabel, type Era, type EraDays } from './eras';
 
-export function timelineEraLabels(
-	eras: Era[],
-	days: EraDays,
+export type EraValueReader = {
+	era: Era;
+	source: ReturnType<typeof eraWidgetSourceFor>;
+	readValue?: (date: DateKey) => EraWidgetReading | undefined;
+};
+
+export function timelineEraValueReaders(
+	eras: readonly Era[],
 	widgets: EraWidgetValueData
-) {
-	const byEra = new Map(eras.map(({ id }) => [id, new Map<DateKey, EraDay>()]));
-	for (const [date, day] of Object.entries(days)) {
-		for (const [id, entry] of Object.entries(day)) {
-			byEra.get(id)?.set(date, entry);
-		}
-	}
-
-	const byDay: Record<DateKey, string[]> = {};
-	for (const era of eras) {
-		const entries = byEra.get(era.id)!;
-		if (!entries.size) continue;
+): EraValueReader[] {
+	return eras.map((era) => {
 		const source = eraWidgetSourceFor(era.linkedValue);
-		const readValue = source && eraWidgetValues(source, widgets);
-		for (const [date, entry] of entries) {
+		return {
+			era,
+			source,
+			readValue: source && eraWidgetValues(source, widgets)
+		};
+	});
+}
+
+export function timelineEraLabelsForDays(
+	readers: readonly EraValueReader[],
+	days: EraDays,
+	dates: Iterable<DateKey>
+): Record<DateKey, string[]> {
+	const byDay: Record<DateKey, string[]> = {};
+	for (const date of dates) {
+		const dayEntries = days[date];
+		if (!dayEntries) continue;
+		const labels: string[] = [];
+		for (const { era, source, readValue } of readers) {
+			const entry = dayEntries[era.id];
+			if (!entry) continue;
 			const reading = readValue?.(date);
 			const value =
 				source && reading
 					? eraWidgetValueLabel(source, reading)
 					: eraValueLabel(era.linkedValue, entry);
-			(byDay[date] ??= []).push(value ? `${era.name} (${value})` : era.name);
+			labels.push(value ? `${era.name} (${value})` : era.name);
 		}
+		if (labels.length) byDay[date] = labels;
 	}
 	return byDay;
+}
+
+export function timelineEraLabels(eras: Era[], days: EraDays, widgets: EraWidgetValueData) {
+	return timelineEraLabelsForDays(timelineEraValueReaders(eras, widgets), days, Object.keys(days));
 }

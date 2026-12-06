@@ -67,15 +67,16 @@ export function yearOf(key: DateKey): number {
 	return Number(key.slice(0, 4));
 }
 
-let cachedFromKey: DateKey | undefined;
-let cachedFromMs = 0;
+const fromMsCache = new Map<DateKey, number>();
 
 export function daysBetween(from: DateKey, to: DateKey): number {
-	if (from !== cachedFromKey) {
-		cachedFromKey = from;
-		cachedFromMs = utcMs(from);
+	let fromMs = fromMsCache.get(from);
+	if (fromMs === undefined) {
+		if (fromMsCache.size >= 256) fromMsCache.clear();
+		fromMs = utcMs(from);
+		fromMsCache.set(from, fromMs);
 	}
-	return Math.round((utcMs(to) - cachedFromMs) / DAY_MS);
+	return Math.round((utcMs(to) - fromMs) / DAY_MS);
 }
 
 export function addDays(key: DateKey, amount: number): DateKey {

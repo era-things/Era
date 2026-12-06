@@ -113,12 +113,11 @@
 			mode={tl.mode}
 			period={tl.period}
 			cellSize={tl.cellSize}
-			{hasReminderMarker}
+			{timelineReminders}
 			eras={app.data.eras}
-			bind:eraVisibility={tl.eraVisibility}
 			eraDays={app.data.eraDays}
-			locations={app.data.locations}
-			locationDays={app.data.locationDays}
+			backdrops={app.data.backdrops}
+			backdropDays={app.data.backdropDays}
 			widgetData={app.data}
 			{markRange}
 			{onSelect}

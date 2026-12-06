@@ -11,7 +11,7 @@ import { timelinePeriods, type TimelinePeriod } from './timeline-period';
 import { widgetValue } from './widget-data';
 import { widgetFor, type WidgetData } from './widgets';
 
-export const WEEKLY_TRENDS_KEY = 'era.weekly-trends-metrics';
+export const TIMELINE_TRENDS_KEY = 'era:timeline-trends';
 export const DEFAULT_TREND_IDS = ['weight', 'steps', 'nutrition'] as const;
 
 export type TrendSourceGroup = 'metric' | 'measure';
@@ -270,9 +270,10 @@ export function timelineTrends(
 	data: TrendDataInput,
 	first: DateKey,
 	last: DateKey,
-	period: TimelinePeriod = 'week'
+	period: TimelinePeriod = 'week',
+	periods = timelinePeriods(first, last, period)
 ) {
-	const { dates, indexOf } = timelinePeriods(first, last, period);
+	const { dates, indexOf } = periods;
 	const loggedDates = new Set<DateKey>();
 	for (const map of [
 		data.counters,
@@ -609,9 +610,9 @@ export function trendSeriesPlot(
 	pitch: number,
 	currentPeriod: DateKey,
 	scaleStart = start,
-	scaleEnd = end
+	scaleEnd = end,
+	scale = trendScale(series, top, bottom, scaleStart, scaleEnd)
 ): TrendSeriesPlot {
-	const scale = trendScale(series, top, bottom, scaleStart, scaleEnd);
 	const { loggedColumns, bins, source } = series;
 
 	let firstPos = loggedColumns.findIndex((index) => index >= start);

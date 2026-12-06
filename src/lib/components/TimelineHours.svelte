@@ -6,6 +6,12 @@
 	import { activeSortedEras, type Era, type EraDays } from '../eras';
 	import { readStorage, writeStorage } from '../storage';
 	import {
+		chartChunkRange,
+		chartPointerAt,
+		watchViewportScroll,
+		type TimelinePointer
+	} from '../timeline-chart';
+	import {
 		regularHourColor,
 		hoursDotCenters,
 		timelineHours,
@@ -13,27 +19,44 @@
 		hoursScale,
 		hourWidgetsWithTime,
 		hourErasWithTime,
-		WEEKLY_HOURS_HIDDEN_KEY,
-		WEEKLY_HOURS_WIDGETS_KEY
+		TIMELINE_HOURS_ERAS_KEY,
+		TIMELINE_HOURS_HIDDEN_KEY,
+		TIMELINE_HOURS_WIDGETS_KEY
 	} from '../timeline-hours';
-	import { periodStart, type TimelinePeriod } from '../timeline-period';
+	import { periodStart, timelinePeriods, type TimelinePeriod } from '../timeline-period';
 	import { HOUR_WIDGETS, type HourWidgetData } from '../widgets';
 	import ChartVisibilityButton from './ChartVisibilityButton.svelte';
 	import EraIcon from './EraIcon.svelte';
-	import VisibilityDropdown from './VisibilityDropdown.svelte';
 	import TimelineHoursTooltip from './TimelineHoursTooltip.svelte';
+	import TimelineTrack from './TimelineTrack.svelte';
+	import VisibilityDropdown from './VisibilityDropdown.svelte';
 
 	type HourSourceOption = { id: string; name: string } & (
 		{ icon: Era['icon'] } | { color: string }
 	);
 
+	const EMPTY_SET = new Set<string>();
+
+	function readStoredEraVisibility() {
+		const stored = readStorage(TIMELINE_HOURS_ERAS_KEY);
+		if (stored === null) return undefined;
+		try {
+			const ids: unknown = JSON.parse(stored);
+			if (Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+				return new Set<string>(ids);
+		} catch {
+			// Ignore corrupt browser state.
+		}
+	}
+
 	let {
+		row,
 		eras = [],
-		eraVisibility = $bindable<Set<string> | undefined>(undefined),
 		eraDays,
 		widgetData,
 		firstDay,
 		lastDay,
+		periods,
 		period,
 		today,
 		hoveredDay,
@@ -42,12 +65,13 @@
 		cell,
 		pitch
 	}: {
+		row: number;
 		eras?: Era[];
-		eraVisibility?: Set<string>;
 		eraDays: EraDays;
 		widgetData: HourWidgetData;
 		firstDay: DateKey;
 		lastDay: DateKey;
+		periods?: ReturnType<typeof timelinePeriods>;
 		period: TimelinePeriod;
 		today: DateKey;
 		hoveredDay?: DateKey;
@@ -57,12 +81,8 @@
 		pitch: number;
 	} = $props();
 
-	const sleep = $derived(widgetData.sleep);
-	const time = $derived(widgetData.time);
-	const automated = $derived(widgetData.automated);
-	const availableWidgets = $derived(
-		hourWidgetsWithTime({ sleep, time, automated }, firstDay, lastDay)
-	);
+	const availableWidgets = $derived(hourWidgetsWithTime(widgetData, firstDay, lastDay));
+	let eraVisibility = $state<Set<string>>();
 	let visibleHourWidgetIds = $state(new Set<string>());
 	let hidden = $state(false);
 	const availableEras = $derived(hourErasWithTime(eras, eraDays, firstDay, lastDay));
@@ -100,31 +120,37 @@
 			? timelineHours(
 					hourEras,
 					eraDays,
-					hourWidgets.length ? { sleep, time, automated } : undefined,
+					hourWidgets.length ? widgetData : undefined,
 					hourWidgets,
 					firstDay,
 					lastDay,
-					period
+					period,
+					periods
 				)
 			: undefined
 	);
 	const hasHours = $derived(hours?.totals.some((minutes) => minutes > 0) ?? false);
 	const data = $derived(!hidden && hasHours ? hours : undefined);
 
+	function setEraVisibility(next: Set<string> | undefined) {
+		eraVisibility = next;
+		writeStorage(TIMELINE_HOURS_ERAS_KEY, JSON.stringify(next ? [...next] : null));
+	}
+
 	function setHidden(hide: boolean) {
 		hidden = hide;
-		writeStorage(WEEKLY_HOURS_HIDDEN_KEY, hide ? '1' : '0');
+		writeStorage(TIMELINE_HOURS_HIDDEN_KEY, hide ? '1' : '0');
 		clearHover();
 	}
 
 	function setVisibleHourWidgets(ids: Iterable<string>, hide = false) {
 		visibleHourWidgetIds = new Set(ids);
-		writeStorage(WEEKLY_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
+		writeStorage(TIMELINE_HOURS_WIDGETS_KEY, [...visibleHourWidgetIds].join(','));
 		setHidden(hide);
 	}
 
 	function showAll() {
-		eraVisibility = undefined;
+		setEraVisibility(undefined);
 		setVisibleHourWidgets(availableWidgets.map(({ id }) => id));
 	}
 
@@ -133,7 +159,7 @@
 			const id = source.slice('era-'.length);
 			const next = new Set(hourEras.map((era) => era.id));
 			if (!next.delete(id)) next.add(id);
-			eraVisibility = next;
+			setEraVisibility(next);
 			setHidden(false);
 			return;
 		}
@@ -145,7 +171,7 @@
 
 	function isolateSource(source: string) {
 		const era = source.startsWith('era-');
-		eraVisibility = new Set(era ? [source.slice('era-'.length)] : []);
+		setEraVisibility(new Set(era ? [source.slice('era-'.length)] : []));
 		setVisibleHourWidgets(era ? [] : [source.slice('widget-'.length)]);
 	}
 
@@ -164,17 +190,12 @@
 	const ticks = $derived(scale.ticks);
 	const pixelsPerMinute = $derived(scale.pixelsPerMinute);
 	const currentPeriod = $derived(periodStart(today, period));
-	const columnsPerChunk = 16;
-	const start = $derived(Math.floor(firstColumn / columnsPerChunk) * columnsPerChunk);
-	const end = $derived(
-		Math.min(Math.ceil(lastColumn / columnsPerChunk) * columnsPerChunk, data?.dates.length ?? 0)
-	);
+	const chunk = $derived(chartChunkRange(firstColumn, lastColumn, data?.dates.length ?? 0));
 	const columns = $derived(
-		data ? hoursColumns(data, start, end, bottom, pixelsPerMinute, currentPeriod) : []
+		data ? hoursColumns(data, chunk.start, chunk.end, bottom, pixelsPerMinute, currentPeriod) : []
 	);
 
-	let chart: HTMLDivElement;
-	let pointer = $state<{ index: number; x: number; y: number; barY?: number }>();
+	let pointer = $state<TimelinePointer>();
 	const pointerIndex = $derived(pointer?.index);
 	const hoveredPeriodIndex = $derived(
 		data
@@ -199,47 +220,37 @@
 	});
 
 	onMount(() => {
-		hidden = readStorage(WEEKLY_HOURS_HIDDEN_KEY) === '1';
-		const storedHours = readStorage(WEEKLY_HOURS_WIDGETS_KEY)?.split(',') ?? [];
+		eraVisibility = readStoredEraVisibility();
+		hidden = readStorage(TIMELINE_HOURS_HIDDEN_KEY) === '1';
+		const storedHours = readStorage(TIMELINE_HOURS_WIDGETS_KEY)?.split(',') ?? [];
 		visibleHourWidgetIds = new Set(
 			HOUR_WIDGETS.filter(({ id }) => storedHours.includes(id)).map(({ id }) => id)
 		);
-		const viewport = chart.closest('.timeline-scroll');
-		viewport?.addEventListener('scroll', clearHover, { passive: true });
-		return () => viewport?.removeEventListener('scroll', clearHover);
 	});
-
-	function hoverColumn(event: PointerEvent & { currentTarget: HTMLDivElement }) {
-		if (event.pointerType !== 'mouse') return;
-		const { left, top } = event.currentTarget.getBoundingClientRect();
-		const x = event.clientX - left;
-		const index = Math.floor((x + (pitch - cell) / 2) / pitch);
-		const barX = x - index * pitch;
-		pointer = {
-			index,
-			x: event.clientX,
-			y: event.clientY,
-			barY: barX >= 0 && barX < cell ? event.clientY - top : undefined
-		};
-	}
 </script>
 
-{#if data}
-	<div class="timeline-axis hours-scale" style:--inset={inset + 'px'} aria-hidden="true">
-		{#each ticks as hours (hours)}
-			<span>{hours}h</span>
-		{/each}
-	</div>
-{/if}
-<div class="hours-chart" bind:this={chart} style:--inset={inset + 'px'}>
-	<div class="hours-filter">
+{#snippet hoursAxis()}
+	{#each ticks as hours (hours)}
+		<span>{hours}h</span>
+	{/each}
+{/snippet}
+
+<TimelineTrack
+	{row}
+	axisClass="hours-scale"
+	bodyClass="hours-chart"
+	axisStyle={`--inset:${inset}px`}
+	bodyStyle={`--inset:${inset}px`}
+	axis={data ? hoursAxis : undefined}
+>
+	<div class="hours-filter" use:watchViewportScroll={clearHover}>
 		<VisibilityDropdown
-			label={visibleIds.size ? `Hours (${visibleIds.size})` : 'Hours'}
+			label={!hidden && visibleIds.size ? `Hours (${visibleIds.size})` : 'Hours'}
 			accessibleLabel="Hours chart sources"
 			panelLabel="Visible hour sources"
 			portal
 			groups={sourceGroups}
-			{visibleIds}
+			visibleIds={hidden ? EMPTY_SET : visibleIds}
 			emptyLabel="No logged hours"
 			onreset={showAll}
 			ontoggle={toggleSource}
@@ -255,7 +266,7 @@
 		</VisibilityDropdown>
 	</div>
 	{#if data}
-		<ChartVisibilityButton chart="hours" onclick={() => setVisibleHourWidgets([], true)} />
+		<ChartVisibilityButton chart="hours" onclick={() => setHidden(true)} />
 	{:else if hidden && hasHours}
 		<ChartVisibilityButton chart="hours" hidden onclick={() => setHidden(false)} />
 	{/if}
@@ -273,7 +284,9 @@
 			role="img"
 			aria-label={period === 'day' ? 'Daily hours' : 'Weekly hours'}
 			style:height={height + 'px'}
-			onpointermove={hoverColumn}
+			onpointermove={(event) => {
+				pointer = chartPointerAt(event, cell, pitch);
+			}}
 			onpointerleave={clearHover}
 		>
 			<svg width="100%" {height} aria-hidden="true">
@@ -352,15 +365,10 @@
 			duration={hoverDuration}
 		/>
 	{/if}
-</div>
+</TimelineTrack>
 
 <style>
-	.hours-scale,
-	.hours-chart {
-		grid-row: 4;
-		margin-top: 6px;
-	}
-	.hours-scale {
+	:global(.hours-scale) {
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
@@ -368,9 +376,7 @@
 		line-height: 14px;
 		font-variant-numeric: tabular-nums;
 	}
-	.hours-chart {
-		grid-column: 2;
-		min-width: 0;
+	:global(.hours-chart) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		position: relative;

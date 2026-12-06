@@ -1,6 +1,6 @@
 import { addDays, weekdayOffset, yearOf } from '../../src/lib/calendar';
 import { emptyCalendar } from '../../src/lib/calendar-records';
-import { WEEKLY_TRENDS_KEY } from '../../src/lib/timeline-trends';
+import { TIMELINE_TRENDS_KEY } from '../../src/lib/timeline-trends';
 import { fetchToday, gotoReady, seedData } from './api-helpers';
 import { test, expect } from './fixtures';
 
@@ -66,8 +66,8 @@ test('Eras switches between weekly totals and aligned daily values', async ({ pa
 			[monday]: { project: { values: { hours: 60 } } },
 			[tuesday]: { project: { values: { hours: 120 } } }
 		},
-		locations: [{ id: 'home', name: 'Home', description: '', archived: false }],
-		locationDays: { [newYear]: 'home', [secondOfJanuary]: 'home' },
+		backdrops: [{ id: 'home', name: 'Home', description: '', archived: false }],
+		backdropDays: { [newYear]: 'home', [secondOfJanuary]: 'home' },
 		counters: { [monday]: { steps: 2500 }, [tuesday]: { steps: 7000 } }
 	});
 	await gotoReady(page, `/eras?day=${tuesday}`);
@@ -137,7 +137,7 @@ test('Eras switches between weekly totals and aligned daily values', async ({ pa
 	await expect(ruler.locator('h2')).toHaveCount(0);
 	const labelBounds = (await january.boundingBox())!;
 	expect(labelBounds.y).toBeCloseTo((await januarySecond.boundingBox())!.y);
-	const shading = (await grid.locator('.location-layer path').first().boundingBox())!;
+	const shading = (await grid.locator('.backdrop-layer path').first().boundingBox())!;
 	expect(shading.y - (labelBounds.y + labelBounds.height)).toBeGreaterThanOrEqual(2);
 });
 
@@ -158,8 +158,8 @@ extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the share
 			{ id: 'recent', name: 'Recent era', description: '', archived: false, linkedValue: 'hours', palette: 'blue' },
 			{ id: 'active', name: 'Active era', description: '', archived: false, linkedValue: 'none', autoMarkedThrough: today }
 		],
-		locations: [{ id: 'home', name: 'Home', description: '', archived: false }],
-		locationDays: Object.fromEntries(
+		backdrops: [{ id: 'home', name: 'Home', description: '', archived: false }],
+		backdropDays: Object.fromEntries(
 			Array.from({ length: 7 }, (_, day) => [addDays(monday, day), 'home'])
 		),
 		counters: { [monday]: { weight: 72 } },
@@ -196,7 +196,7 @@ extendedTimelineTest('the era Gantt chart aligns bars, end labels, and the share
 	await expect(chart.getByRole('listitem', { name: /^Active era · Active/ })).toHaveCount(1);
 	await expect(grid.locator('#day-' + friday)).not.toHaveAccessibleName(/Recent era|Active era/);
 
-	await expect(grid.locator('.location-layer path')).toHaveCount(1);
+	await expect(grid.locator('.backdrop-layer path')).toHaveCount(1);
 
 	await page.setViewportSize({ width: 390, height: 800 });
 	const gutter = await row.locator('.gantt-bar').evaluate((bar) => {
@@ -669,6 +669,10 @@ extendedTimelineTest('regular time fills the chart without eras', async ({ page,
 	await hide.click();
 	await expect(chart).toHaveCount(0);
 	await expect(trigger).toHaveText('Hours');
+	await chartRegion.getByRole('button', { name: 'Show hours chart' }).click();
+	await expect(trigger).toHaveText('Hours (1)');
+	await expect(sleep).toHaveCount(1);
+	await hide.click();
 	await trigger.click();
 	await panel.getByRole('button', { name: 'All', exact: true }).click();
 	await expect(trigger).toHaveText('Hours (2)');
@@ -803,7 +807,7 @@ extendedTimelineTest(
 
 		await page.evaluate((key) => {
 			localStorage.setItem(key, localStorage.getItem(key) + ',era-pages,measure-coffee');
-		}, WEEKLY_TRENDS_KEY);
+		}, TIMELINE_TRENDS_KEY);
 		await page.reload();
 		await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 		await expect(trigger).toHaveText('Trends (4)');
@@ -822,6 +826,17 @@ extendedTimelineTest(
 		await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
 		await expect(page.locator('.trends-track')).toHaveCount(0);
 		await trigger.click();
+		await panel.getByRole('button', { name: 'Steps', exact: true }).dblclick({ delay: 150 });
+		await expect(trigger).toHaveText('Trends (1)');
+		await expect(stepsTrack).toBeVisible();
+		await expect(weightTrack).toHaveCount(0);
+		await panel.getByRole('button', { name: 'All', exact: true }).click();
+		await expect(page.locator('.trends-track')).toHaveCount(4);
+		await panel.getByRole('button', { name: 'Weight', exact: true }).dblclick({ delay: 150 });
+		await expect(trigger).toHaveText('Trends (1)');
+		await expect(weightTrack).toBeVisible();
+		await expect(stepsTrack).toHaveCount(0);
+		await expect(nutritionTrack).toHaveCount(0);
 		await panel.getByRole('button', { name: 'All', exact: true }).click();
 		await expect(page.locator('.trends-track')).toHaveCount(4);
 	}

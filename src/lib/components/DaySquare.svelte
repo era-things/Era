@@ -11,7 +11,8 @@
 		selected,
 		icon,
 		reminderMarked,
-		location,
+		backdropName,
+		backdropColor,
 		eraLabels,
 		inRange = false,
 		horizontalStep,
@@ -26,7 +27,8 @@
 		selected: DateKey;
 		icon?: IconId;
 		reminderMarked: boolean;
-		location?: { name: string; color: string };
+		backdropName?: string;
+		backdropColor?: string;
 		eraLabels?: string[];
 		horizontalStep: number;
 		verticalStep: number;
@@ -41,7 +43,7 @@
 			relativeDay(day, today) +
 			(icon ? ' · ' + eraIconLabel(eraIconName(icon)) : '') +
 			(reminderMarked ? ' · Reminder' : '') +
-			(location ? ' · ' + location.name : '') +
+			(backdropName ? ' · ' + backdropName : '') +
 			(eraLabels ? ' · ' + eraLabels.join(' · ') : '')
 	);
 
@@ -78,7 +80,7 @@
 	]}
 	style:left={x + 'px'}
 	style:top={y + 'px'}
-	style:--location-fill={location?.color}
+	style:--backdrop-fill={backdropColor}
 	aria-label={label}
 	aria-pressed={day === selected}
 	aria-current={day === today ? 'date' : undefined}
@@ -96,7 +98,7 @@
 
 <style>
 	.day {
-		--day-shade: var(--location-fill, var(--grid-day-color));
+		--day-shade: var(--backdrop-fill, var(--grid-day-color));
 		grid-template-columns: minmax(0, 1fr);
 		position: absolute;
 		z-index: 1;

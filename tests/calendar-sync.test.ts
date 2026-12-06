@@ -14,7 +14,7 @@ function deferred<T>() {
 const ok = () => Response.json({});
 const day = '2026-11-17';
 const view = (data: CalendarData) => ({
-	base: { data: emptyCalendar(), eraSummaries: {}, locationSummaries: {} },
+	base: { data: emptyCalendar(), eraSummaries: {}, backdropSummaries: {} },
 	days: data
 });
 const snapshot = (data = emptyCalendar()) => ({
@@ -121,7 +121,7 @@ test('rejected edits refresh authoritative state and do not block later writes',
 
 test('a stale refresh cannot overwrite an edit even after that edit has saved', async () => {
 	const initial = emptyCalendar();
-	const latest = { ...initial, notes: { [day]: 'Newer edit' }, emojis: { [day]: '🎉' } };
+	const latest = { ...initial, notes: { [day]: 'Newer edit' }, dayIcons: { [day]: 'Star' } };
 	const stale = deferred<Response>();
 	let reads = 0;
 	const sync = createCalendarSync(

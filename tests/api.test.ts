@@ -1,18 +1,18 @@
 import { test, expect } from 'bun:test';
 import { emptyCalendar } from '../src/lib/calendar-records';
 import {
+	mutateBackdropDays,
 	mutateDayIcon,
 	mutateDayMeasure,
+	mutateDeleteBackdrop,
 	mutateDeleteEra,
-	mutateDeleteLocation,
 	mutateDeleteMeasure,
 	mutateDeleteReminder,
 	mutateEraMarks,
 	mutateEraValue,
-	mutateLocationDays,
 	mutateNutrition,
+	mutateSaveBackdrop,
 	mutateSaveEra,
-	mutateSaveLocation,
 	mutateSaveMeasure,
 	mutateSaveReminder,
 	mutateWidgetSettings,
@@ -46,7 +46,6 @@ test('calendar views return bounded day details and validate unchanged revisions
 		store.update((data) => ({
 			...data,
 			notes: { [day]: 'Visible', [older]: 'Archive' },
-			emojis: { [older]: '⭐' },
 			dayIcons: { [older]: 'Dumbbell', [neighbor]: 'Database' },
 			eras: [{ id: 'era', name: 'Era', description: '', archived: false, linkedValue: 'number' }],
 			eraDays: { [older]: { era: { marked: true, values: { number: 9 } } } }
@@ -142,7 +141,7 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			archived: false,
 			linkedValue: 'number' as const
 		};
-		const location = {
+		const backdrop = {
 			id: 'home',
 			name: 'Home',
 			description: '',
@@ -185,8 +184,8 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 			(d) => mutateSaveEra(d, era),
 			(d) => mutateEraMarks(d, era.id, [day], []),
 			(d) => mutateEraValue(d, '2026-11-16', era.id, 'number', 4),
-			(d) => mutateSaveLocation(d, location),
-			(d) => mutateLocationDays(d, location.id, [day, '2026-11-16']),
+			(d) => mutateSaveBackdrop(d, backdrop),
+			(d) => mutateBackdropDays(d, backdrop.id, [day, '2026-11-16']),
 			(d) => mutateSaveReminder(d, reminder)
 		]);
 
@@ -202,7 +201,7 @@ test('UI semantic requests reproduce all app data and can be retried safely', as
 		const backward = applyMutations(forward.data, [
 			(d) => mutateDayIcon(d, day, null),
 			(d) => mutateDeleteEra(d, era.id),
-			(d) => mutateDeleteLocation(d, location.id),
+			(d) => mutateDeleteBackdrop(d, backdrop.id),
 			(d) => mutateDeleteMeasure(d, measure.id),
 			(d) => mutateDeleteReminder(d, reminder.id),
 			(d) => mutateWidgetSettings(d, 'steps', { skin: 'simple', visibility: 'available' })
