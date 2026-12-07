@@ -27,6 +27,13 @@ export function validate(data: unknown): asserts data is CalendarData {
 	if (!v.safeParse(calendarDataSchema, data).success) throw new Error('Invalid calendar data');
 }
 
+type TimerIntervalReceipt = {
+	eraId: string;
+	date: DateKey;
+	minutes: number;
+	totalMinutes: number;
+};
+
 export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 	if (dirname(path) !== '.') mkdirSync(dirname(path), { recursive: true });
 	const db = new Database(path, { create: true });
@@ -110,6 +117,20 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 			db.exec('PRAGMA user_version=8');
 		}
 	}).immediate();
+
+	db.exec(`CREATE TABLE IF NOT EXISTS timer_intervals (
+		id TEXT PRIMARY KEY NOT NULL,
+		eraId TEXT NOT NULL,
+		date TEXT NOT NULL,
+		minutes INTEGER NOT NULL,
+		totalMinutes INTEGER NOT NULL
+	)`);
+	const readTimerInterval = db.query<TimerIntervalReceipt, [string]>(
+		'SELECT eraId, date, minutes, totalMinutes FROM timer_intervals WHERE id=?'
+	);
+	const insertTimerInterval = db.query(
+		'INSERT INTO timer_intervals (id, eraId, date, minutes, totalMinutes) VALUES (?, ?, ?, ?, ?)'
+	);
 
 	const list = db.query<{ key: string; value: string }, []>(
 		'SELECT key,value FROM records ORDER BY rowid'
@@ -404,6 +425,10 @@ export function openCalendar(path = process.env.ERA_DB ?? 'data/era.sqlite') {
 		readEraDays: () => decode(eraDayRows()).eraDays,
 		readBackdropDays: () => decode(backdropDayRows()).backdropDays,
 		readEraHistory,
+		readTimerInterval: (id: string) => readTimerInterval.get(id),
+		recordTimerInterval: (id: string, receipt: TimerIntervalReceipt) => {
+			insertTimerInterval.run(id, receipt.eraId, receipt.date, receipt.minutes, receipt.totalMinutes);
+		},
 		readCounterHistory: (id: CounterId) => decode(counterHistoryRows([id])),
 		readByKeys: (keys: readonly string[][]) =>
 			decode(byKeys.all(JSON.stringify(keys.map((key) => JSON.stringify(key))))),

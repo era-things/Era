@@ -4,6 +4,42 @@ import { eraPalette } from '../src/lib/eras';
 import { addDays } from '../src/lib/calendar';
 import { apiTestClient } from './api-client-helper';
 
+test('timer uploads add to today’s existing hours once per interval', async () => {
+	const { store, call } = apiTestClient();
+	const project = { name: 'Project', description: '', archived: false, linkedValue: 'hours', palette: 'blue' };
+	const date = currentEraDay().date;
+	const hours = 'days/' + date + '/eras/project/values/hours';
+	const upload = 'timer/eras/project/intervals/';
+	try {
+		await call('eras/project', 'PUT', project);
+		await call('eras/training', 'PUT', { ...project, name: 'Training', archived: true });
+		await call('eras/stats', 'PUT', { ...project, linkedValue: 'number' });
+		expect(await (await call('timer/eras')).json()).toEqual([
+			{ id: 'project', name: 'Project', color: '#326ca8' },
+			{ id: 'training', name: 'Training', color: '#326ca8' }
+		]);
+		expect((await call(hours, 'PUT', { value: 60 })).status).toBe(204);
+		const responses = await Promise.all([
+			call(upload + 'first', 'PUT', { minutes: 25 }),
+			call(upload + 'first', 'PUT', { minutes: 25 }),
+			call(upload + 'second', 'PUT', { minutes: 10 })
+		]);
+		for (const response of responses) expect(response.status).toBe(200);
+		const [first, retry] = await Promise.all(responses.slice(0, 2).map((response) => response.json()));
+		expect(first).toMatchObject({ date, minutes: 25 });
+		expect(retry).toEqual(first);
+		expect(store.readDay(date).eraDays[date].project.values?.hours).toBe(95);
+		expect((await call(upload + 'first', 'PUT', { minutes: 26 })).status).toBe(409);
+		expect((await call('timer/eras/training/intervals/first', 'PUT', { minutes: 25 })).status).toBe(409);
+		expect((await call('timer/eras/stats/intervals/no-hours', 'PUT', { minutes: 10 })).status).toBe(409);
+		expect((await call(upload + 'over', 'PUT', { minutes: 1400 })).status).toBe(409);
+		expect(store.readTimerInterval('over')).toBeNull();
+		expect(store.readDay(date).eraDays[date].project.values?.hours).toBe(95);
+	} finally {
+		store.db.close();
+	}
+});
+
 test('activating an era starts marking on the next day and archiving stops it', async () => {
 	const { store, call } = apiTestClient();
 	try {

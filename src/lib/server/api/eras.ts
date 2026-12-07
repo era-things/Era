@@ -1,9 +1,11 @@
 import * as v from 'valibot';
 import type { CalendarData } from '../../data-export';
+import { durationSchema, validTime } from '../../duration';
 import { eraIconSchema } from '../../era-icons';
 import {
 	ERA_DESCRIPTION_LIMIT,
 	ERA_NAME_LIMIT,
+	eraPalette,
 	eraSchema,
 	isEraValue,
 	isEraValueKind,
@@ -18,6 +20,7 @@ import { buildDatedEntityCandidate, datedEntitySchemas } from './dated-entity';
 import {
 	apiRouter,
 	dayKey,
+	fail,
 	findOr404,
 	invalid,
 	noContent,
@@ -95,7 +98,47 @@ async function updateValue(c: ApiContext) {
 	return noContent(c);
 }
 
+const timerIntervalSchema = v.strictObject({
+	minutes: v.pipe(durationSchema, v.minValue(1, 'Enter at least one minute.'))
+});
+
+async function uploadTimerInterval(c: ApiContext) {
+	const id = resourceId(c.req.param('id'));
+	const intervalId = resourceId(c.req.param('intervalId'), 'intervalId');
+	const { minutes } = parseBody(timerIntervalSchema, await readJson(c));
+	const store = c.get('store');
+	const receipt = store.transaction(() => {
+		const previous = store.readTimerInterval(intervalId);
+		if (previous) {
+			if (previous.eraId !== id || previous.minutes !== minutes)
+				fail(409, 'timer_interval_conflict', 'This interval was already uploaded with different details.');
+			return previous;
+		}
+
+		const { date } = currentEraDay();
+		let totalMinutes = minutes;
+		store.updateDay(date, (data) => {
+			if (findEra(data, id).linkedValue !== 'hours')
+				fail(409, 'era_hours_unavailable', 'This era no longer tracks hours.');
+			totalMinutes += data.eraDays[date]?.[id]?.values?.hours ?? 0;
+			if (!validTime(totalMinutes))
+				fail(409, 'era_hours_limit', 'Adding this interval would exceed 24 hours for today.');
+			return { ...data, eraDays: setEraValue(data.eraDays, date, id, 'hours', totalMinutes) };
+		});
+		const recorded = { eraId: id, date, minutes, totalMinutes };
+		store.recordTimerInterval(intervalId, recorded);
+		return recorded;
+	});
+	return reply(c, receipt);
+}
+
 export const eraRoutes = apiRouter()
+	.get('/timer/eras', (c) =>
+		reply(c, c.get('store').readGlobals().eras
+			.filter(({ linkedValue }) => linkedValue === 'hours')
+			.map((era) => ({ id: era.id, name: era.name, color: eraPalette(era).bright })))
+	)
+	.put('/timer/eras/:id/intervals/:intervalId', uploadTimerInterval)
 	.get('/eras', (c) => reply(c, { eras: c.get('store').readGlobals().eras }))
 	.get('/eras/:id', (c) => {
 		const store = c.get('store');
