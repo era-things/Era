@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import BarChart2 from '@lucide/svelte/icons/bar-chart-2';
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import CalendarCheck2 from '@lucide/svelte/icons/calendar-check-2';
@@ -7,11 +8,17 @@
 	import MoveHorizontal from '@lucide/svelte/icons/move-horizontal';
 	import Sigma from '@lucide/svelte/icons/sigma';
 	import { formatDuration } from '../duration';
-	import { eraPalette, type eraStats, type Era } from '../eras';
+	import { eraPalette, type Era, type EraStats } from '../eras';
 
 	const numberFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 });
 	const averageDetail = (count: number, kind: 'linked' | 'logged') =>
 		`Average across ${count} ${kind} ${count === 1 ? 'day' : 'days'}`;
+	const formatUnitValue = (value: number, unit?: string) => {
+		const formatted = numberFormat.format(value);
+		if (!unit) return formatted;
+		const resolvedUnit = unit === 'commits' && Math.abs(value) === 1 ? 'commit' : unit;
+		return `${formatted} ${resolvedUnit}`;
+	};
 
 	let {
 		era,
@@ -21,7 +28,7 @@
 	}: {
 		era: Era;
 		dayCount: number;
-		stats: ReturnType<typeof eraStats>;
+		stats: EraStats | undefined;
 		idPrefix: string;
 	} = $props();
 
@@ -84,18 +91,32 @@
 				`${stats.on} / ${stats.count}`
 			)}
 		{:else}
-			{@render statistic(Sigma, 'Total', numberFormat.format(stats.total))}
-			{@render statistic(
-				BarChart2,
-				'Average',
-				numberFormat.format(stats.average),
-				averageDetail(stats.count, 'logged')
-			)}
-			{@render statistic(
-				MoveHorizontal,
-				'Minimum–maximum',
-				`${numberFormat.format(stats.min)}–${numberFormat.format(stats.max)}`
-			)}
+			{#if !stats.omitTotal}
+				{@render statistic(Sigma, 'Total', formatUnitValue(stats.total, stats.unit))}
+			{/if}
+			{#if stats.showDelta}
+				{@render statistic(
+					ArrowUpDown,
+					'Full delta',
+					`Δ ${formatUnitValue(stats.max - stats.min, stats.unit)}`,
+					`High–low delta across ${stats.count} logged ${stats.count === 1 ? 'day' : 'days'}`
+				)}
+			{/if}
+			{#if !stats.omitAverage}
+				{@render statistic(
+					BarChart2,
+					'Average',
+					formatUnitValue(stats.average, stats.unit),
+					averageDetail(stats.count, 'logged')
+				)}
+			{/if}
+			{#if !stats.omitMinMax}
+				{@render statistic(
+					MoveHorizontal,
+					'Minimum–maximum',
+					`${numberFormat.format(stats.min)}–${formatUnitValue(stats.max, stats.unit)}`
+				)}
+			{/if}
 		{/if}
 	</dl>
 {/if}

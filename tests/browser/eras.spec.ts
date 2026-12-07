@@ -136,10 +136,6 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await winterCard.getByRole('button', { name: 'Mark days', exact: true }).click();
 	const history = winterCard.getByRole('region', { name: 'Era history' });
 	const list = history.getByRole('list', { name: 'Linked days' });
-	await expect(history.getByRole('button', { name: 'Days 3' })).toHaveAttribute(
-		'aria-expanded',
-		'true'
-	);
 	await expect(list.getByRole('link')).toHaveCount(3);
 	await list.locator(`a[href$="&day=${yesterday}"]`).click();
 	await expect(page).toHaveURL(new RegExp(`/eras\\?era=[^&]+&day=${yesterday}$`));
@@ -345,4 +341,103 @@ test('era icons can be searched, set on creation, and edited independently of th
 	await expect
 		.poll(() => icon.locator('use').evaluate((node) => (node as SVGUseElement).getBBox().width))
 		.toBeGreaterThan(0);
+});
+
+test('history grid tumbler switches between day of month and linked value and persists', async ({
+	page,
+	request
+}) => {
+	const today = await fetchToday(request);
+	const [dayZero, dayMarked, dayHours, dayWhole] = [-4, -3, -2, -1].map((offset) =>
+		addDays(today, offset)
+	);
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [
+			{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'hours' },
+			{ id: 'plain', name: 'Plain', description: '', archived: false, linkedValue: 'none' },
+			{ id: 'rest', name: 'Rest', description: '', archived: false, linkedValue: 'sleep' },
+			{ id: 'mass', name: 'Mass', description: '', archived: false, linkedValue: 'weight' },
+			{ id: 'code', name: 'Code', description: '', archived: false, linkedValue: 'github-commits' }
+		],
+		eraDays: {
+			[dayZero]: { project: { marked: true, values: { hours: 0 } }, plain: { marked: true } },
+			[dayMarked]: { project: { marked: true }, mass: { marked: true }, code: { marked: true } },
+			[dayHours]: { project: { marked: true, values: { hours: 95 } } },
+			[dayWhole]: {
+				project: { marked: true, values: { hours: 120 } },
+				rest: { marked: true },
+				mass: { marked: true },
+				code: { marked: true }
+			}
+		},
+		counters: {
+			[dayMarked]: { weight: 71.2 },
+			[dayWhole]: { weight: 73 }
+		},
+		githubActivity: {
+			[dayMarked]: { commits: 2, additions: 10, deletions: 4 },
+			[dayWhole]: { commits: 4, additions: 20, deletions: 5 }
+		},
+		sleep: {
+			[dayWhole]: { start: 1410, end: 420, duration: 450 }
+		}
+	});
+	await gotoReady(page, '/eras?era=project');
+	const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
+	const tags = drawer.getByRole('tablist', { name: 'Select era' });
+	const projectCard = drawer.getByRole('article', { name: 'Project' });
+	const plainCard = drawer.getByRole('article', { name: 'Plain' });
+	const restCard = drawer.getByRole('article', { name: 'Rest' });
+	const massCard = drawer.getByRole('article', { name: 'Mass' });
+	const codeCard = drawer.getByRole('article', { name: 'Code' });
+	const toggle = projectCard.getByRole('group', { name: 'Cell display' });
+	const dateBtn = toggle.getByRole('button', { name: 'Date', exact: true });
+	const valueBtn = toggle.getByRole('button', { name: 'Value', exact: true });
+	const tile = (card: typeof projectCard, date: string) =>
+		card.locator(`a[href$="&day=${date}"]`);
+
+	await expect(dateBtn).toHaveAttribute('aria-pressed', 'true');
+	await expect(valueBtn).toHaveAttribute('aria-pressed', 'false');
+	await expect(tile(projectCard, dayHours)).toHaveText(String(Number(dayHours.slice(-2))));
+
+	await valueBtn.click();
+	await expect(dateBtn).toHaveAttribute('aria-pressed', 'false');
+	await expect(valueBtn).toHaveAttribute('aria-pressed', 'true');
+	await expect(tile(projectCard, dayZero)).toHaveText('0');
+	await expect(tile(projectCard, dayMarked)).toHaveText('');
+	await expect(tile(projectCard, dayHours)).toHaveText('1.6');
+	await expect(tile(projectCard, dayWhole)).toHaveText('2');
+
+	await tags.getByRole('tab', { name: 'Rest', exact: true }).click();
+	await expect(tile(restCard, dayWhole)).toHaveText('7.5');
+	await expect(restCard.getByTitle('Total time').locator('dd')).toHaveText('7h 30m');
+
+	await tags.getByRole('tab', { name: 'Mass', exact: true }).click();
+	await expect(massCard.getByTitle('Full delta').locator('dd')).toHaveText('Δ 1.8 kg');
+	await expect(massCard.getByTitle('Minimum–maximum').locator('dd')).toHaveText('71.2–73 kg');
+	await expect(massCard.getByTitle('Average', { exact: true })).toHaveCount(0);
+
+	await tags.getByRole('tab', { name: 'Code', exact: true }).click();
+	await expect(codeCard.getByTitle('Total', { exact: true }).locator('dd')).toHaveText('6 commits');
+	await expect(codeCard.getByTitle('Average', { exact: true }).locator('dd')).toHaveText('3 commits');
+	await expect(codeCard.getByTitle('Minimum–maximum')).toHaveCount(0);
+
+	await tags.getByRole('tab', { name: 'Plain', exact: true }).click();
+	await expect(plainCard.getByRole('group', { name: 'Cell display' })).toHaveCount(0);
+	await expect(tile(plainCard, dayZero)).toHaveText(String(Number(dayZero.slice(-2))));
+
+	await page.reload();
+	await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+	await tags.getByRole('tab', { name: 'Project', exact: true }).click();
+	await expect(valueBtn).toHaveAttribute('aria-pressed', 'true');
+	await expect(tile(projectCard, dayHours)).toHaveText('1.6');
+
+	await dateBtn.click();
+	await expect(dateBtn).toHaveAttribute('aria-pressed', 'true');
+	await expect(tile(projectCard, dayHours)).toHaveText(String(Number(dayHours.slice(-2))));
+	await expect(projectCard.locator('.history-month h3').last()).toContainText(
+		/ - \d+(\.\d+)? hours?$/
+	);
+	await expect(projectCard.locator('.history-scroll-dot')).toHaveCount(0);
 });

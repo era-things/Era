@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import { addDays, daysBetween, isDateKey, type DateKey } from './calendar';
 import { durationSchema, formatDuration } from './duration';
 import { eraIconSchema } from './era-icons';
-import { ERA_WIDGET_SOURCE_IDS } from './era-widget-values';
+import { ERA_WIDGET_SOURCE_IDS, eraWidgetSourceFor } from './era-widget-values';
 import { eraColorSchema, paletteFor } from './measures';
 import {
 	dateKeySchema,
@@ -87,7 +87,137 @@ export function eraValueLabel(kind: EraLinkedValue, entry: EraDay): string {
 	return kind === 'hours' ? formatDuration(value) : String(value);
 }
 
-export function eraStats(kind: EraLinkedValue, entries: Iterable<EraDay>) {
+const cellNumberFormat = new Intl.NumberFormat('en-US', {
+	maximumFractionDigits: 1,
+	useGrouping: false
+});
+const sumNumberFormat = new Intl.NumberFormat('en-US', {
+	maximumFractionDigits: 1
+});
+const compactCellNumberFormat = new Intl.NumberFormat('en-US', {
+	notation: 'compact',
+	maximumFractionDigits: 1
+});
+
+function formatOneDecimal(value: number, formatter: Intl.NumberFormat): string {
+	if (!Number.isFinite(value)) return '';
+	const rounded = Math.round(value * 10) / 10;
+	return formatter.format(rounded === 0 ? 0 : rounded);
+}
+
+function formatCellNumber(value: number): string {
+	if (!Number.isFinite(value)) return '';
+	if (Math.abs(value) >= 1000) return compactCellNumberFormat.format(value);
+	return formatOneDecimal(value, cellNumberFormat);
+}
+
+/** Format a linked era or widget value for display inside a compact history grid cell. */
+export function formatEraCellValue(
+	kind: EraLinkedValue,
+	value: number | boolean | undefined
+): string {
+	if (kind === 'none' || value === undefined) return '';
+	if (typeof value === 'boolean') return value ? 'On' : 'Off';
+	const displayValue =
+		kind === 'hours' || eraWidgetSourceFor(kind)?.unit === 'min' ? value / 60 : value;
+	return formatCellNumber(displayValue);
+}
+
+/** Summarize all logged linked values for one month in the era history grid. */
+export function formatEraMonthSum(
+	kind: EraLinkedValue,
+	values: Iterable<number | boolean | undefined>
+): string {
+	if (kind === 'none') return '';
+	if (kind === 'boolean') {
+		let on = 0;
+		let count = 0;
+		for (const value of values) {
+			if (typeof value !== 'boolean') continue;
+			count++;
+			if (value) on++;
+		}
+		return count ? `${on} / ${count}` : '';
+	}
+	const source = eraWidgetSourceFor(kind);
+	if (source?.interpolatedCounter) {
+		let min = Infinity;
+		let max = -Infinity;
+		for (const value of values) {
+			if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+			min = Math.min(min, value);
+			max = Math.max(max, value);
+		}
+		if (min > max) return '';
+		const formatted = formatOneDecimal(max - min, sumNumberFormat);
+		return source.unit ? `Δ ${formatted} ${source.unit}` : `Δ ${formatted}`;
+	}
+	let total = 0;
+	let count = 0;
+	for (const value of values) {
+		if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+		total += value;
+		count++;
+	}
+	if (!count) return '';
+	if (kind === 'hours' || source?.unit === 'min') {
+		const hours = total / 60;
+		const rounded = Math.round(hours * 10) / 10;
+		const formatted = sumNumberFormat.format(rounded === 0 ? 0 : rounded);
+		return `${formatted} ${Math.abs(rounded) === 1 ? 'hour' : 'hours'}`;
+	}
+	const formatted = formatOneDecimal(total, sumNumberFormat);
+	if (!source?.unit) return formatted;
+	if (source.unit === 'commits') {
+		const rounded = Math.round(total * 10) / 10;
+		return `${formatted} ${Math.abs(rounded) === 1 ? 'commit' : 'commits'}`;
+	}
+	return `${formatted} ${source.unit}`;
+}
+
+export type EraStats =
+	| { kind: 'boolean'; on: number; count: number }
+	| {
+			kind: 'hours' | 'number';
+			total: number;
+			average: number;
+			min: number;
+			max: number;
+			count: number;
+			unit?: string;
+			omitTotal?: boolean;
+			omitAverage?: boolean;
+			omitMinMax?: boolean;
+			showDelta?: boolean;
+	  };
+
+function numericEraStats(
+	kind: 'hours' | 'number',
+	values: readonly number[],
+	options?: {
+		unit?: string;
+		omitTotal?: boolean;
+		omitAverage?: boolean;
+		omitMinMax?: boolean;
+		showDelta?: boolean;
+	}
+): EraStats | undefined {
+	if (!values.length) return;
+	let total = 0;
+	let min = values[0];
+	let max = min;
+	for (const value of values) {
+		total += value;
+		min = Math.min(min, value);
+		max = Math.max(max, value);
+	}
+	const average = Number.isFinite(total)
+		? total / values.length
+		: values.reduce((sum, value) => sum + value / values.length, 0);
+	return { kind, total, average, min, max, count: values.length, ...options };
+}
+
+export function eraStats(kind: EraLinkedValue, entries: Iterable<EraDay>): EraStats | undefined {
 	if (!isEraValueKind(kind)) return;
 	if (kind === 'boolean') {
 		let on = 0;
@@ -106,19 +236,31 @@ export function eraStats(kind: EraLinkedValue, entries: Iterable<EraDay>) {
 		const value = entry.values?.[kind];
 		if (value !== undefined) values.push(value);
 	}
-	if (!values.length) return;
-	let total = 0;
-	let min = values[0];
-	let max = min;
-	for (const value of values) {
-		total += value;
-		min = Math.min(min, value);
-		max = Math.max(max, value);
+	return numericEraStats(kind, values);
+}
+
+/** Compute overall stats from widget history readings for a widget-linked era. */
+export function eraWidgetStats(
+	kind: EraLinkedValue,
+	rows: Iterable<{ widgetValue?: number; widgetValueInterpolated?: true }>
+): EraStats | undefined {
+	const source = eraWidgetSourceFor(kind);
+	if (!source) return;
+	const values: number[] = [];
+	for (const row of rows) {
+		if (row.widgetValue !== undefined && !row.widgetValueInterpolated) {
+			values.push(row.widgetValue);
+		}
 	}
-	const average = Number.isFinite(total)
-		? total / values.length
-		: values.reduce((sum, value) => sum + value / values.length, 0);
-	return { kind, total, average, min, max, count: values.length };
+	const statsKind = source.unit === 'min' ? 'hours' : 'number';
+	const isContinuous = Boolean(source.interpolatedCounter);
+	return numericEraStats(statsKind, values, {
+		unit: statsKind === 'number' && source.unit ? source.unit : undefined,
+		omitTotal: isContinuous,
+		omitAverage: isContinuous,
+		omitMinMax: source.id === 'github-commits',
+		showDelta: isContinuous
+	});
 }
 
 function writeEntry(days: EraDays, date: DateKey, id: string, entry: EraDay) {

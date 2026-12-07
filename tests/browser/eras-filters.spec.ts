@@ -275,8 +275,6 @@ extendedTimelineTest(
 		await expect(square(older)).toHaveAccessibleName(
 			/Pet Project \(1h 35m\) · Winter Arc · Study \(On\)$/
 		);
-		const projectDays = projectCard.getByRole('button', { name: 'Days 3' });
-		await expect(projectDays).toHaveAttribute('aria-expanded', 'true');
 		await expect(projectCard.getByRole('list', { name: 'Linked days' })).toBeVisible();
 		await expect(projectCard.locator('.history-month h3')).toHaveCount(
 			new Set([newest, marked, older].map((date) => date.slice(0, 7))).size
@@ -292,10 +290,7 @@ extendedTimelineTest(
 		await expect(highDay).not.toHaveCSS('background-color', lowColor);
 		await expect(storyDay).not.toHaveCSS('background-color', lowColor);
 		await winterTag.click();
-		await expect(winterCard.getByRole('button', { name: 'Days 3' })).toHaveAttribute(
-			'aria-expanded',
-			'true'
-		);
+		await expect(winterCard.getByRole('list', { name: 'Linked days' })).toBeVisible();
 		await projectTag.click();
 
 		await expect(trigger).toHaveText('Hours (1)');

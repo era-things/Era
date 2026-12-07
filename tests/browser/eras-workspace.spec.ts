@@ -137,7 +137,7 @@ test('active eras move to the front of the tags and selection survives reload', 
 	await stackTab.click();
 	await expect(second).toHaveAttribute('aria-selected', 'true');
 	await expect(active).toBeChecked();
-	await expect(drawer.getByText('Auto-marks daily')).toBeVisible();
+	await expect(drawer.getByText('Auto-marks daily')).toHaveCount(0);
 	await drawer.getByRole('button', { name: 'Mark today', exact: true }).click();
 	await expect(drawer.getByRole('button', { name: 'Mark today', exact: true })).toHaveCount(0);
 	await expect(titles).toHaveText(['Second era']);
@@ -212,13 +212,11 @@ extendedTimelineTest(
 		await expect(drawer).toHaveCSS('overflow-y', 'auto');
 		await expect(editor).toBeHidden();
 		const list = drawer.getByRole('list', { name: 'Linked days' });
-		const days = drawer.getByRole('button', { name: `Days ${dayCount}`, exact: true });
 		const oldestDate = addDays(today, 1 - dayCount);
 		const bottomGap = () =>
 			list.evaluate((element) =>
 				Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop)
 			);
-		await expect(days).toHaveAttribute('aria-expanded', 'true');
 		await expect(list.getByRole('link')).toHaveCount(dayCount);
 		await expect(list).toHaveCSS('overflow-y', 'auto');
 		await expect(list.locator('time').first()).toHaveAttribute('datetime', oldestDate);
@@ -238,10 +236,17 @@ extendedTimelineTest(
 		expect(leftGap).toBeLessThanOrEqual(3);
 		expect(rightGap).toBeLessThanOrEqual(3);
 		const timelineTop = (await timeline.boundingBox())!.y;
+		const dot = drawer.locator('.history-scroll-dot');
+		const listBox = (await list.boundingBox())!;
+		const cardBox = (await drawer.getByRole('article', { name: 'Pet Project' }).boundingBox())!;
+		const dotAtBottom = (await dot.boundingBox())!;
+		expect(dotAtBottom.x).toBeGreaterThanOrEqual(listBox.x + listBox.width);
+		expect(dotAtBottom.x + dotAtBottom.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
 		await list.evaluate((element) => {
 			element.scrollTop = 0;
 		});
 		expect(await bottomGap()).toBeGreaterThan(0);
+		await expect.poll(async () => (await dot.boundingBox())!.y).toBeLessThan(dotAtBottom.y);
 		expect((await timeline.boundingBox())!.y).toBe(timelineTop);
 		const oldest = list.locator(`a[href$="&day=${oldestDate}"]`);
 		await oldest.click();
@@ -249,11 +254,7 @@ extendedTimelineTest(
 		await expect(editor.locator('time')).toBeInViewport();
 		await expect(stackTab).toHaveAttribute('aria-selected', 'false');
 		await stackTab.click();
-		await days.click();
-		await expect(list).toHaveCount(0);
-		await days.click();
 		await expect(list.getByRole('link')).toHaveCount(dayCount);
-		await expect.poll(bottomGap).toBeLessThan(1);
 	}
 );
 

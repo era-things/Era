@@ -1,3 +1,7 @@
+<script module lang="ts">
+	export type HistoryCellMode = 'day' | 'value';
+</script>
+
 <script lang="ts">
 	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
@@ -6,21 +10,54 @@
 	import type { EraHistory, EraHistoryRow } from '../calendar-view';
 	import { eraIconLabel, eraIconName } from '../era-icons';
 	import { eraWidgetSourceFor, eraWidgetValueLabel } from '../era-widget-values';
-	import { eraValueLabel, isEraValueKind, type Era } from '../eras';
+	import {
+		eraValueLabel,
+		formatEraCellValue,
+		formatEraMonthSum,
+		isEraValueKind,
+		type Era
+	} from '../eras';
 	import type { Palette } from '../measures';
-	import { createRemoteQuery } from '../remote-query.svelte';
 	import EraIcon from './EraIcon.svelte';
 
-	let { era, palette, id }: { era: Era; palette: Palette; id: string } = $props();
+	type HistoryQuery = {
+		readonly data: EraHistory;
+		readonly loading: boolean;
+		readonly error: boolean;
+		retry: () => void;
+	};
+
+	let {
+		era,
+		palette,
+		cellMode = 'day',
+		history,
+		id
+	}: {
+		era: Era;
+		palette: Palette;
+		cellMode?: HistoryCellMode;
+		history: HistoryQuery;
+		id: string;
+	} = $props();
 	const app = getAppState();
 	let scroller = $state<HTMLUListElement>();
 	let positioned = false;
-	const history = createRemoteQuery<EraHistory>({ rows: [] }, async (signal) => {
-		app.revision;
-		const response = await fetch(`/api/eras/${era.id}/history`, { signal });
-		if (!response.ok) throw new Error('History unavailable');
-		return response.json();
-	});
+	let scrollable = $state(false);
+	let scrollProgress = $state(0);
+	const showingValue = $derived(cellMode === 'value' && era.linkedValue !== 'none');
+
+	function updateScrollIndicator() {
+		if (!scroller) return;
+		const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+		if (maxScroll <= 1) {
+			scrollable = false;
+			scrollProgress = 0;
+			return;
+		}
+		scrollable = true;
+		scrollProgress = Math.max(0, Math.min(1, scroller.scrollTop / maxScroll));
+	}
 
 	const months = $derived.by(() => {
 		const groups = new Map<string, EraHistoryRow[]>();
@@ -33,9 +70,18 @@
 		return groups;
 	});
 	$effect(() => {
-		if (positioned || !scroller || !history.data.rows.length) return;
-		scroller.scrollTop = scroller.scrollHeight;
-		positioned = true;
+		const element = scroller;
+		history.data.rows;
+		if (!element) return;
+		if (!positioned && history.data.rows.length) {
+			element.scrollTop = element.scrollHeight;
+			positioned = true;
+		}
+		updateScrollIndicator();
+		if (typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(updateScrollIndicator);
+		observer.observe(element);
+		return () => observer.disconnect();
 	});
 	const source = $derived(eraWidgetSourceFor(era.linkedValue));
 	const range = $derived.by(() => {
@@ -71,46 +117,71 @@
 	}
 </script>
 
-<ul
-	{id}
-	class="history-list"
-	aria-label="Linked days"
-	aria-busy={history.loading}
-	bind:this={scroller}
->
-	{#each months as [month, dates] (month)}
-		<li class="history-month">
-			<h3>{monthYearFormat.format(asDate(dates[0].date))}</h3>
-			<ul class="history-grid">
-				{#each dates as row (row.date)}
-					{@const { date, entry, icon, preview } = row}
-					{@const value = linkedValue(row)}
-					{@const valueLabel =
-						source && typeof value === 'number'
-							? eraWidgetValueLabel(source, { value, interpolated: row.widgetValueInterpolated })
-							: eraValueLabel(era.linkedValue, entry)}
-					{@const label = [formatDate(date), icon && eraIconLabel(eraIconName(icon)), valueLabel].filter(Boolean).join(' · ')}
-					<li>
-						<a
-							class="day-tile history-tile"
-							href={eraHref(page.url.pathname, era.id, date)}
-							style:--day-shade={tileColor(value)}
-							aria-label={label}
-							aria-describedby={preview ? `${id}-${date}` : undefined}
-							aria-current={date === app.today ? 'date' : undefined}
-							title={preview ? `${label}\n${preview}` : label}
-						>
-							<time aria-hidden="true" datetime={date}>
-								{#if icon}<EraIcon {icon} size={14} />{:else}{Number(date.slice(-2))}{/if}
-							</time>
-						</a>
-						{#if preview}<span id={`${id}-${date}`} hidden>{preview}</span>{/if}
-					</li>
-				{/each}
-			</ul>
-		</li>
-	{/each}
-</ul>
+<div class="history-scroll-frame">
+	<ul
+		{id}
+		class="history-list"
+		aria-label="Linked days"
+		aria-busy={history.loading}
+		bind:this={scroller}
+		onscroll={updateScrollIndicator}
+	>
+		{#each months as [month, dates] (month)}
+			{@const monthSum = formatEraMonthSum(era.linkedValue, dates.map(linkedValue))}
+			<li class="history-month">
+				<h3>
+					<span>{monthYearFormat.format(asDate(dates[0].date))}</span>{#if monthSum}<span class="month-sum">{' - '}{monthSum}</span>{/if}
+				</h3>
+				<ul class="history-grid">
+					{#each dates as row (row.date)}
+						{@const { date, entry, icon, preview } = row}
+						{@const value = linkedValue(row)}
+						{@const valueLabel =
+							source && typeof value === 'number'
+								? eraWidgetValueLabel(source, { value, interpolated: row.widgetValueInterpolated })
+								: eraValueLabel(era.linkedValue, entry)}
+						{@const label = [formatDate(date), icon && eraIconLabel(eraIconName(icon)), valueLabel]
+							.filter(Boolean)
+							.join(' · ')}
+						{@const cellText = showingValue ? formatEraCellValue(era.linkedValue, value) : ''}
+						<li>
+							<a
+								class="day-tile history-tile"
+								href={eraHref(page.url.pathname, era.id, date)}
+								style:--day-shade={tileColor(value)}
+								aria-label={label}
+								aria-describedby={preview ? `${id}-${date}` : undefined}
+								aria-current={date === app.today ? 'date' : undefined}
+								title={preview ? `${label}\n${preview}` : label}
+							>
+								{#if showingValue}
+									<span
+										class={[
+											'history-cell-value',
+											cellText.length === 4 && 'compact',
+											cellText.length >= 5 && 'tight'
+										]}
+										aria-hidden="true">{cellText}</span
+									>
+								{:else}
+									<time aria-hidden="true" datetime={date}>
+										{#if icon}<EraIcon {icon} size={14} />{:else}{Number(date.slice(-2))}{/if}
+									</time>
+								{/if}
+							</a>
+							{#if preview}<span id={`${id}-${date}`} hidden>{preview}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			</li>
+		{/each}
+	</ul>
+	{#if scrollable}
+		<div class="history-scroll-track" aria-hidden="true">
+			<span class="history-scroll-dot" style:--scroll-progress={scrollProgress}></span>
+		</div>
+	{/if}
+</div>
 {#if history.error}
 	<p role="alert">
 		Could not load linked days.
@@ -119,13 +190,36 @@
 {/if}
 
 <style>
-	.history-list {
+	.history-scroll-frame {
+		position: relative;
 		margin-top: 8px;
-		max-block-size: min(18rem, 40dvh);
+	}
+	.history-list {
+		max-block-size: min(26rem, 54dvh);
+		padding-bottom: min(9rem, 22dvh);
 		overflow-y: auto;
 		overscroll-behavior-y: contain;
-		scrollbar-gutter: stable;
+		scrollbar-width: none;
 		scroll-padding-top: 24px;
+	}
+	.history-list::-webkit-scrollbar {
+		display: none;
+	}
+	.history-scroll-track {
+		position: absolute;
+		inset-block: 4px;
+		inset-inline-end: -8.5px;
+		width: 5px;
+		pointer-events: none;
+	}
+	.history-scroll-dot {
+		position: absolute;
+		inset-inline-start: 0;
+		top: calc(var(--scroll-progress, 0) * (100% - 5px));
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: color-mix(in srgb, var(--ink) 40%, transparent);
 	}
 	.history-month + .history-month {
 		margin-top: 8px;
@@ -138,6 +232,10 @@
 		background: var(--paper);
 		color: var(--muted);
 		font-size: 12px;
+	}
+	.month-sum {
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
 	}
 	.history-grid {
 		display: grid;
@@ -157,5 +255,17 @@
 	}
 	.history-tile:hover {
 		box-shadow: inset 0 0 0 1px var(--ink);
+	}
+	.history-cell-value {
+		line-height: 1;
+		white-space: nowrap;
+	}
+	.history-cell-value.compact {
+		font-size: 9.5px;
+		letter-spacing: -0.02em;
+	}
+	.history-cell-value.tight {
+		font-size: 8px;
+		letter-spacing: -0.04em;
 	}
 </style>
