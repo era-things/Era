@@ -204,6 +204,12 @@ export function createTimelineController({
 		eraWorkspace?.scrollDayToTop();
 	}
 
+	async function selectHistoryDay(day: DateKey) {
+		if (yearOf(day) < firstYear || yearOf(day) > lastYear) rangeStart = decadeStart(day);
+		selectDay(day);
+		await focusDay(day, true, false);
+	}
+
 	async function focusDay(key: DateKey, center = false, focus = true) {
 		const element = viewport;
 		await tick();
@@ -471,6 +477,7 @@ export function createTimelineController({
 		scheduleSave,
 		jumpScroll,
 		selectDay,
+		selectHistoryDay,
 		changeRange,
 		goToToday,
 		navigateDay,

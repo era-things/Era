@@ -35,8 +35,8 @@ test('number and boolean linked values can be edited without losing a previous t
 	await expect(drawer.getByTitle('Average', { exact: true }).locator('dd')).toHaveText('6');
 	await expect(drawer.getByTitle('Minimum–maximum').locator('dd')).toHaveText('2–10');
 	const history = drawer.getByRole('list', { name: 'Linked days' });
-	await expect(history.getByRole('link')).toHaveCount(3);
-	const numericColors = await history.getByRole('link').evaluateAll((tiles) =>
+	await expect(history.locator('.history-tile')).toHaveCount(3);
+	const numericColors = await history.locator('.history-tile').evaluateAll((tiles) =>
 		tiles.map((tile) => getComputedStyle(tile).backgroundColor)
 	);
 	expect(new Set(numericColors).size).toBe(3);
@@ -136,9 +136,10 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await winterCard.getByRole('button', { name: 'Mark days', exact: true }).click();
 	const history = winterCard.getByRole('region', { name: 'Era history' });
 	const list = history.getByRole('list', { name: 'Linked days' });
-	await expect(list.getByRole('link')).toHaveCount(3);
-	await list.locator(`a[href$="&day=${yesterday}"]`).click();
-	await expect(page).toHaveURL(new RegExp(`/eras\\?era=[^&]+&day=${yesterday}$`));
+	await expect(list.locator('.history-tile')).toHaveCount(3);
+	await list.locator(`[data-date="${yesterday}"]`).click();
+	await expect(page.locator('#day-' + yesterday)).toBeVisible();
+	await page.getByRole('button', { name: 'Open day' }).click();
 	const day = page.getByRole('complementary', { name: 'Selected day' });
 	await expect(day.locator('time')).toHaveAttribute('datetime', yesterday);
 	await expect(day.getByRole('link', { name: 'Winter Arc' })).toBeVisible();
@@ -199,7 +200,8 @@ test('overlapping eras, daily time, range marking, and archive round-trip', asyn
 	await expect(filters.getByText('Archived eras', { exact: true })).toBeVisible();
 	await expect(archivedEra).toHaveAttribute('aria-pressed', 'true');
 	await archivedEra.press('Escape');
-	await projectHistory.getByRole('list', { name: 'Linked days' }).getByRole('link').click();
+	await projectHistory.getByRole('list', { name: 'Linked days' }).locator('.history-tile').click();
+	await page.getByRole('button', { name: 'Open day' }).click();
 	await expect(day.getByRole('link', { name: 'Pet Project' })).toBeVisible();
 	await day.getByRole('button', { name: 'Remove Pet Project timer' }).click();
 	await expect(day.getByRole('link', { name: 'Pet Project' })).toHaveCount(0);
@@ -384,6 +386,7 @@ test('history grid tumbler switches between day of month and linked value and pe
 		}
 	});
 	await gotoReady(page, '/eras?era=project');
+	const stackTab = page.getByRole('tab', { name: 'Eras stack' });
 	const drawer = page.getByRole('tabpanel', { name: 'Eras stack' });
 	const tags = drawer.getByRole('tablist', { name: 'Select era' });
 	const projectCard = drawer.getByRole('article', { name: 'Project' });
@@ -394,8 +397,7 @@ test('history grid tumbler switches between day of month and linked value and pe
 	const toggle = projectCard.getByRole('group', { name: 'Cell display' });
 	const dateBtn = toggle.getByRole('button', { name: 'Date', exact: true });
 	const valueBtn = toggle.getByRole('button', { name: 'Value', exact: true });
-	const tile = (card: typeof projectCard, date: string) =>
-		card.locator(`a[href$="&day=${date}"]`);
+	const tile = (card: typeof projectCard, date: string) => card.locator(`[data-date="${date}"]`);
 
 	await expect(dateBtn).toHaveAttribute('aria-pressed', 'true');
 	await expect(valueBtn).toHaveAttribute('aria-pressed', 'false');
@@ -440,4 +442,51 @@ test('history grid tumbler switches between day of month and linked value and pe
 		/ - \d+(\.\d+)? hours?$/
 	);
 	await expect(projectCard.locator('.history-scroll-dot')).toHaveCount(0);
+
+	await valueBtn.click();
+	await tile(projectCard, dayMarked).click();
+	await expect(stackTab).toHaveAttribute('aria-selected', 'true');
+	await expect(tile(projectCard, dayMarked)).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('#day-' + dayMarked)).toBeVisible();
+
+	const selectedRow = projectCard.getByRole('group', { name: 'Selected day value' });
+	await expect(selectedRow).toContainText('3 days ago');
+	await expect(selectedRow.locator('.selected-day-value')).toHaveCount(0);
+	await selectedRow.getByRole('button', { name: 'Add time', exact: true }).click();
+	const hoursInput = selectedRow.getByRole('spinbutton', { name: 'Project hours' });
+	const minutesInput = selectedRow.getByRole('spinbutton', { name: 'Project minutes' });
+	await expect(hoursInput).toBeFocused();
+	await hoursInput.fill('1');
+	await hoursInput.press('Tab');
+	await expect(minutesInput).toBeFocused();
+	await minutesInput.fill('30');
+	await minutesInput.press('Enter');
+	await expect(selectedRow).toContainText('1h 30m');
+	await expect(hoursInput).toHaveCount(0);
+	await expect(tile(projectCard, dayMarked)).toHaveText('1.5');
+	await expect(projectCard.getByTitle('Total time').locator('dd')).toHaveText('5h 05m');
+	await expect
+		.poll(async () => (await (await request.get('/api/eras/project')).json()).days[dayMarked].values)
+		.toEqual({ hours: 90 });
+
+	await selectedRow.getByRole('button', { name: 'Add time', exact: true }).click();
+	await selectedRow.getByRole('button', { name: '+15m', exact: true }).click();
+	await expect(selectedRow).toContainText('1h 45m');
+	await selectedRow.getByRole('button', { name: '+1h', exact: true }).click();
+	await expect(selectedRow).toContainText('2h 45m');
+	await selectedRow.getByRole('button', { name: 'Clear value' }).click();
+	await expect(selectedRow.locator('.selected-day-value')).toHaveCount(0);
+	await expect(tile(projectCard, dayMarked)).toHaveText('');
+	await expect(projectCard.getByTitle('Total time').locator('dd')).toHaveText('3h 35m');
+
+	await tags.getByRole('tab', { name: 'Rest', exact: true }).click();
+	await tile(restCard, dayWhole).click();
+	const restRow = restCard.getByRole('group', { name: 'Selected day value' });
+	await expect(restRow).toContainText('Yesterday');
+	await expect(restRow).toContainText('7h 30m');
+	await restRow.getByRole('button', { name: 'Add time', exact: true }).click();
+	await restRow.getByRole('spinbutton', { name: 'Rest hours' }).fill('8');
+	await restRow.getByRole('spinbutton', { name: 'Rest hours' }).press('Enter');
+	await expect(restRow).toContainText('8h 30m');
+	await expect(tile(restCard, dayWhole)).toHaveText('8.5');
 });

@@ -8,6 +8,7 @@
 		labelPrefix,
 		value,
 		maxHours = 24,
+		placeholder = '—',
 		readonly = false,
 		editable = true,
 		validateDuration,
@@ -16,6 +17,7 @@
 		labelPrefix: string;
 		value: number | null;
 		maxHours?: number;
+		placeholder?: string;
 		readonly?: boolean;
 		editable?: boolean;
 		validateDuration?: (next: number | null) => string | undefined;
@@ -58,7 +60,7 @@
 					max={unit === 'hours' ? maxHours : 59}
 					step="1"
 					inputmode="numeric"
-					placeholder="—"
+					{placeholder}
 					value={partValue}
 					{readonly}
 					{...inlineCommitHandlers}

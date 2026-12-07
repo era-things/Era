@@ -186,9 +186,11 @@
 				reminderMarked={hasReminderMarker(tl.previewDay)}
 				hoveredDay={tl.hoveredDay}
 				previewDay={tl.previewDay}
+				selectedDay={tl.selected}
 				{eraId}
 				{routeEra}
 				onSelectDay={tl.selectDay}
+				onSelectHistoryDay={tl.selectHistoryDay}
 				{timeline}
 			>
 				{#snippet timelineScrollbar()}

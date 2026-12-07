@@ -18,6 +18,7 @@
 	let open = $state(false);
 	let placeholder = $state<DateValue>(parseDate('2026-01-01'));
 	let input = $state<HTMLInputElement>();
+	let fieldWrap = $state<HTMLDivElement>();
 	let popup = $state<HTMLDivElement | null>(null);
 
 	function toDateValue(key: string): DateValue | undefined {
@@ -38,7 +39,7 @@
 
 <div class="era-form-label">
 	<label for={id + '-input'}>{label}</label>
-	<div class="field-wrap">
+	<div class="field-wrap" bind:this={fieldWrap}>
 		<input
 			bind:this={input}
 			class="era-field date-input"
@@ -61,23 +62,26 @@
 			>
 				<CalendarIcon size={14} strokeWidth={1.5} aria-hidden="true" />
 			</Popover.Trigger>
-			<Popover.Content
-				bind:ref={popup}
-				class="era-popover date-popup"
-				aria-label={'Choose ' + label.toLowerCase()}
-				side="bottom"
-				sideOffset={6}
-				align="end"
-				onOpenAutoFocus={(event) => {
-					event.preventDefault();
-					requestAnimationFrame(() => {
-						if (open)
-							popup
-								?.querySelector<HTMLButtonElement>('.dates button[tabindex="0"]')
-								?.focus({ preventScroll: true });
-					});
-				}}
-			>
+			<Popover.Portal>
+				<Popover.Content
+					bind:ref={popup}
+					class="era-popover date-popup"
+					aria-label={'Choose ' + label.toLowerCase()}
+					side="bottom"
+					sideOffset={6}
+					align="start"
+					customAnchor={fieldWrap}
+					collisionPadding={8}
+					onOpenAutoFocus={(event) => {
+						event.preventDefault();
+						requestAnimationFrame(() => {
+							if (open)
+								popup
+									?.querySelector<HTMLButtonElement>('.dates button[tabindex="0"]')
+									?.focus({ preventScroll: true });
+						});
+					}}
+				>
 				<Calendar.Root
 					type="single"
 					weekStartsOn={1}
@@ -166,7 +170,8 @@
 						}}>Today</button
 					>
 				</footer>
-			</Popover.Content>
+				</Popover.Content>
+			</Popover.Portal>
 		</Popover.Root>
 	</div>
 </div>

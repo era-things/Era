@@ -152,11 +152,11 @@ extendedTimelineTest(
 		await expect(cards).toHaveCount(1);
 		await expect(studyCard.getByTitle('Days on / days logged').locator('dd')).toHaveText('1 / 2');
 		const studyDays = studyCard.getByRole('list', { name: 'Linked days' });
-		await expect(studyDays.getByRole('link', { name: /· On$/ })).toHaveCSS(
+		await expect(studyDays.getByRole('button', { name: /· On$/ })).toHaveCSS(
 			'background-color',
 			'rgb(154, 187, 139)'
 		);
-		await expect(studyDays.getByRole('link', { name: /· Off$/ })).toHaveCSS(
+		await expect(studyDays.getByRole('button', { name: /· Off$/ })).toHaveCSS(
 			'background-color',
 			'rgb(231, 239, 228)'
 		);

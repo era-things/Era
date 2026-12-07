@@ -131,9 +131,9 @@ test('an era uses one linked value and follows existing widget updates', async (
 	await gotoReady(page, '/eras?era=training');
 	const card = page.getByRole('article', { name: 'Training' });
 	const tiles = card.getByRole('list', { name: 'Linked days' });
-	const todayTile = tiles.locator(`a[href$="&day=${date}"]`);
-	const earlierTile = tiles.locator(`a[href$="&day=${yesterday}"]`);
-	const unboundedTile = tiles.locator(`a[href$="&day=${unbounded}"]`);
+	const todayTile = tiles.locator(`[data-date="${date}"]`);
+	const earlierTile = tiles.locator(`[data-date="${yesterday}"]`);
+	const unboundedTile = tiles.locator(`[data-date="${unbounded}"]`);
 	await expect(todayTile).toHaveAccessibleName(/· 12$/);
 	const choose = async (value: string) => {
 		await card.getByRole('button', { name: 'Edit', exact: true }).click();

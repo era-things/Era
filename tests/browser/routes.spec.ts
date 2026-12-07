@@ -90,7 +90,7 @@ test('Today can choose and clear a day icon independently of its era', async ({ 
 		.toBe('Dumbbell');
 
 	await gotoReady(page, '/eras?era=reading');
-	const dayTile = page.getByRole('list', { name: 'Linked days' }).getByRole('link');
+	const dayTile = page.getByRole('list', { name: 'Linked days' }).locator('.history-tile');
 	await expect(dayTile.locator('svg')).toHaveClass(/lucide-dumbbell/);
 	const cell = page.locator(`#day-${today}`);
 	await expect(cell).toHaveAccessibleName(/Dumbbell/);

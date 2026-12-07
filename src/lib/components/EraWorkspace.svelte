@@ -17,10 +17,12 @@
 		reminderMarked,
 		hoveredDay,
 		previewDay,
+		selectedDay,
 		eraId,
 		routeEra,
 		sidebarTab = $bindable<SidebarTab>('day'),
 		onSelectDay,
+		onSelectHistoryDay,
 		timelineScrollbar,
 		timeline,
 		dayEditor
@@ -31,10 +33,12 @@
 		reminderMarked: boolean;
 		hoveredDay?: DateKey;
 		previewDay: DateKey;
+		selectedDay: DateKey;
 		eraId: string | null;
 		routeEra: Era | undefined;
 		sidebarTab?: SidebarTab;
 		onSelectDay: (day: DateKey, openDay?: boolean) => void;
+		onSelectHistoryDay?: (day: DateKey) => void;
 		timelineScrollbar: Snippet;
 		timeline: Snippet<
 			[
@@ -161,8 +165,10 @@
 		bind:sidebarWidth
 		timelineWidth={eraTimelineWidth}
 		resizable={horizontal}
+		{selectedDay}
 		{eraId}
 		unavailable={eraId !== null && !routeEra}
+		{onSelectHistoryDay}
 		onPickEraRange={(id) => picker.startForEra(id)}
 		onPickBackdropRange={(id) => picker.startForBackdrop(id)}
 		{dayEditor}

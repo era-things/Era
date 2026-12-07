@@ -11,6 +11,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { Tabs } from 'bits-ui';
+	import type { DateKey } from '../calendar';
 	import { readStorage, writeStorage } from '../storage';
 	import EraStack from './EraStack.svelte';
 	import BackdropStack from './BackdropStack.svelte';
@@ -23,8 +24,10 @@
 		sidebarWidth = $bindable<number | undefined>(undefined),
 		timelineWidth,
 		resizable,
+		selectedDay,
 		eraId,
 		unavailable,
+		onSelectHistoryDay,
 		onPickEraRange,
 		onPickBackdropRange,
 		dayEditor
@@ -33,8 +36,10 @@
 		sidebarWidth?: number;
 		timelineWidth: number;
 		resizable: boolean;
+		selectedDay?: DateKey;
 		eraId: string | null;
 		unavailable: boolean;
+		onSelectHistoryDay?: (day: DateKey) => void;
 		onPickEraRange?: (id: string) => void;
 		onPickBackdropRange?: (id: string) => void;
 		dayEditor: Snippet;
@@ -176,8 +181,10 @@
 			<EraStack
 				bind:this={eraStack}
 				{unavailable}
+				{selectedDay}
 				selectedId={selectedEraId}
 				onselect={selectEra}
+				onselectday={onSelectHistoryDay}
 				onpickrange={onPickEraRange}
 			/>
 		</Tabs.Content>

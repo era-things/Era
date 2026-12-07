@@ -144,8 +144,9 @@ fullTimelineTest('Grid pins the day preview and shares the Eras sidebar', async 
 	await dayTab.press('ArrowRight');
 	await expect(stackTab).toBeFocused();
 	const project = sidebar.getByRole('article', { name: 'Project' });
-	await project.locator(`a[href$="&day=${yesterday}"]`).click();
-	await expect(page).toHaveURL('/?era=project&day=' + yesterday);
+	await project.locator(`[data-date="${yesterday}"]`).click();
+	await page.getByRole('button', { name: 'Open day' }).click();
+	await expect(day.locator('time')).toHaveAttribute('datetime', yesterday);
 	await expect(day.locator('time')).toHaveAttribute('datetime', yesterday);
 	await expect(dayTab).toHaveAttribute('aria-selected', 'true');
 
@@ -279,11 +280,11 @@ extendedTimelineTest(
 		await expect(projectCard.locator('.history-month h3')).toHaveCount(
 			new Set([newest, marked, older].map((date) => date.slice(0, 7))).size
 		);
-		const storyDay = projectCard.locator(`a[href$="&day=${marked}"]`);
+		const storyDay = projectCard.locator(`[data-date="${marked}"]`);
 		await expect(storyDay).toHaveText(String(Number(marked.slice(-2))));
 		await expect(storyDay).toHaveAccessibleDescription(/The second chapter begins\. More notes/);
-		const zeroDay = projectCard.locator(`a[href$="&day=${newest}"]`);
-		const highDay = projectCard.locator(`a[href$="&day=${older}"]`);
+		const zeroDay = projectCard.locator(`[data-date="${newest}"]`);
+		const highDay = projectCard.locator(`[data-date="${older}"]`);
 		await expect(zeroDay).toHaveAccessibleName(/0h 00m$/);
 		await expect(highDay).toHaveAccessibleName(/1h 35m$/);
 		const lowColor = await zeroDay.evaluate((tile) => getComputedStyle(tile).backgroundColor);
@@ -331,11 +332,11 @@ extendedTimelineTest(
 		await stackTab.click();
 		await projectCard
 			.getByRole('list', { name: 'Linked days' })
-			.locator(`a[href="/eras?era=project&day=${older}"]`)
+			.locator(`[data-date="${older}"]`)
 			.click();
-		await expect(page).toHaveURL('/eras?era=project&day=' + older);
+		await page.getByRole('button', { name: 'Open day' }).click();
 		await expect(day.locator('time')).toHaveAttribute('datetime', older);
-		await page.goBack();
+		await stackTab.click();
 		await expect(square(older)).toHaveAccessibleName(/Pet Project \(1h 35m\) · Winter Arc · Study \(On\)$/);
 		await expect(drawer.getByRole('heading', { name: 'Pet Project' })).toBeVisible();
 	}

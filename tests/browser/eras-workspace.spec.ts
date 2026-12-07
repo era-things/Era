@@ -27,12 +27,42 @@ test('the range date picker supports keyboard selection and returns focus to its
 	const initialDay = picker.getByRole('button', { name: formatDate('2026-06-15') });
 	const nextDay = picker.getByRole('button', { name: formatDate('2026-06-16') });
 	await expect(initialDay).toBeFocused();
+	const sidebarBox = (await page
+		.getByRole('complementary', { name: 'Timeline sidebar' })
+		.boundingBox())!;
+	const pickerBox = (await picker.boundingBox())!;
+	const prevBox = (await picker.getByRole('button', { name: 'Previous month' }).boundingBox())!;
+	expect(pickerBox.x).toBeGreaterThanOrEqual(sidebarBox.x);
+	expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+	expect(prevBox.x).toBeGreaterThanOrEqual(pickerBox.x);
 	await page.keyboard.press('ArrowRight');
 	await expect(nextDay).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(from).toHaveValue('2026-06-16');
 	await expect(picker).toBeHidden();
 	await expect(trigger).toBeFocused();
+});
+
+test('the range date picker stays unclipped inside narrow viewports', async ({ page, request }) => {
+	await page.setViewportSize({ width: 375, height: 667 });
+	await seedData(request, {
+		...emptyCalendar(),
+		eras: [{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }]
+	});
+	await gotoReady(page, '/eras');
+	await page.getByRole('tab', { name: 'Eras stack' }).click();
+	const card = page.getByRole('article', { name: 'Project' });
+	await card.getByRole('button', { name: 'Mark date range' }).click();
+	await card.getByRole('button', { name: 'Choose from' }).click();
+	const picker = page.getByRole('dialog', { name: 'Choose from' });
+	const prevButton = picker.getByRole('button', { name: 'Previous month' });
+	await expect(prevButton).toBeVisible();
+	const pickerBox = (await picker.boundingBox())!;
+	const prevBox = (await prevButton.boundingBox())!;
+	expect(pickerBox.x).toBeGreaterThanOrEqual(0);
+	expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(375);
+	expect(prevBox.x).toBeGreaterThanOrEqual(pickerBox.x);
+	await prevButton.click();
 });
 
 test('grid range marking can be undone and desktop sidebar width is remembered', async ({
@@ -217,13 +247,15 @@ extendedTimelineTest(
 			list.evaluate((element) =>
 				Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop)
 			);
-		await expect(list.getByRole('link')).toHaveCount(dayCount);
+		await expect(list.locator('.history-tile')).toHaveCount(dayCount);
 		await expect(list).toHaveCSS('overflow-y', 'auto');
 		await expect(list.locator('time').first()).toHaveAttribute('datetime', oldestDate);
 		await expect(list.locator('time').last()).toHaveAttribute('datetime', today);
 		await expect.poll(bottomGap).toBeLessThan(1);
 		const { columns, leftGap, rightGap } = await list.getByRole('list').nth(1).evaluate((grid) => {
-			const boxes = [...grid.querySelectorAll('a')].map((tile) => tile.getBoundingClientRect());
+			const boxes = [...grid.querySelectorAll('.history-tile')].map((tile) =>
+				tile.getBoundingClientRect()
+			);
 			const firstRow = boxes.filter((box) => box.top === boxes[0].top);
 			const { left } = grid.getBoundingClientRect();
 			return {
@@ -248,13 +280,17 @@ extendedTimelineTest(
 		expect(await bottomGap()).toBeGreaterThan(0);
 		await expect.poll(async () => (await dot.boundingBox())!.y).toBeLessThan(dotAtBottom.y);
 		expect((await timeline.boundingBox())!.y).toBe(timelineTop);
-		const oldest = list.locator(`a[href$="&day=${oldestDate}"]`);
+		const oldest = list.locator(`[data-date="${oldestDate}"]`);
 		await oldest.click();
+		await expect(oldest).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('#day-' + oldestDate)).toBeVisible();
+		await expect(stackTab).toHaveAttribute('aria-selected', 'true');
+		await page.getByRole('button', { name: 'Open day' }).click();
 		await expect(editor.locator('time')).toHaveAttribute('datetime', oldestDate);
 		await expect(editor.locator('time')).toBeInViewport();
 		await expect(stackTab).toHaveAttribute('aria-selected', 'false');
 		await stackTab.click();
-		await expect(list.getByRole('link')).toHaveCount(dayCount);
+		await expect(list.locator('.history-tile')).toHaveCount(dayCount);
 	}
 );
 

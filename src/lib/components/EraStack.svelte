@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
 	import { eraHref } from '../app-views';
+	import type { DateKey } from '../calendar';
 	import { activeSortedEras, eraPalette, type Era } from '../eras';
 	import EraCard from './EraCard.svelte';
 	import EraEditor from './EraEditor.svelte';
@@ -13,13 +14,17 @@
 
 	let {
 		unavailable,
+		selectedDay,
 		selectedId,
 		onselect,
+		onselectday,
 		onpickrange
 	}: {
 		unavailable: boolean;
+		selectedDay?: DateKey;
 		selectedId: string | null;
 		onselect: (id: string | null) => void;
+		onselectday?: (day: DateKey) => void;
 		onpickrange?: (id: string) => void;
 	} = $props();
 
@@ -104,10 +109,12 @@
 						era={selectedEra}
 						summary={app.eraSummaries[selectedEra.id]}
 						{today}
+						{selectedDay}
 						markedToday={Boolean(app.data.eraDays[today]?.[selectedEra.id]?.marked)}
 						onsave={app.saveEra}
 						onmark={app.changeEraMarks}
 						ondelete={remove}
+						{onselectday}
 						{onpickrange}
 					/>
 				</Tabs.Content>

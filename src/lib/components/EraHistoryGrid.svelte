@@ -3,10 +3,8 @@
 </script>
 
 <script lang="ts">
-	import { page } from '$app/state';
 	import { getAppState } from '../app-state.svelte';
-	import { eraHref } from '../app-views';
-	import { asDate, formatDate, monthYearFormat } from '../calendar';
+	import { asDate, formatDate, monthYearFormat, type DateKey } from '../calendar';
 	import type { EraHistory, EraHistoryRow } from '../calendar-view';
 	import { eraIconLabel, eraIconName } from '../era-icons';
 	import { eraWidgetSourceFor, eraWidgetValueLabel } from '../era-widget-values';
@@ -31,12 +29,16 @@
 		era,
 		palette,
 		cellMode = 'day',
+		selectedDay,
+		onselectday,
 		history,
 		id
 	}: {
 		era: Era;
 		palette: Palette;
 		cellMode?: HistoryCellMode;
+		selectedDay?: DateKey;
+		onselectday?: (day: DateKey) => void;
 		history: HistoryQuery;
 		id: string;
 	} = $props();
@@ -145,14 +147,17 @@
 							.join(' · ')}
 						{@const cellText = showingValue ? formatEraCellValue(era.linkedValue, value) : ''}
 						<li>
-							<a
-								class="day-tile history-tile"
-								href={eraHref(page.url.pathname, era.id, date)}
+							<button
+								type="button"
+								class={['day-tile', 'history-tile', date === selectedDay && 'selected']}
+								data-date={date}
 								style:--day-shade={tileColor(value)}
 								aria-label={label}
+								aria-pressed={date === selectedDay}
 								aria-describedby={preview ? `${id}-${date}` : undefined}
 								aria-current={date === app.today ? 'date' : undefined}
 								title={preview ? `${label}\n${preview}` : label}
+								onclick={() => onselectday?.(date)}
 							>
 								{#if showingValue}
 									<span
@@ -168,7 +173,7 @@
 										{#if icon}<EraIcon {icon} size={14} />{:else}{Number(date.slice(-2))}{/if}
 									</time>
 								{/if}
-							</a>
+							</button>
 							{#if preview}<span id={`${id}-${date}`} hidden>{preview}</span>{/if}
 						</li>
 					{/each}
@@ -254,6 +259,10 @@
 		outline-offset: -2px;
 	}
 	.history-tile:hover {
+		box-shadow: inset 0 0 0 1px var(--ink);
+	}
+	.history-tile.selected {
+		border-color: var(--ink);
 		box-shadow: inset 0 0 0 1px var(--ink);
 	}
 	.history-cell-value {
