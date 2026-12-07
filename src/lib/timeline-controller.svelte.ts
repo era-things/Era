@@ -8,7 +8,14 @@ import type TimelineGrid from './components/TimelineGrid.svelte';
 import { readStorage, writeStorage } from './storage';
 import { TIMELINE_CELL_SIZE, TIMELINE_GUTTER } from './timeline-grid';
 import type { TimelinePeriod } from './timeline-period';
-import { capturePosition, restorePosition, scrollDayIntoView, timelineOffset } from './timeline-position';
+import {
+	capturePosition,
+	restorePosition,
+	scrollDayIntoView,
+	timelineOffset,
+	type ScrollPlacement
+} from './timeline-position';
+import { reducedMotion } from './widget-motion';
 import {
 	parseSavedView,
 	VIEW_STORAGE_KEY,
@@ -205,24 +212,30 @@ export function createTimelineController({
 	}
 
 	async function selectHistoryDay(day: DateKey) {
-		if (yearOf(day) < firstYear || yearOf(day) > lastYear) rangeStart = decadeStart(day);
+		const changedDecade = yearOf(day) < firstYear || yearOf(day) > lastYear;
+		if (changedDecade) rangeStart = decadeStart(day);
 		selectDay(day);
-		await focusDay(day, true, false);
+		await focusDay(day, 'edge', false, !changedDecade && !reducedMotion());
 	}
 
-	async function focusDay(key: DateKey, center = false, focus = true) {
+	async function focusDay(
+		key: DateKey,
+		placement: ScrollPlacement = 'nearest',
+		focus = true,
+		smooth = false
+	) {
 		const element = viewport;
 		await tick();
 		if (!element || viewport !== element || !grid) return;
 		const geometry = grid.geometry();
 		if (!geometry) return;
-		scrollDayIntoView(element, geometry, key, center);
+		scrollDayIntoView(element, geometry, key, placement, smooth, getToday());
 		grid.updateWindow(element);
 		if (focus) {
 			await tick();
 			element.querySelector<HTMLElement>('#day-' + key)?.focus({ preventScroll: true });
 		}
-		saveView();
+		if (!smooth) saveView();
 	}
 
 	async function changeRange(direction: number) {
@@ -244,7 +257,7 @@ export function createTimelineController({
 		const today = getToday();
 		if (yearOf(today) < firstYear || yearOf(today) > lastYear) rangeStart = decadeStart(today);
 		selectDay(today, true);
-		await focusDay(today, true);
+		await focusDay(today, 'center');
 	}
 
 	async function navigateDay(key: DateKey, offset: number, focus = true) {
@@ -252,7 +265,7 @@ export function createTimelineController({
 		if (!isDateKey(next) || yearOf(next) < firstYear || yearOf(next) > lastYear) return;
 		hoveredDay = undefined;
 		selectDay(next);
-		await focusDay(next, false, focus);
+		await focusDay(next, 'nearest', focus);
 	}
 
 	function activateRoute() {

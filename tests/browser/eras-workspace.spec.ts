@@ -6,6 +6,7 @@ import { test, expect } from './fixtures';
 import { clickDay, hoverDay, sampleDayColor } from './grid-helpers';
 
 const extendedTimelineTest = test.extend({ timelineDays: 300 });
+const fullTimelineTest = test.extend({ timelineDays: 'full' });
 
 test('the range date picker supports keyboard selection and returns focus to its trigger', async ({
 	page,
@@ -326,3 +327,113 @@ test('range picking previews hovered spans, works in vertical grid view, and lau
 	await card.getByRole('button', { name: 'Pick on grid', exact: true }).click();
 	await expect(page.getByRole('group', { name: 'Mark grid date range' })).toBeVisible();
 });
+
+fullTimelineTest(
+	'clicking a history day keeps scroll when visible and reveals offscreen days near 20% from the direction edge',
+	async ({ page, request }) => {
+		const today = await fetchToday(request);
+		const anchor = addDays(today, -365);
+		const earlier = addDays(anchor, -240);
+		const visible = addDays(anchor, 7);
+		const later = addDays(anchor, 240);
+		const nearToday = addDays(today, -7);
+		await seedData(request, {
+			...emptyCalendar(),
+			eras: [
+				{ id: 'project', name: 'Project', description: '', archived: false, linkedValue: 'none' }
+			],
+			eraDays: {
+				[earlier]: { project: { marked: true } },
+				[visible]: { project: { marked: true } },
+				[later]: { project: { marked: true } },
+				[nearToday]: { project: { marked: true } },
+				[today]: { project: { marked: true } }
+			}
+		});
+		const view: SavedView = {
+			version: 4,
+			mode: 'horizontal',
+			zoom: 200,
+			firstYear: yearOf(today) - 5,
+			selected: anchor,
+			position: { day: anchor, x: 0, y: 0 }
+		};
+		await page.setViewportSize({ width: 1280, height: 540 });
+		await page.addInitScript(({ key, view }) => localStorage.setItem(key, JSON.stringify(view)), {
+			key: VIEW_STORAGE_KEY,
+			view
+		});
+		await gotoReady(page, '/eras');
+		await page.getByRole('tab', { name: 'Eras stack' }).click();
+		const timeline = page.locator('#timeline-panel');
+		const list = page.getByRole('tabpanel', { name: 'Eras stack' }).getByRole('list', {
+			name: 'Linked days'
+		});
+		const scrollPos = () =>
+			timeline.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+		const relativeX = (day: string) =>
+			page.locator('#day-' + day).evaluate((cell) => {
+				const panel = cell.closest('#timeline-panel') as HTMLElement;
+				const panelRect = panel.getBoundingClientRect();
+				const cellRect = cell.getBoundingClientRect();
+				const style = getComputedStyle(panel);
+				const leading = parseFloat(style.scrollPaddingLeft) || 0;
+				const trailing = panel.clientWidth - (parseFloat(style.scrollPaddingRight) || 0);
+				const centerX = cellRect.left - panelRect.left + cellRect.width / 2;
+				return (centerX - leading) / (trailing - leading);
+			});
+
+		const initialScroll = await scrollPos();
+		await list.locator(`[data-date="${visible}"]`).click();
+		await expect(page.locator('#day-' + visible)).toHaveAttribute('aria-pressed', 'true');
+		expect(await scrollPos()).toEqual(initialScroll);
+
+		await timeline.evaluate((el) => {
+			(window as unknown as { __scrollSamples: number[] }).__scrollSamples = [];
+			el.addEventListener('scroll', () => {
+				(window as unknown as { __scrollSamples: number[] }).__scrollSamples.push(el.scrollLeft);
+			});
+		});
+
+		await list.locator(`[data-date="${earlier}"]`).click();
+		await expect(page.locator('#day-' + earlier)).toHaveAttribute('aria-pressed', 'true');
+		await expect
+			.poll(async () => {
+				const x = await relativeX(earlier);
+				return x > 0.15 && x < 0.25;
+			})
+			.toBe(true);
+		const samples = await page.evaluate(
+			() => (window as unknown as { __scrollSamples: number[] }).__scrollSamples
+		);
+		expect(samples.length).toBeGreaterThan(1);
+
+		await list.locator(`[data-date="${later}"]`).click();
+		await expect(page.locator('#day-' + later)).toHaveAttribute('aria-pressed', 'true');
+		await expect
+			.poll(async () => {
+				const x = await relativeX(later);
+				return x > 0.75 && x < 0.85;
+			})
+			.toBe(true);
+
+		await list.locator(`[data-date="${nearToday}"]`).click();
+		await expect(page.locator('#day-' + nearToday)).toHaveAttribute('aria-pressed', 'true');
+		await expect
+			.poll(async () => {
+				const before = await scrollPos();
+				await page.waitForTimeout(80);
+				const after = await scrollPos();
+				return before.left === after.left && (await relativeX(nearToday)) < 0.7;
+			})
+			.toBe(true);
+		const stickyScroll = await scrollPos();
+
+		await list.locator(`[data-date="${today}"]`).click();
+		await expect(page.locator('#day-' + today)).toHaveAttribute('aria-pressed', 'true');
+		expect(await scrollPos()).toEqual(stickyScroll);
+		const todayX = await relativeX(today);
+		expect(todayX).toBeGreaterThanOrEqual(0.6);
+		expect(todayX).toBeLessThanOrEqual(0.7);
+	}
+);
